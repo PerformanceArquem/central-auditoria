@@ -1,3 +1,4 @@
+import {robotProviderFetch,RobotRateLimit} from '../../../alert-center/robot-provider-fetch.mjs';
 import {expandedPlan} from '../../../alert-center/robot-expanded-plan.mjs';
 import {deliverRobotNote} from '../../../alert-center/robot-internal-delivery.mjs';
 import {robotPersistence} from '../../../alert-center/robot-persistence-adapter.mjs';
@@ -60,10 +61,11 @@ Deno.serve(async(req:Request)=>{
  ]);
  return {complete:holidays.length<1000&&holidays.every(h=>/^\d{4}-\d{2}-\d{2}$/.test(h.holiday_date)),blocked:blocks.length>0,holidays:holidays.map(h=>h.holiday_date)};
  };
+ const providerFetch=robotProviderFetch();
  const readTicket=async(ticketId:string)=>{
  const url=new URL('https://api.movidesk.com/public/v1/tickets');
  url.searchParams.set('token',token);url.searchParams.set('id',ticketId);
- const response=await fetch(url,{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+ const response=await providerFetch(url,{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error('Chamado não confirmado');
  return response.json();
  };
@@ -80,7 +82,7 @@ Deno.serve(async(req:Request)=>{
  const plan=expandedPlan(ticket,{now:new Date().toISOString(),today,holidays:policy.holidays,complete:true});
  return plan!==null&&plan.ticketId===note.ticketId&&plan.ownerId===note.ownerId&&note.marker==='CENTRAL-ROBOT-NOTE:'+note.ticketId+':'+today&&note.text===plan.text+'\n\n'+note.marker;
  };
- const writeInternal=robotMovideskTransport({token,agentId:String(authors[0].movidesk_person_id),enabled:deliveryEnabled,validateBeforeWrite});
+ const writeInternal=robotMovideskTransport({token,agentId:String(authors[0].movidesk_person_id),enabled:deliveryEnabled,fetcher:providerFetch,validateBeforeWrite});
  const readAndEvaluate=async(ticketId:string)=>{
  const policy=await readPolicy(ticketId);
  if(!policy.complete||policy.blocked)return {plan:null};
@@ -107,7 +109,7 @@ Deno.serve(async(req:Request)=>{
  url.searchParams.set('$filter',clauses.join(' and '));
  url.searchParams.set('$orderby','id asc');
  url.searchParams.set('$top','6');
- const response=await fetch(url,{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(20000)});
+ const response=await providerFetch(url,{method:'GET',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(20000)});
  if(!response.ok)return reply({error:'Consulta direta Movidesk indisponível',providerStatus:response.status},502);
  const candidates=await response.json();
  if(!Array.isArray(candidates)||candidates.length>6)throw Error('Lista Movidesk inválida');
@@ -116,14 +118,19 @@ Deno.serve(async(req:Request)=>{
  const ids=allIds.slice(0,5);
  for(const ticketId of ids){
  try{const result=await executor.preview(ticketId);if(real&&result.plan){const outcome=await executor.execute(ticketId);rows.push({ticketId,plan:result.plan,review:!['confirmed','duplicate-or-blocked'].includes(outcome.status),deliveryStatus:outcome.status});}else rows.push({ticketId,plan:result.plan,review:false});}
- catch{rows.push({ticketId,plan:null,review:true});}
+ catch(error){
+ if(error instanceof RobotRateLimit){
+  if(!rows.length)return reply({error:'Limite do Movidesk; consulta pausada',retryAfterMs:error.retryAfterMs},429);
+  return reply({ok:true,mode:real?'execute':'read-only',deliveryEnabled,coverage:'live-provider-page',author,rows,nextCursor:rows[rows.length-1].ticketId,pages:1,complete:false,paused:true,retryAfterMs:error.retryAfterMs});
+ }
+ rows.push({ticketId,plan:null,review:true});}
  }
  pages++;
  currentCursor=candidates.length>5?ids[ids.length-1]:null;
- }while(allPages&&currentCursor!==null&&pages<10&&Date.now()-started<60000);
+ }while(allPages&&currentCursor!==null&&pages<1&&Date.now()-started<60000);
  return reply({ok:true,mode:real?'execute':'read-only',deliveryEnabled,coverage:'live-provider-page',author,rows,nextCursor:currentCursor,pages,complete:currentCursor===null});
  }
  const result=await executor.preview(id);
  return reply({ok:true,deliveryEnabled:false,mode:'read-only',author,plan:result.plan});
- }catch{return reply({error:'Execução interrompida; consulte o histórico antes de repetir'},502);}
+ }catch(error){if(error instanceof RobotRateLimit)return reply({error:'Limite do Movidesk; consulta pausada',retryAfterMs:error.retryAfterMs},429);return reply({error:'Execução interrompida; consulte o histórico antes de repetir'},502);}
 });
