@@ -1,6 +1,6 @@
 # Validação do controle de requisições — 30/11/2026
 
-Correção preparada na branch feat/robot-owner-message. Não publicada no Supabase.
+Correção preparada na branch feat/robot-owner-message. Publicada somente como prévia isolada; executor de produção preservado.
 
 - Consultas Movidesk serializadas por execução, com intervalo mínimo de 1,5 segundo.
 - Resposta 429 em GET permite uma única repetição, respeitando Retry-After até 10 segundos. Esperas maiores interrompem a consulta; ausência do cabeçalho usa cinco segundos.
@@ -11,4 +11,15 @@ Correção preparada na branch feat/robot-owner-message. Não publicada no Supab
 
 Validação local: 93 testes do robô aprovados, com provedores simulados. Teste de endpoint usa o TypeScript do executor e verifica resposta parcial, ausência de progresso e ausência de gravações em modo somente leitura.
 
-Limites: o intervalo é local à invocação; não controla outros sistemas que usam o mesmo token. Erro 429 sem progresso ainda será tratado pelo agendamento existente como erro e não terá retomada automática. Nenhum agendamento ou função de produção foi modificado. A validação autenticada dessa versão permanece pendente antes da publicação.
+Limites: o intervalo é local à invocação; não controla outros sistemas que usam o mesmo token. Erro 429 sem progresso ainda será tratado pelo agendamento existente como erro e não terá retomada automática. Nenhum agendamento ou função de produção foi modificado. A prévia isolada foi validada conforme registro abaixo; a promoção ao executor de produção permanece pendente.
+
+## Homologação autenticada em prévia isolada
+
+Função alert-center-robot-rate-preview v1, com JWT e acesso administrativo/cron preservados. O código rejeita qualquer modo diferente de read-only antes das consultas e mantém real=false.
+
+- Requisição 11896: modo execute rejeitado com HTTP 403.
+- Requisição 11895: HTTP 200, cinco chamados consultados, quatro planos, zero erros de revisão; deliveryEnabled=false. Cursor 97702.
+- Requisição 11902: retomada desse cursor retornou HTTP 200, mais cinco chamados e cinco planos, zero erros de revisão; deliveryEnabled=false. Cursor 100123.
+- Total da amostra: dez chamados, nove planos de acompanhamento, nenhuma mensagem ou reserva no histórico consultado.
+- As duas páginas retornaram complete=false: cobertura parcial, sem afirmar auditoria de toda a base. Não houve 429 nessa amostra; o tratamento de 429 foi validado pelos testes simulados.
+- Quatro workflows do commit ec51d8f2dd4c05fb29d22c983619a07989f44432 aprovados. A versão do executor de produção e os agendamentos não foram alterados.
