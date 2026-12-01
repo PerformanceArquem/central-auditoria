@@ -43,3 +43,14 @@ test('a second request only reads the already corrected action',async()=>{
  assert.equal((await reviseRobotAction({...f.options,mode:'execute'})).status,'already-correct');
  assert.equal(f.patches.length,1);
 });
+
+test('previous approved wording is eligible but retains the original variables',async()=>{
+ const {priorApprovedRobotText}=await import('./robot-history-reformat.mjs');
+ const previous=priorApprovedRobotText(snapshot,'101475','2026-12-01').html;
+ const options={ticketId:'101475',day:'2026-12-01',snapshot,authorId:'1',readTicket:async()=>({id:101475,actions:[{id:7,type:1,createdDate:'2026-12-01T12:13:00Z',createdBy:{id:'1'},description:'',htmlDescription:previous,timeAppointments:[],attachments:[]}]}),patchAction:async()=>assert.fail('preview must not write')};
+ const result=await reviseRobotAction(options);
+ assert.equal(result.status,'ready');
+ assert.match(result.text,/Durante nosso acompanhamento/);
+ assert.match(result.text,/29\/10\/2026 \(23 dias úteis\)/);
+ assert.match(result.text,/17\/11\/2026 \(9 dias úteis\)/);
+});
