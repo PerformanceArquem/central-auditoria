@@ -18,7 +18,7 @@ export async function reviseRobotAction({ticketId,day,snapshot,authorId,mode='pr
  const next=revisedRobotText(snapshot,ticketId,day),marker='CENTRAL-ROBOT-NOTE:'+ticketId+':'+day;
  const before=await readTicket(ticketId);
  if(String(before?.id)!==ticketId||!Array.isArray(before.actions))throw Error('Histórico indisponível');
- const matches=before.actions.filter(a=>Number(a.type)===1&&String(a.createdBy?.id)===authorId&&String(a.description||a.htmlDescription||'').includes(marker));
+ const matches=before.actions.filter(a=>Number(a.type)===1&&String(a.createdBy?.id)===authorId&&((String(a.description||'')+' '+String(a.htmlDescription||'')).includes(marker)||(String(a.createdDate||'').startsWith(day)&&comparableRobotText(a.description||a.htmlDescription)===comparableRobotText(next.visible))));
  if(matches.length!==1)return {ticketId,status:'blocked',reason:'original-action-unconfirmed'};
  const action=matches[0],id=Number(action.id);
  if(!Number.isSafeInteger(id)||id<1)throw Error('Ação existente inválida');

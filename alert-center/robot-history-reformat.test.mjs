@@ -36,3 +36,10 @@ test('uncertain update is never retried',async()=>{
 test('requires original correlation snapshot and never creates action zero',()=>{
  assert.throws(()=>revisedRobotText('Texto sem vínculo','101475','2026-12-01'));
 });
+
+test('a second request only reads the already corrected action',async()=>{
+ const f=fixture();
+ assert.equal((await reviseRobotAction({...f.options,mode:'execute'})).status,'updated');
+ assert.equal((await reviseRobotAction({...f.options,mode:'execute'})).status,'already-correct');
+ assert.equal(f.patches.length,1);
+});
