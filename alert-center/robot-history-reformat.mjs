@@ -1,3 +1,4 @@
+import {robotNotePresentation as previousQueuePresentation} from './robot-note-presentation-v18.mjs';
 import {robotNotePresentation as previousApprovedPresentation} from './robot-note-presentation-v17.mjs';
 import {robotNotePresentation,comparableRobotText} from './robot-note-presentation.mjs';
 export function previousRobotText(snapshot,ticketId,day){
@@ -22,6 +23,10 @@ export function priorApprovedRobotText(snapshot,ticketId,day){
  const old=previousRobotText(snapshot,ticketId,day);
  return previousApprovedPresentation(old.visible+'\n\nCENTRAL-ROBOT-NOTE:'+ticketId+':'+day);
 }
+export function priorQueueRobotText(snapshot,ticketId,day){
+ const old=previousRobotText(snapshot,ticketId,day);
+ return previousQueuePresentation(old.visible+'\n\nCENTRAL-ROBOT-NOTE:'+ticketId+':'+day);
+}
 export async function reviseRobotAction({ticketId,day,snapshot,authorId,mode='preview',readTicket,patchAction}){
  if(!/^\d{1,12}$/.test(ticketId)||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!['preview','execute'].includes(mode)||!/^\d{1,20}$/.test(authorId))throw Error('Escopo inválido');
  const next=revisedRobotText(snapshot,ticketId,day),marker='CENTRAL-ROBOT-NOTE:'+ticketId+':'+day;
@@ -33,7 +38,7 @@ export async function reviseRobotAction({ticketId,day,snapshot,authorId,mode='pr
  if(!Number.isSafeInteger(id)||id<1)throw Error('Ação existente inválida');
  const body=String(action.description||action.htmlDescription||'');
  if(comparableRobotText(body)===comparableRobotText(next.visible))return {ticketId,actionId:id,status:'already-correct'};
- if(comparableRobotText(body)!==comparableRobotText(snapshot)&&comparableRobotText(body)!==comparableRobotText(previousRobotText(snapshot,ticketId,day).visible)&&comparableRobotText(body)!==comparableRobotText(priorApprovedRobotText(snapshot,ticketId,day).visible))return {ticketId,actionId:id,status:'blocked',reason:'text-changed'};
+ if(comparableRobotText(body)!==comparableRobotText(snapshot)&&comparableRobotText(body)!==comparableRobotText(previousRobotText(snapshot,ticketId,day).visible)&&comparableRobotText(body)!==comparableRobotText(priorApprovedRobotText(snapshot,ticketId,day).visible)&&comparableRobotText(body)!==comparableRobotText(priorQueueRobotText(snapshot,ticketId,day).visible))return {ticketId,actionId:id,status:'blocked',reason:'text-changed'};
  const fingerprint=a=>JSON.stringify({id:a.id,type:a.type,createdBy:a.createdBy?.id,createdDate:a.createdDate,timeAppointments:a.timeAppointments,attachments:a.attachments});
  const originalFingerprint=fingerprint(action);
  if(mode==='preview')return {ticketId,actionId:id,status:'ready',text:next.visible};
