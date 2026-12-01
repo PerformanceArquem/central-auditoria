@@ -1,5 +1,5 @@
 import {robotNotePresentation,comparableRobotText} from './robot-note-presentation.mjs';
-export function revisedRobotText(snapshot,ticketId,day){
+export function previousRobotText(snapshot,ticketId,day){
  const marker='CENTRAL-ROBOT-NOTE:'+ticketId+':'+day;
  if(typeof snapshot!=='string'||!snapshot.endsWith(marker))throw Error('Snapshot não confirmado');
  let text=snapshot.replace(/Mensagem automática autorizada/g,'')
@@ -11,7 +11,11 @@ export function revisedRobotText(snapshot,ticketId,day){
  .replace('Poderia, por gentileza, nos atualizar sobre o andamento deste chamado e os próximos passos?','Poderia, por gentileza, atualizar o andamento do chamado e informar os próximos passos?')
  .replace('Caso exista alguma dificuldade ou necessidade de apoio, estamos à disposição para ajudar.','Se precisar de apoio para dar continuidade, estamos à disposição.')
  .replace(/\n{3,}/g,'\n\n');
- return robotNotePresentation(text);
+ return robotNotePresentation(text,{polish:false});
+}
+export function revisedRobotText(snapshot,ticketId,day){
+ const old=previousRobotText(snapshot,ticketId,day);
+ return robotNotePresentation(old.visible+'\n\nCENTRAL-ROBOT-NOTE:'+ticketId+':'+day);
 }
 export async function reviseRobotAction({ticketId,day,snapshot,authorId,mode='preview',readTicket,patchAction}){
  if(!/^\d{1,12}$/.test(ticketId)||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!['preview','execute'].includes(mode)||!/^\d{1,20}$/.test(authorId))throw Error('Escopo inválido');
@@ -24,7 +28,7 @@ export async function reviseRobotAction({ticketId,day,snapshot,authorId,mode='pr
  if(!Number.isSafeInteger(id)||id<1)throw Error('Ação existente inválida');
  const body=String(action.description||action.htmlDescription||'');
  if(comparableRobotText(body)===comparableRobotText(next.visible))return {ticketId,actionId:id,status:'already-correct'};
- if(comparableRobotText(body)!==comparableRobotText(snapshot))return {ticketId,actionId:id,status:'blocked',reason:'text-changed'};
+ if(comparableRobotText(body)!==comparableRobotText(snapshot)&&comparableRobotText(body)!==comparableRobotText(previousRobotText(snapshot,ticketId,day).visible))return {ticketId,actionId:id,status:'blocked',reason:'text-changed'};
  const fingerprint=a=>JSON.stringify({id:a.id,type:a.type,createdBy:a.createdBy?.id,createdDate:a.createdDate,timeAppointments:a.timeAppointments,attachments:a.attachments});
  const originalFingerprint=fingerprint(action);
  if(mode==='preview')return {ticketId,actionId:id,status:'ready',text:next.visible};
