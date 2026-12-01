@@ -1,3 +1,4 @@
+import {isRobotCopy} from './robot-note-presentation.mjs';
 // Read-only evidence from a complete, freshly retrieved Movidesk ticket.
 const localDate=value=>{
  if(typeof value!=='string')return null;
@@ -20,7 +21,7 @@ export function robotAppointmentEvidence(ticket,{complete=false,today}={}){
  for(const a of ticket.actions){
   if(!a||!Array.isArray(a.timeAppointments))return fail('incomplete-action-appointments');
   const note=String(a.description||a.htmlDescription||'');
-  if(/CENTRAL-(?:ROBOT-NOTE|AUDITORIA-COBRANCA):/.test(note))continue;
+  if(isRobotCopy(note))continue;
   const rows=a.timeAppointments.length?a.timeAppointments:(a.timeWorked!=null?[{workTime:a.timeWorked,date:a.createdDate,createdBy:a.createdBy}]:[]);
   for(const p of rows){
    const duration=minutes(p?.workTime??p?.accountedTime);

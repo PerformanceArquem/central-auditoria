@@ -1,6 +1,7 @@
+import {robotNotePresentation,comparableRobotText} from './robot-note-presentation.mjs';
 // Server-only transport; requires a separately verified agent identity.
 // No email, customer-facing action, time appointment or automatic retry.
-const escapeHtml=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
 /** @param {{token?:string,agentId?:string,enabled?:boolean,fetcher?:typeof fetch,validateBeforeWrite?:Function}} options */
 export function robotMovideskTransport({token,agentId,enabled=false,fetcher=fetch,validateBeforeWrite}={}){
  return async function writeInternal({ticketId,type,text,marker,ownerId}){
@@ -16,15 +17,19 @@ export function robotMovideskTransport({token,agentId,enabled=false,fetcher=fetc
    return data;
   };
   const hasMarker=t=>t.actions.some(a=>Number(a.type)===1&&String(a.description||a.htmlDescription||'').includes(marker));
+  const presentation=robotNotePresentation(text);
   const before=await read();
+  const priorIds=new Set(before.actions.map(a=>String(a.id)));
   if(hasMarker(before))return {confirmed:true,deduplicated:true};
   const status=String(before.status||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   if(!status||before.closedIn||before.canceledIn||String(before.isDeleted)==='true'||['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)','encerrado','finalizado'].includes(status))throw Error('Chamado indisponível');
   if(ownerId!=null&&String(before.owner?.id)!==String(ownerId))throw Error('Responsável alterado antes do registro');
   if(typeof validateBeforeWrite==='function'&&(await validateBeforeWrite(before,{ticketId:String(ticketId),text,marker,ownerId}))!==true)throw Error('Evidência alterada antes do registro');
-  const response=await fetcher(url.toString(),{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({actions:[{id:0,type:1,description:escapeHtml(text),createdBy:{id:String(agentId)}}]}),signal:AbortSignal.timeout(15000)});
+  const response=await fetcher(url.toString(),{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({actions:[{id:0,type:1,description:presentation.html,createdBy:{id:String(agentId)}}]}),signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw Error('Registro interno não confirmado');
   // HTTP success alone is insufficient. Require a read-back of the internal marker.
-  return {confirmed:hasMarker(await read())};
+  const after=await read();
+  const confirmed=hasMarker(after)||after.actions.some(a=>a.id!=null&&!priorIds.has(String(a.id))&&Number(a.type)===1&&String(a.createdBy?.id)===String(agentId)&&comparableRobotText(a.description||a.htmlDescription)===comparableRobotText(presentation.visible));
+  return {confirmed};
  };
 }

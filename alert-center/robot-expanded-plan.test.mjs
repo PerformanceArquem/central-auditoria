@@ -9,7 +9,7 @@ test('opening does not count as follow-up; 3 working days trigger no-record',()=
 test('recent robot notes and customer replies do not reset staff follow-up',()=>assert.deepEqual(expandedPlan({...base,actions:[opening,action(2,'2026-11-24T12:00:00Z','Acompanhamento'),action(3,'2026-11-27T12:00:00Z','CENTRAL-ROBOT-NOTE:123:2026-11-27'),action(4,'2026-11-27T12:00:00Z','Retorno',2)]},options)?.rules,['idle-record']));
 test('recent human update clears idle and no-record',()=>assert.equal(expandedPlan({...base,actions:[opening,action(2,'2026-11-27T12:00:00Z','Acompanhamento')]},options),null));
 test('missing actor or initial action suppresses record rule',()=>{assert.equal(expandedPlan({...base,actions:[{...opening,id:2}]},options),null);assert.equal(expandedPlan({...base,actions:[opening,{...action(2,'2026-11-25T12:00:00Z','Acompanhamento'),createdBy:null}]},options),null)});
-test('overdue and no-record are consolidated',()=>{const p=expandedPlan({...base,slaSolutionDate:'2026-11-26T12:00:00Z',slaSolutionDateIsPaused:false},options);assert.deepEqual(p?.rules,['no-record','overdue']);assert.equal(p?.text.match(/Mensagem automática autorizada/g)?.length,1)});
+test('overdue and no-record are consolidated',()=>{const p=expandedPlan({...base,slaSolutionDate:'2026-11-26T12:00:00Z',slaSolutionDateIsPaused:false},options);assert.deepEqual(p?.rules,['no-record','overdue']);assert.doesNotMatch(p.text,/Mensagem automática autorizada/)});
 test('holiday and weekend excluded',()=>assert.equal(expandedPlan(base,{...options,holidays:['2026-11-24','2026-11-25']}),null));
 
 test('aged queue uses last confirmed entry, not ticket opening',()=>{

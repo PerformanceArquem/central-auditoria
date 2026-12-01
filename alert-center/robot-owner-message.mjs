@@ -17,11 +17,11 @@ export function robotOwnerMessage(ticket, facts = {}) {
   const last = dateBR(facts.data_ultimo_registro);
   const idle = facts.dias_sem_registro ?? facts.dias_sem_atualizacao;
   if (facts.sem_registro === true && opened) reasons.push('ainda não possui registro de acompanhamento desde a abertura em '+opened);
-  else if (positive(idle)) reasons.push('está há '+duration(idle)+' sem atualização'+(last ? ', com último registro em '+last : ''));
+  else if (positive(idle)) reasons.push('está há '+duration(idle)+(idle===1?' útil':' úteis')+' sem registro de acompanhamento'+(last ? ', com último registro em '+last : ''));
   if (deadline) reasons.push('está com a previsão de solução vencida desde '+deadline);
   const sector = QUEUE_SECTORS.get(ticket?.ownerTeam);
   const queue = Boolean(sector) && positive(facts.dias_na_fila);
-  if (queue) reasons.push('está na fila '+sector+' há '+duration(facts.dias_na_fila)+(dateBR(facts.data_entrada_fila) ? ', desde '+dateBR(facts.data_entrada_fila) : ''));
+  if (queue) reasons.push('está na fila '+sector+' há '+duration(facts.dias_na_fila)+(facts.dias_na_fila===1?' útil':' úteis')+(dateBR(facts.data_entrada_fila) ? ', desde '+dateBR(facts.data_entrada_fila) : ''));
   const unassigned = queue && owner === null;
   if (unassigned) reasons.push('ainda não possui um responsável definido');
   // Waiting-customer facts are supplied only by the validated status/contact evaluator.
@@ -37,13 +37,13 @@ export function robotOwnerMessage(ticket, facts = {}) {
   if (missing) followup.push('Também não identificamos uma previsão definida.');
   if (future) followup.push('A previsão cadastrada é para '+dateBR(facts.data_previsao)+', daqui a '+duration(facts.dias_ate_previsao)+(facts.dias_previsao_uteis===true?' úteis':'')+'.');
   const customerRequest = waiting && (noAppointment || noContact || missing || future || positive(facts.dias_aguardando_cliente)) ? (unassigned?'Poderiam':'Poderia')+', por gentileza, verificar a possibilidade de retomar o contato com o cliente e atualizar o chamado?'+(missing?' Pedimos também que seja definida uma previsão de acompanhamento.':'')+(future||deadline?' Pedimos também que seja revisada a previsão.':'')+' Caso já tenha ocorrido algum contato, pedimos que registre as informações.' : '';
-  const request = unassigned ? 'Poderiam, por gentileza, verificar a situação e direcionar o chamado para acompanhamento?'+(deadline?' Pedimos também que verifiquem a previsão de solução.':'') : deadline ? 'Poderia, por gentileza, nos atualizar sobre o andamento e verificar a possibilidade de ajustar a previsão?' : 'Poderia, por gentileza, nos atualizar sobre o andamento deste chamado e os próximos passos?';
+  const request = unassigned ? 'Poderiam, por gentileza, verificar a situação e direcionar o chamado para acompanhamento?'+(deadline?' Pedimos também que verifiquem a previsão de solução.':'') : deadline ? 'Poderia, por gentileza, nos atualizar sobre o andamento e verificar a possibilidade de ajustar a previsão?' : 'Poderia, por gentileza, atualizar o andamento do chamado e informar os próximos passos?';
   return [
     'Olá, '+nome_responsavel+'! Tudo bem?',
-    ...(reasons.length ? ['Vimos que este chamado '+reasons.join(' e ')+'.'] : []),
+    ...(reasons.length ? ['Na conferência deste chamado, identificamos os seguintes pontos:\n'+reasons.map(reason=>'• '+reason.charAt(0).toUpperCase()+reason.slice(1)+'.').join('\n')] : []),
     ...followup,
     customerRequest || request,
-    'Caso exista alguma dificuldade ou necessidade de apoio, estamos à disposição para ajudar.',
+    'Se precisar de apoio para dar continuidade, estamos à disposição.',
     'Agradecemos pela parceria!',
     'Ticket Manager'
   ].join('\n\n');

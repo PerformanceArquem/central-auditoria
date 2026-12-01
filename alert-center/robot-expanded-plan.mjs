@@ -1,3 +1,4 @@
+import {isRobotCopy} from './robot-note-presentation.mjs';
 import {robotQueueFacts} from './robot-queue-facts.mjs';
 import {defaults} from './engine.mjs';
 import {robotRecordFacts} from './robot-record-facts.mjs';
@@ -23,7 +24,7 @@ export function verifiedFollowup(ticket,today,holidays){
   if(!/^\d+$/.test(id)||!date||date<opened||date>today)return {};
   const body=String(a.description||'')+' '+String(a.htmlDescription||'');
   let kind='other';
-  if(/CENTRAL-(?:ROBOT-NOTE|AUDITORIA-COBRANCA):|Mensagem automática autorizada/i.test(body))kind='robot';
+  if(isRobotCopy(body))kind='robot';
   else if(id!=='1'){
    if(!a.createdBy?.id||![1,2,3].includes(Number(a.createdBy.profileType)))return {};
    if([1,3].includes(Number(a.createdBy.profileType))&&[1,2].includes(Number(a.type))&&body.replace(/<[^>]*>/g,'').trim())kind='human-followup';
@@ -44,7 +45,7 @@ export function expandedPlan(ticket,{now,today,holidays=[],complete=false,blocke
  const waiting=isWaitingCustomer(ticket);
  const existing=waitingPlan(ticket,{today,holidays,complete});
  const deadline=robotDeadlineFacts(ticket,{now,waitingConfirmed:waiting,deadlineCoverage:Object.hasOwn(ticket,'slaSolutionDate'),holidays,maxFutureBusinessDays:10});
- const facts={...(deadline.verified?deadline.facts:{}),...verifiedFollowup(ticket,today,holidays)};
+ const facts={...(existing?.facts||{}),...(deadline.verified?deadline.facts:{}),...verifiedFollowup(ticket,today,holidays)};
  const queue=robotQueueFacts(ticket,{now,syncedAt:now,historyComplete:Array.isArray(ticket.ownerHistories),holidays,thresholds:Object.fromEntries([...sectors].map(s=>[s,defaults.triageBusinessDays]))});
  Object.assign(facts,queue.facts);
  const due=typeof ticket.slaSolutionDate==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ticket.slaSolutionDate)?Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(ticket.slaSolutionDate)?ticket.slaSolutionDate:ticket.slaSolutionDate+'Z'):NaN;
@@ -66,8 +67,8 @@ export function expandedPlan(ticket,{now,today,holidays=[],complete=false,blocke
  if(unassigned&&!queue.eligible)details.push('O chamado não possui responsável definido. Solicitamos à equipe que verifique a atribuição.');
  if(preventive)details.push('A previsão de solução vence nas próximas 24 horas. Por gentileza, verifique o andamento e atualize a previsão se necessário.');
  if(escalationReview)details.push('A previsão está vencida há pelo menos 48 horas; situação sinalizada para revisão da gestão.\n\nCENTRAL-ROBOT-ESCALATION-48H');
- const text=robotOwnerMessage(ticket,facts).replace(/Ticket Manager$/,'Alan — Qualidade | Ticket Manager\nMensagem automática autorizada');
+ const text=robotOwnerMessage(ticket,facts).replace(/Ticket Manager$/,'Alan — Qualidade | Ticket Manager');
  const consolidated=text.replace('Alan — Qualidade | Ticket Manager',details.length?details.join('\n\n')+'\n\nAlan — Qualidade | Ticket Manager':'Alan — Qualidade | Ticket Manager');
  const id=String(ticket.id);
- return {key:'robot-note:'+id+':'+today,ticketId:id,ownerId:unassigned?null:String(ticket.owner.id),rules:[...new Set([...(existing?.rules||[]),...rules])],channel:'movidesk-internal',simulated:true,escalationReview,text:existing?existing.text.split('\n\nAlan — Qualidade')[0]+'\n\nComplemento da fiscalização:\n'+consolidated:consolidated};
+ return {key:'robot-note:'+id+':'+today,ticketId:id,ownerId:unassigned?null:String(ticket.owner.id),rules:[...new Set([...(existing?.rules||[]),...rules])],channel:'movidesk-internal',simulated:true,escalationReview,text:consolidated};
 }

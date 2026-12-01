@@ -11,19 +11,19 @@ test('missing owner uses team fallback',()=>{
 });
 test('approved text contains no email or automated audit claim',()=>{
  const message=robotOwnerMessage({owner:{id:'1',businessName:'  João   Silva '}});
- assert.equal(message,'Olá, João! Tudo bem?\n\nPoderia, por gentileza, nos atualizar sobre o andamento deste chamado e os próximos passos?\n\nCaso exista alguma dificuldade ou necessidade de apoio, estamos à disposição para ajudar.\n\nAgradecemos pela parceria!\n\nTicket Manager');
+ assert.equal(message,'Olá, João! Tudo bem?\n\nPoderia, por gentileza, atualizar o andamento do chamado e informar os próximos passos?\n\nSe precisar de apoio para dar continuidade, estamos à disposição.\n\nAgradecemos pela parceria!\n\nTicket Manager');
  assert.doesNotMatch(message,/e-mail|robô|auditoria automática/i);
 });
 
 test('uses only validated inactivity and overdue facts',()=>{
  const ticket={owner:{id:'1',businessName:'Maria Silva'}};
  const both=robotOwnerMessage(ticket,{dias_sem_atualizacao:5,data_previsao_vencida:'2026-11-20'});
- assert.match(both,/5 dias sem atualização/);
+ assert.match(both,/5 dias úteis sem registro de acompanhamento/);
  assert.match(both,/vencida desde 20\/11\/2026/);
- assert.match(robotOwnerMessage(ticket,{dias_sem_atualizacao:1}),/1 dia sem atualização/);
+ assert.match(robotOwnerMessage(ticket,{dias_sem_atualizacao:1}),/1 dia útil sem registro de acompanhamento/);
  assert.doesNotMatch(robotOwnerMessage(ticket,{dias_sem_atualizacao:5}),/previsão/);
- assert.doesNotMatch(robotOwnerMessage(ticket,{data_previsao_vencida:'2026-11-20'}),/dias sem atualização/);
- for(const date of ['2026-02-30','invalid',null]) assert.doesNotMatch(robotOwnerMessage(ticket,{dias_sem_atualizacao:-1,data_previsao_vencida:date}),/vencida|dias sem atualização/);
+ assert.doesNotMatch(robotOwnerMessage(ticket,{data_previsao_vencida:'2026-11-20'}),/dias úteis sem registro de acompanhamento/);
+ for(const date of ['2026-02-30','invalid',null]) assert.doesNotMatch(robotOwnerMessage(ticket,{dias_sem_atualizacao:-1,data_previsao_vencida:date}),/vencida|dias úteis sem registro de acompanhamento/);
 });
 
 test('support queue distinguishes confirmed unassigned from unknown owner',()=>{
@@ -40,13 +40,13 @@ test('combines confirmed missing record, overdue date and queue without duplicat
  assert.match(msg,/não possui registro de acompanhamento desde a abertura em 01\/11\/2026/);
  assert.match(msg,/vencida desde 20\/11\/2026/);assert.match(msg,/fila do Suporte há 5 dias/);
  assert.equal(msg.match(/Ticket Manager/g).length,1);
- assert.match(robotOwnerMessage({},{dias_sem_registro:4,data_ultimo_registro:'2026-11-23'}),/4 dias sem atualização, com último registro em 23\/11\/2026/);
+ assert.match(robotOwnerMessage({},{dias_sem_registro:4,data_ultimo_registro:'2026-11-23'}),/4 dias úteis sem registro de acompanhamento, com último registro em 23\/11\/2026/);
 });
 
 test('waiting customer follow-up uses recorded contact evidence without accusing agent',()=>{
  const ticket={owner:{id:'2',businessName:'Maria Silva'}};
  const msg=robotOwnerMessage(ticket,{aguardando_cliente:true,dias_aguardando_cliente:12,dias_sem_contato:7,dias_contato_uteis:true,data_ultimo_contato:'2026-11-18',sem_previsao:true});
- assert.match(msg,/aguarda o retorno do cliente há 12 dias/);
+ assert.match(msg,/Aguarda o retorno do cliente há 12 dias/);
  assert.match(msg,/Não identificamos um novo registro de contato nos últimos 7 dias úteis/);
  assert.match(msg,/18\/11\/2026/);assert.match(msg,/não identificamos uma previsão definida/);
  assert.match(msg,/retomar o contato com o cliente/);
@@ -64,7 +64,7 @@ test('queue follow-up covers each authorized subgroup, with dynamic sector and o
  for(const [ownerTeam,label] of sectors){
   const facts={dias_na_fila:6,data_entrada_fila:'2026-11-21'};
   const assigned=robotOwnerMessage({ownerTeam,owner:{id:'1',businessName:'Maria Silva'}},facts);
-  assert.ok(assigned.includes('fila '+label+' há 6 dias, desde 21/11/2026'));
+  assert.ok(assigned.includes('fila '+label+' há 6 dias úteis, desde 21/11/2026'));
   assert.match(assigned,/Olá, Maria!/);
   const unassigned=robotOwnerMessage({ownerTeam,owner:null},facts);
   assert.match(unassigned,/Olá, equipe!/);assert.match(unassigned,/não possui um responsável definido/);
