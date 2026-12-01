@@ -33,11 +33,11 @@ export async function reviseRobotAction({ticketId,day,snapshot,authorId,mode='pr
  const current=latest.actions?.find(a=>Number(a.id)===id);
  if(!current||fingerprint(current)!==originalFingerprint||String(current.description||current.htmlDescription||'')!==body)return {ticketId,actionId:id,status:'blocked',reason:'action-changed'};
  try{
-  await patchAction(ticketId,{id,description:next.html});
+  await patchAction(ticketId,{id,type:1,description:next.html,createdDate:action.createdDate,createdBy:{id:authorId}});
   const after=await readTicket(ticketId);
   const updated=after.actions?.find(a=>Number(a.id)===id);
   const unchangedIds=JSON.stringify(before.actions.map(a=>String(a.id)).sort())===JSON.stringify(after.actions?.map(a=>String(a.id)).sort());
   const confirmed=updated&&Number(updated.type)===1&&unchangedIds&&fingerprint(updated)===originalFingerprint&&comparableRobotText(updated.description||updated.htmlDescription)===comparableRobotText(next.visible);
   return {ticketId,actionId:id,status:confirmed?'updated':'uncertain'};
- }catch{return {ticketId,actionId:id,status:'uncertain'};}
+ }catch(error){return {ticketId,actionId:id,status:'uncertain',reason:error?.message==='Movidesk HTTP 400'?'provider-rejected':undefined};}
 }

@@ -13,14 +13,18 @@ Deno.serve(async req=>{
  };
  if(await db('rpc/audit_robot_verify_cron_secret',{method:'POST',body:JSON.stringify({p_secret:secret})})!==true)return reply({error:'Acesso restrito'},403);
  const body=await req.json();
- if(!['preview','execute'].includes(body.mode)||body.day!=='2026-12-01'||!Array.isArray(body.notes)||body.notes.length<1||body.notes.length>4)return reply({error:'Lote inválido'},400);
+ if(!['preview','execute','inspect'].includes(body.mode)||body.day!=='2026-12-01'||!Array.isArray(body.notes)||body.notes.length<1||body.notes.length>4)return reply({error:'Lote inválido'},400);
  const profiles=await db('audit_movidesk_note_profiles?display_name=eq.Alan%20Reis&team_name=eq.Qualidade&active=eq.true&select=movidesk_person_id');
  if(profiles.length!==1)throw Error('Autor não confirmado');
  const authorId=String(profiles[0].movidesk_person_id),provider=robotProviderFetch();
  const url=id=>{const u=new URL('https://api.movidesk.com/public/v1/tickets');u.searchParams.set('token',token);u.searchParams.set('id',id);return u;};
  const readTicket=async id=>{const r=await provider(url(id),{method:'GET',redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Consulta Movidesk indisponível');return r.json();};
- const patchAction=async(id,action)=>{const r=await provider(url(id),{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({actions:[action]}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Alteração não confirmada');};
+ const patchAction=async(id,action)=>{const r=await provider(url(id),{method:'PATCH',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({actions:[action]}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Movidesk HTTP '+r.status);};
  const rows=[];
+ if(body.mode==='inspect'){
+ for(const n of body.notes){const ticket=await readTicket(String(n.ticketId));rows.push({ticketId:String(n.ticketId),actions:ticket.actions.filter(a=>String(a.createdBy?.id)===authorId).map(a=>({id:a.id,type:a.type,createdDate:a.createdDate,authorId:a.createdBy?.id,description:a.description,htmlDescription:a.htmlDescription,timeAppointments:a.timeAppointments,attachments:a.attachments}))});}
+ return reply({ok:true,mode:'inspect',rows});
+ }
  for(const n of body.notes){
   try{rows.push(await reviseRobotAction({ticketId:String(n.ticketId),snapshot:n.snapshot,day:body.day,authorId,mode:body.mode,readTicket,patchAction}));}
   catch{rows.push({ticketId:String(n.ticketId),status:'blocked',reason:'query-unavailable'});}

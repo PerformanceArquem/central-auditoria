@@ -19,7 +19,7 @@ test('preview preserves factual dates and durations without writes',async()=>{
 test('edits only the existing internal action and confirms same identity and attachments',async()=>{
  const f=fixture(),r=await reviseRobotAction({...f.options,mode:'execute'});
  assert.equal(r.status,'updated');assert.equal(f.patches.length,1);
- assert.deepEqual(Object.keys(f.patches[0].payload).sort(),['description','id']);
+ assert.deepEqual(Object.keys(f.patches[0].payload).sort(),['createdBy','createdDate','description','id','type']);
  assert.equal(f.patches[0].payload.id,7);
  assert.match(f.patches[0].payload.description,/<p>/);
 });
