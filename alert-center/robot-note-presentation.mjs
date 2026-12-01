@@ -7,7 +7,7 @@ export function polishRobotCopy(input){
   const q=queue?.match(/^Está na fila (.+?) há (\d+) (dias? úteis?), desde (\d{2}\/\d{2}\/\d{4})\.$/);
   const i=idle?.match(/^Está há (\d+) (dias? úteis?) sem registro de acompanhamento, com último registro em (\d{2}\/\d{2}\/\d{4})\.$/);
   const paragraphs=[];
-  if(q)paragraphs.push('No acompanhamento de rotina, identificamos que este chamado permanece na fila '+q[1]+' desde '+q[4]+' ('+q[2]+' '+q[3]+').');
+  if(q)paragraphs.push('Durante nosso acompanhamento, identificamos que este chamado permanece na fila '+q[1]+' desde '+q[4]+' ('+q[2]+' '+q[3]+').');
   else paragraphs.push('No acompanhamento de rotina, verificamos os registros deste chamado.');
   if(i)paragraphs.push('O último registro de atualização é de '+i[3]+' ('+i[1]+' '+i[2]+').');
   for(const reason of reasons){
