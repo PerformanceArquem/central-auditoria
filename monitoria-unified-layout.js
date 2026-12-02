@@ -64,7 +64,10 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const archive=document.createElement('div');archive.hidden=true;archive.id='monLegacyControls';
  for(const n of stale){if(n!==selection&&n!==source&&n!==form&&n!==save&&n!==reports)archive.append(n);}
  root.append(selection,source,form,save,reports,archive);
- const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!loaded&&manualArea.hidden;form.hidden=!loaded&&manualArea.hidden;save.hidden=!loaded&&manualArea.hidden;};
+ let manualEntry=false;
+ const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
+ const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
+ manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();};
  root.addEventListener('change',updateVisibility);root.addEventListener('input',updateVisibility);document.addEventListener('monitoria-workspace-update',updateVisibility);
  updateVisibility();
  const hint=$('monSourceHint');if(hint)hint.textContent='Preenchido ao escolher chat ou ligação. Você também pode informar a referência manualmente.';
