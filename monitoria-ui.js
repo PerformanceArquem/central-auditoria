@@ -256,6 +256,32 @@
     throw Error('Preencha o ID da ligação/chamado, o setor e o colaborador antes da análise');
    return {sourceId,sector,collaborator,reviewer,monitoredAt,recordingKind};
  }
+ function buildChatPdf(reviewId){
+     if(channel!=='chat'||sourceEvidenceKind!=='movidesk_ticket_actions_unverified')throw Error('Carregue primeiro as interações do chamado Movidesk.');
+     const ticket=$('monSourceId').value.trim(),transcript=$('monTranscript').value.trim();
+     if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
+     if(!window.jspdf?.jsPDF)throw Error('Biblioteca PDF indisponível');
+     const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight(),margin=16;
+     let y=0;
+     const header=()=>{doc.setFillColor(20,44,75);doc.rect(0,0,w,27,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('ARQUEM | Monitoria de Qualidade',margin,12);doc.setFontSize(10);doc.text('Extrato de interações do Movidesk',margin,20);doc.setTextColor(35,45,60);y=36;};
+     const paragraph=(value,size=10,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);for(const line of doc.splitTextToSize(String(value),w-2*margin)){if(y>h-19){doc.addPage();header();doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);}doc.text(line,margin,y);y+=5;}y+=2;};
+     header();paragraph('Chamado #'+ticket,14,true);
+     paragraph('Colaborador informado: '+($('monCollaborator').value.trim()||'Não identificado'));
+     paragraph('Monitoria: '+(reviewId||'Ainda não registrada'));
+     paragraph('Exportado em: '+new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}));
+     paragraph('Atenção: início, fim e integridade do chat NÃO confirmados. Extrato de interações recuperadas, não necessariamente conversa completa.',10,true);
+     paragraph($('monChatEvidenceDetails').textContent||'');
+     paragraph('Interações',12,true);for(const line of transcript.split('\n'))paragraph(line);
+     const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(90);doc.text('Uso interno autorizado | Chamado '+ticket+' | '+i+'/'+pages,margin,h-9);}
+     return {doc,ticket};
+ }
+ async function attachChatPdf(reviewId){
+   const {doc}=buildChatPdf(reviewId);
+   const blob=doc.output('blob');
+   if(blob.size>3*1024*1024)throw Error('PDF acima de 3 MB.');
+   const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+   return reviewsApi({kind:'chatPdf',reviewId},{pdfBase64:data});
+ }
  async function saveReview(){
    if(!lastAnalysis)throw Error('Avalie o atendimento primeiro');
    const values=metadata();
@@ -703,27 +729,10 @@
    $('monExportChat').addEventListener('click',()=>download('chat_monitoria.txt',$('monTranscript').value,'text/plain;charset=utf-8'));
    const pdfButton=document.createElement('button');pdfButton.type='button';pdfButton.className='s';pdfButton.textContent='Baixar evidência do chat em PDF';
    $('monExportChat').after(pdfButton);
-   pdfButton.onclick=()=>{
-    try{
-     if(channel!=='chat'||sourceEvidenceKind!=='movidesk_ticket_actions_unverified')throw Error('Carregue primeiro as interações do chamado Movidesk.');
-     const ticket=$('monSourceId').value.trim(),transcript=$('monTranscript').value.trim();
-     if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
-     if(!window.jspdf?.jsPDF)throw Error('Biblioteca PDF indisponível');
-     const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight(),margin=16;
-     let y=0;
-     const header=()=>{doc.setFillColor(20,44,75);doc.rect(0,0,w,27,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('ARQUEM | Monitoria de Qualidade',margin,12);doc.setFontSize(10);doc.text('Extrato de interações do Movidesk',margin,20);doc.setTextColor(35,45,60);y=36;};
-     const paragraph=(value,size=10,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);for(const line of doc.splitTextToSize(String(value),w-2*margin)){if(y>h-19){doc.addPage();header();doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);}doc.text(line,margin,y);y+=5;}y+=2;};
-     header();paragraph('Chamado #'+ticket,14,true);
-     paragraph('Colaborador informado: '+($('monCollaborator').value.trim()||'Não identificado'));
-     paragraph('Monitoria: '+(lastSavedReview?.id||'Ainda não registrada'));
-     paragraph('Exportado em: '+new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}));
-     paragraph('Atenção: início, fim e integridade do chat NÃO confirmados. Extrato de interações recuperadas, não necessariamente conversa completa.',10,true);
-     paragraph($('monChatEvidenceDetails').textContent||'');
-     paragraph('Interações',12,true);for(const line of transcript.split('\n'))paragraph(line);
-     const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(90);doc.text('Uso interno autorizado | Chamado '+ticket+' | '+i+'/'+pages,margin,h-9);}
-     doc.save('Arquem_chat_'+ticket+'.pdf');status('PDF do extrato gerado. Confira a cobertura das interações.');
-    }catch(e){status('PDF do chat: '+String(e.message||e));}
-   };
+   pdfButton.onclick=()=>{try{const {doc,ticket}=buildChatPdf(lastSavedReview);doc.save('Arquem_chat_'+ticket+'.pdf');status('PDF do extrato gerado. Confira a cobertura das interações.');}catch(e){status('PDF do chat: '+String(e.message||e));}};
+   const attachButton=document.createElement('button');attachButton.type='button';attachButton.className='s';attachButton.textContent='Vincular PDF à monitoria registrada';
+   pdfButton.after(attachButton);
+   attachButton.onclick=async()=>{attachButton.disabled=true;try{if(!lastSavedReview)throw Error('Salve a monitoria antes de vincular o PDF.');await attachChatPdf(lastSavedReview);status('PDF vinculado à monitoria.');}catch(e){status('Vínculo do PDF: '+String(e.message||e));}finally{attachButton.disabled=false;}};
 
    $('monExportReview').addEventListener('click',()=>{if(lastAnalysis)download('avaliacao_monitoria.json',JSON.stringify(lastAnalysis,null,2),'application/json')});
    $('monExportOfficialExcel')?.addEventListener('click',async()=>{
