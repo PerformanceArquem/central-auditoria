@@ -344,6 +344,25 @@
      const label=document.createElement('span');
      label.textContent=(a.collaborator_name||'Colaborador')+' · '+a.channel+' · '+a.source_id+' · nota '+(a.score_approved??a.score_suggested)+' · '+a.review_status;
      line.appendChild(label);
+     if(a.channel==='voice'&&/^\d{1,14}$/.test(String(a.source_id))&&['inbound','outbound'].includes(a.recording_kind)){
+      const listen=document.createElement('button');listen.type='button';listen.className='s';listen.textContent='Ouvir gravação vinculada';
+      const player=document.createElement('audio');player.controls=true;player.preload='none';player.hidden=true;
+      const info=document.createElement('span');info.setAttribute('role','status');
+      let url='';
+      listen.onclick=async()=>{listen.disabled=true;info.textContent='Carregando gravação vinculada…';try{
+       const media=await api({action:'audio',kind:a.recording_kind,id:a.source_id,reviewId:a.id},{binary:true});
+       if(!line.isConnected)return;
+       if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(media);player.src=url;player.hidden=false;player.load();info.textContent='Gravação da monitoria carregada.';
+       player.onemptied=()=>{};player.onerror=()=>{info.textContent='Formato de áudio não reproduzível.';};
+       await player.play().catch(()=>{info.textContent='Use o Play do player para reproduzir.';});
+      }catch(e){info.textContent=e.message||'Gravação indisponível';}finally{listen.disabled=false;}};
+      const observer=new MutationObserver(()=>{if(!line.isConnected){if(url)URL.revokeObjectURL(url);observer.disconnect();}});
+      observer.observe(table,{childList:true});
+      line.append(listen,player,info);
+     }
+     if(a.channel==='chat'&&/^\d{1,12}$/.test(String(a.source_id))){
+      const link=document.createElement('a');link.href='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(a.source_id);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Consultar chamado vinculado no Movidesk';line.append(link);
+     }
      if(a.review_status==='provisional'){
       const b=document.createElement('button');b.type='button';b.className='s';b.textContent='Validar monitoria';
       b.onclick=async()=>{
