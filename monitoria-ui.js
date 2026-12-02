@@ -15,10 +15,12 @@
    if(!session?.access_token)throw Error('Faça login como administrador autorizado.');
    const url='/api/ticket-manager?monitoria=zenvia&'+new URLSearchParams(params);
    const res=await fetch(url,{headers:{Authorization:'Bearer '+session.access_token},
-      credentials:'same-origin',cache:'no-store'});
+      credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
    if(binary){
      if(!res.ok){const d=await res.json().catch(()=>({}));throw Error((d.error||'Áudio indisponível')+(/^[a-z0-9.-]{1,253}$/.test(d.recordingHost||'')?' — servidor: '+d.recordingHost:''));}
-     return await res.blob();
+     const media=await res.blob();
+     if(!media.size||!/^audio\//i.test(media.type))throw Error('A resposta não contém áudio reproduzível.');
+     return media;
    }
    const body=await res.json().catch(()=>({}));
    if(!res.ok||body.ok!==true)throw Error(body.error||'Consulta indisponível');
@@ -31,7 +33,9 @@
    const media=await api({action:'audio',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
    if(localAudioUrl)URL.revokeObjectURL(localAudioUrl);
    selectedAudio=media;localAudioUrl=URL.createObjectURL(media);
-   const player=$('monAudioPlayer');player.src=localAudioUrl;player.hidden=false;
+   const player=$('monAudioPlayer');player.src=localAudioUrl;player.hidden=false;player.controls=true;
+   player.onerror=()=>status('O navegador não conseguiu decodificar esta gravação.');
+   player.load();
    const link=$('monDownloadAudio');link.href=localAudioUrl;link.download='ligacao-'+id+'.mp3';link.hidden=false;
    $('monChannel').value='voice';channel='voice';
    $('monSourceId').value=id;$('monRecordingKind').value=kind;
