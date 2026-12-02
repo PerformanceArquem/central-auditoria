@@ -213,7 +213,7 @@ export function calculate(channel, observations, critical=[]) {
  });
  const findings=CRITICAL.map(c=>{
   const o=critical.find(o=>o.code===c.code);
-  return {...c,suspected:o?.suspected===true,evidence:String(o?.evidence||'').trim().slice(0,600)};
+  return {...c,suspected:o?.suspected===true,reviewed:o?.reviewed===true,evidence:String(o?.evidence||'').trim().slice(0,600),reason:String(o?.reason||'').trim().slice(0,450)};
  });
  const criticalFlag=findings.some(c=>c.suspected);
  const scoreBeforeCritical=Math.max(0,100-criteria.reduce((s,c)=>s+c.deducted,0));
