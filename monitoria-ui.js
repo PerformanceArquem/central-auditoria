@@ -288,17 +288,31 @@
    if(lastAnalysis.channel!==channel)throw Error('O canal mudou. Inicie outra avaliação.');
    if(lastAnalysis.critical.some(c=>c.suspected&&!String(c.evidence||'').trim()))throw Error('Registre a evidência de cada falha crítica sinalizada.');
    if(!$('monSaveConsent').checked)throw Error('Autorize o registro da monitoria e de possíveis alertas internos');
+   const savedGeneration=evidenceGeneration;
+   const attachEvidence=channel==='chat'&&sourceEvidenceKind==='movidesk_ticket_actions_unverified';
+   const savedTranscript=$('monTranscript').value;
+   const savedAnalysis=lastAnalysis;
+   if(attachEvidence)buildChatPdf(null); // Validate evidence before registering the review.
    reviewRequestId=reviewRequestId||crypto.randomUUID();
    const result=await reviewsApi(null,{
       action:'submit',requestId:reviewRequestId,consent:true,channel,...values,analysis:lastAnalysis,
       evidenceScope:lastAnalysis.source==='manual'?'manual':channel==='chat'?sourceEvidenceKind:'voice_transcript',
       evidenceAcknowledged:sourceEvidenceKind==='movidesk_ticket_actions_unverified'?$('monChatCoverageAck').checked:true
    });
-   lastSavedReview=result.review?.id;
+   const savedId=result.review?.id;
+   if(savedGeneration!==evidenceGeneration||savedAnalysis!==lastAnalysis||channel!==savedAnalysis.channel||$('monSourceId').value.trim()!==values.sourceId||$('monCollaborator').value.trim()!==values.collaborator||$('monTranscript').value!==savedTranscript){
+    status('Monitoria registrada, mas a tela mudou durante o salvamento. Confira o histórico antes de vincular o PDF.');
+    await refreshAlerts();return result;
+   }
+   lastSavedReview=savedId;
    $('monSave').disabled=true;
    status(lastAnalysis.criticalFlag?
     'Ocorrência crítica registrada na fila interna. O gestor vinculado ao setor será alertado; se não houver vínculo, ficará para encaminhamento pela Qualidade.':
     'Monitoria provisória registrada. Aguarda validação da Qualidade.');
+   if(attachEvidence&&savedId){
+    try{await attachChatPdf(savedId);status('Monitoria registrada e PDF do chat vinculado com sucesso.');}
+    catch(e){status('Monitoria registrada, mas o PDF não foi confirmado: '+String(e.message||e)+'. Utilize Vincular PDF à monitoria registrada para tentar novamente.');}
+   }
    await refreshAlerts();
    return result;
  }
