@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import chats from '../lib/monitoria-candidates-handler.js';
+import voice from '../lib/monitoria-zenvia-handler.js';
+const prior={fetch:globalThis.fetch,env:{...process.env}};
+test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const k of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN']){if(prior.env[k]===undefined)delete process.env[k];else process.env[k]=prior.env[k];}});
+const res=()=>({statusCode:200,setHeader(){},status(c){this.statusCode=c;return this},json(b){this.body=b;return this}});
+function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false}={}){
+ process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test';process.env.ZENVIA_VOICE_ACCESS_TOKEN='test';
+ const calls=[];
+ globalThis.fetch=async(url,options={})=>{
+  const u=new URL(url);calls.push(u);
+  const reply=(data,ok=true)=>({ok,json:async()=>data});
+  if(u.pathname==='/auth/v1/user')return reply({id:'test'});
+  if(u.pathname.endsWith('/audit_users'))return reply([{role:'admin',is_active:true}]);
+  if(u.pathname.endsWith('/audit_direct_appointments'))return reply([{collaborator_name:'Ana',ticket_id:'123',appointment_date:'2026-12-01'}]);
+  if(u.pathname.endsWith('/audit_direct_tickets'))return reply([{ticket_id:'123',payload:{actions:[{description:'a'},{description:'b'}]}}]);
+  if(u.pathname.endsWith('/audit_support_chat_times'))return reply([{ticket_id:'123',owner_name:owner}]);
+  if(u.pathname.endsWith('/audit_monitoria_reviews'))return reply(reviewed?[{source_id:u.searchParams.get('channel')==='eq.chat'?'123':'10',recording_kind:'outbound'}]:[],!historyFails);
+  if(u.pathname.endsWith('/audit_email_recipients'))return reply([{email:'ana@example.com',collaborator_name:ramalName}]);
+  if(u.pathname==='/ramal/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:7,login:'ana@example.com'}]}});
+  if(u.pathname==='/chamada/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:10,ramal_id_origem:7,data_criacao:'2026-12-01',destino:{duracao_falada_segundos:30}},{id:11,ramal_id_origem:8,destino:{duracao_falada_segundos:30}}]}});
+  if(u.pathname==='/did/relatorio')return reply({sucesso:true,dados:{relatorio:[]}});
+  throw Error('Unexpected '+u.pathname);
+ };return calls;
+}
+const request=extra=>({method:'GET',headers:{authorization:'Bearer test'},query:{from:'2026-12-01',to:'2026-12-02',collaborator:'Ana',...extra}});
+test('sorteio de chat exige vínculo de chat e respeita o período solicitado',async()=>{const calls=setup(),r=res();await chats(request(),r);assert.equal(r.statusCode,200);assert.equal(r.body.people[0].chatCandidate.ticketId,'123');const q=calls.find(u=>u.pathname.endsWith('/audit_direct_appointments'));assert.equal(q.searchParams.get('appointment_date'),'gte.2026-12-01');assert.equal(q.searchParams.get('and'),'(appointment_date.lte.2026-12-02)');});
+test('chat já monitorado não é sorteado',async()=>{setup({reviewed:true});const r=res();await chats(request(),r);assert.equal(r.statusCode,200);assert.equal(r.body.people.length,0);});
+test('apontamento de uma pessoa não comprova autoria do chat de outra',async()=>{setup({owner:'Outra pessoa'});const r=res();await chats(request(),r);assert.equal(r.body.people[0].chatCandidate,null);});
+test('falha no histórico impede sorteio de chat',async()=>{setup({historyFails:true});const r=res();await chats(request(),r);assert.equal(r.statusCode,503);});
+test('voz sorteável pertence somente ao ramal vinculado pelo cadastro',async()=>{setup();const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);assert.equal('extensionId' in r.body.calls[0],false);});
+test('voz já monitorada é excluída',async()=>{setup({reviewed:true});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.body.calls.length,0);});
+test('nome sem correspondência não recebe ligação de outro colaborador',async()=>{setup({ramalName:'Outra pessoa'});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.body.calls.length,0);assert.match(r.body.reason,/ramal/);});
+test('busca manual por data funciona sem colaborador',async()=>{const calls=setup();const r=res();await voice(request({action:'calls',collaborator:''}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,2);assert.equal(calls.some(u=>u.pathname==='/ramal/relatorio'),false);});
+test('busca de voz rejeita período maior que 31 dias',async()=>{setup();const r=res();await voice(request({action:'calls',from:'2026-01-01'}),r);assert.equal(r.statusCode,400);});

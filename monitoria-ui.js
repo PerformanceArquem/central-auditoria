@@ -562,6 +562,28 @@
  }
  function init(){
    if(!$('monTranscript'))return;
+   const recordingParams=new URL(location.href).searchParams;
+   const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
+   if(/^\d{1,14}$/.test(linkedId||'')&&['inbound','outbound'].includes(linkedKind||'')){
+     const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='s';
+     linkButton.textContent='Ouvir ligação do relatório #'+linkedId;
+     $('monSupportCandidates').before(linkButton);
+     linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monAudioPlayer').scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
+     window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
+   }
+   import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample})=>{
+     resetSelectedEvidence();
+     channel=next;$('monChannel').value=next;
+     $('monCollaborator').value=name||'';$('monSector').value='Suporte';
+     $('monReviewWorkspace').open=true;
+     if($('monPackageCollaborator'))$('monPackageCollaborator').value=name||'';
+     if(next==='chat'){
+       $('monTicketId').value=sample.ticketId;
+       if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
+     }else await openProtectedRecording({id:sample.id,kind:sample.kind});
+     $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
+   })).catch(e=>status('Seleção de atendimentos: '+e.message));
+
    const manualArea=document.createElement('section');manualArea.hidden=true;
    const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Abrir ficha manual — modelo da planilha';
    $('monRun').after(manualArea);
