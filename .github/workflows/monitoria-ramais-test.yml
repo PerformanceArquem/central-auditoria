@@ -8,6 +8,7 @@ on:
       - 'api/voice-reconciliation.js'
       - 'tests/voice-reconciliation.test.mjs'
       - 'tests/monitoria-selection.test.mjs'
+      - 'tests/monitoria-chat-pdf.test.mjs'
       - '.github/workflows/monitoria-ramais-test.yml'
 permissions:
   contents: read
@@ -25,4 +26,4 @@ jobs:
       - run: node --check lib/monitoria-zenvia-handler.js
       - run: node --check monitoria-selection.js
       - run: node --check api/voice-reconciliation.js
-      - run: node --test tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs
+      - run: node --test tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs tests/monitoria-chat-pdf.test.mjs
