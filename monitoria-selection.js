@@ -62,10 +62,10 @@ export function mountSelection(anchor,openSample){
  button('Buscar ligações por data',async()=>{
   const g=++generation;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
-   const name=person.value,d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true',...(name?{collaborator:name}:{})});
+   const d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true'});
    if(g!==generation)return;
-   for(const call of d.calls||[])show('Ligação disponível',call,'voice',name);
-   status.textContent=(d.calls?.length||0)+' ligações encontradas'+(name?' para '+name:'; confirme o colaborador antes de registrar')+'.'+(d.partial?' Consulta parcial; reduza o período.':'');
+   for(const call of d.calls||[])show('Ligação disponível — autoria a conferir',call,'voice','');
+   status.textContent=(d.calls?.length||0)+' ligações encontradas'+'; confirme o colaborador antes de registrar (busca sem filtro de ramal)'+'.'+(d.partial?' Consulta parcial; reduza o período.':'');
    if(d.reason)status.textContent+=' '+d.reason;
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
