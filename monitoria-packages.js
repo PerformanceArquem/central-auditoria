@@ -164,6 +164,7 @@
  let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
  const groupRows=rows=>{const groups=new Map();for(const r of rows){const name=String(r.collaborator_name||'').trim();if(!name)continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(r);}return groups;};
  function invalidate(){previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
+ const channelRows=(rows,channel)=>rows.filter(r=>channel==='all'||r.channel===channel);
  function drawPeople(){
    const names=[...groupRows(availableRows).keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
    const root=$('monPackagePeople');root.replaceChildren();
@@ -185,7 +186,7 @@
     const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({kind:'reviews',from:range.from,to:range.to}));
     if(version!==selectionVersion)return;
     if(data.partial)throw Error('Mais de 1.000 avaliações. Reduza o período para consultar todos os colaboradores.');
-    availableRows=data.reviews||[];availablePeriod=range;
+    availableRows=channelRows(data.reviews||[],$('monPackageChannel').value);availablePeriod={...range,channel:$('monPackageChannel').value};
     drawPeople();$('monPackageSummary').textContent='Selecione um ou vários colaboradores com monitorias registradas no período.';
    }catch(e){if(version===selectionVersion){$('monPackagePeople').textContent='Falha na consulta. Tente novamente.';$('monPackageSummary').textContent=e.message;}}
  }
@@ -217,7 +218,7 @@
    let index=0;
    for(const [name,rows] of groups){const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
    const blob=await bundle.generateAsync({type:'blob'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
-   a.download='Monitorias_'+groups.size+'_colaboradores_'+rangeSnapshot.from+'_a_'+rangeSnapshot.to+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   a.download='Monitorias_'+(rangeSnapshot.channel||'all')+'_'+groups.size+'_colaboradores_'+rangeSnapshot.from+'_a_'+rangeSnapshot.to+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
    $('monPackageSummary').textContent='Pacote preparado com '+groups.size+' pastas individuais. Confira pendências em cada pasta. Nenhum e-mail enviado.';
  }
  async function writeIndividual(zip,previewRows,previewPeriod){
@@ -265,6 +266,7 @@
   $('monPackagePreviewButton').onclick=async()=>{try{await load()}catch(e){$('monPackageSummary').textContent=e.message}};
   $('monPackageDownload').onclick=async()=>{const button=$('monPackageDownload');button.disabled=true;try{await downloadPackage()}catch(e){$('monPackageSummary').textContent=e.message}finally{button.disabled=!previewRows.length}};
   $('monPackagePeriod').onchange=resetPeriod;
+  $('monPackageChannel').onchange=resetPeriod;
   $('monPackageAnchor').onchange=resetPeriod;
   $('monPackageLoadPeople').onclick=loadPeople;
   $('monPackageSelectAll').onclick=()=>{selectedNames=new Set(groupRows(availableRows).keys());invalidate();drawPeople();};
