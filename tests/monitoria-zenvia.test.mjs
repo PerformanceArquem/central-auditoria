@@ -66,11 +66,11 @@ test('audio relay blocks injected inbound URL hostname',async()=>{
  assert.equal(seen.some(x=>x.url.hostname==='evil.example'),false);
 });
 test('authorized outbound audio is proxied with no secrets in result',async()=>{
- setup(()=>new Response(Uint8Array.from([73,68,51,0]),{status:200,headers:{'content-type':'audio/mpeg'}}));
+ setup(()=>new Response(Uint8Array.from([73,68,51,...Array(29).fill(0)]),{status:200,headers:{'content-type':'audio/mpeg'}}));
  const res=response();
  await handler(req('audio',{kind:'outbound',id:'123'}),res);
  assert.equal(res.statusCode,200);assert.equal(res.headers['Content-Type'],'audio/mpeg');
- assert.ok(Buffer.isBuffer(res.body));assert.equal(res.body.length,4);
+ assert.ok(Buffer.isBuffer(res.body));assert.equal(res.body.length,32);
 });
 test('Zenvia voice endpoint refuses chat actions',async()=>{
  const seen=setup();
@@ -97,7 +97,7 @@ test('gestor pode ouvir somente ligação de monitoria aprovada em setor vincula
   if(u.pathname==='/rest/v1/audit_monitoria_manager_routes')
    return json([{sector:'Suporte',manager_user_id:'user-1',active:true}]);
   if(u.pathname==='/chamada/123/gravacao')
-   return new Response(Uint8Array.from([73,68,51]),{status:200,headers:{'content-type':'audio/mpeg'}});
+   return new Response(Uint8Array.from([73,68,51,...Array(29).fill(0)]),{status:200,headers:{'content-type':'audio/mpeg'}});
   throw Error('Unexpected upstream '+u.pathname);
  },'user');
  const res=response();

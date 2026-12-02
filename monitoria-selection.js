@@ -9,11 +9,12 @@ export function mountSelection(anchor,openSample){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());to.value=today;from.value=today.slice(0,7)+'-01';
  const empty=el('option','Selecione o colaborador');empty.value='';person.append(empty);
  const button=(text,action)=>{const b=el('button',text);b.type='button';b.className='s';b.onclick=action;fields.append(b);return b;};
- const status=el('p','Escolha o período. Sorteie por colaborador ou escolha uma gravação manualmente, sem exigir ramal. Para voz, consulte até 31 dias por vez.');
+ const status=el('p','Selecione o período e o colaborador ou busque ligações por data.');
  status.setAttribute('role','status');const results=el('div');
  box.append(fields,status,results);anchor.before(box);anchor.hidden=true;
  let generation=0;
- const invalidate=()=>{generation++;results.replaceChildren();};
+ let activePlayback=null;
+ const invalidate=()=>{generation++;activePlayback?.();activePlayback=null;results.replaceChildren();};
  [from,to,person].forEach(i=>i.onchange=invalidate);
  person.addEventListener('change',()=>{const n=document.getElementById('monCollaborator');if(n)n.value=person.value;const p=document.getElementById('monPackageCollaborator');if(p)p.value=person.value;});
  async function api(kind,params,body){
@@ -22,7 +23,7 @@ export function mountSelection(anchor,openSample){
   const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||('Consulta indisponível (HTTP '+r.status+'). Confira a sessão.'));return d;
  }
 
- const registry=el('details');registry.open=false;registry.append(el('summary','Gerenciar vínculos de ramais (opcional)'));
+ const registry=el('details');registry.open=false;registry.append(el('summary','Configurações de ramais'));
  const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
  const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
  const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
@@ -48,26 +49,75 @@ export function mountSelection(anchor,openSample){
  save.onclick=()=>{const name=person.value,id=extension.value;if(!loaded||!name||!id||!window.confirm('Confirmar ramal '+id+' para '+name+'?'))return;return runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:id,collaborator:name,active:true,confirmed:true});invalidate();await loadRegistry();registryStatus.textContent='Vínculo salvo. '+registryStatus.textContent;});};
  registry.append(registryStatus,refresh,extension,save,linkRows);box.append(registry);
  const period=()=>{if(!from.value||!to.value||from.value>to.value)throw Error('Selecione um período válido');return {from:from.value,to:to.value};};
+ // A single persistent player, independent of the evaluation form.
+ const panel=el('section');panel.id='monVoicePlayback';panel.style.cssText='margin:12px 0;padding:12px;border:1px solid #cbd5e1;border-radius:8px';
+ const heading=el('strong','Reprodução da ligação');
+ const info=el('p','Selecione uma ligação para habilitar o Play.');info.setAttribute('role','status');info.setAttribute('aria-live','polite');
+ const player=el('audio');player.id='monSelectionAudio';player.controls=true;player.preload='metadata';player.style.cssText='display:block;width:100%;max-width:680px;margin:8px 0';
+ const play=el('button','▶ Play');play.type='button';play.className='s';play.disabled=true;
+ const evaluate=el('button','Avaliar ligação');evaluate.type='button';evaluate.className='s';evaluate.disabled=true;
+ const fallback=el('a','Abrir gravação na Zenvia');fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.referrerPolicy='no-referrer';fallback.hidden=true;
+ const actions=el('div');actions.style.cssText='display:flex;gap:10px;flex-wrap:wrap;align-items:center';actions.append(play,evaluate,fallback);
+ panel.append(heading,player,actions,info);results.before(panel);
+ let playbackVersion=0,current=null,blobUrl='';
+ const resetPlayer=()=>{playbackVersion++;current=null;player.pause();player.removeAttribute('src');player.load();if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl='';play.disabled=true;play.textContent='▶ Play';evaluate.disabled=true;fallback.hidden=true;fallback.removeAttribute('href');heading.textContent='Reprodução da ligação';info.textContent='Selecione uma ligação na lista.';};
+ const providerUrl=raw=>{const u=new URL(raw);if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço de reprodução inválido.');return u.href;};
+ async function getRecording(sample){
+  const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Faça login para ouvir a ligação.');
+  const params=new URLSearchParams({monitoria:'zenvia',action:'audio',playback:'direct',id:String(sample.id),kind:sample.kind});
+  const res=await fetch('/api/ticket-manager?'+params,{headers:{Authorization:'Bearer '+session.access_token},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
+  if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(d.error||'Gravação indisponível (HTTP '+res.status+').');}
+  if((res.headers.get('content-type')||'').includes('application/json')){
+   const d=await res.json();
+   if(d.ok&&d.mode==='provider_audio')return {...d,audioUrl:providerUrl(d.audioUrl)};
+   if(d.ok&&d.mode==='provider_viewer')return {...d,viewerUrl:providerUrl(d.viewerUrl)};
+   throw Error(d.error||'Gravação não disponibilizada.');
+  }
+  const media=await res.blob();if(!media.size||!/^audio\//i.test(media.type))throw Error('A resposta não contém áudio.');return media;
+ }
+ async function startPlayback(){
+  if(!player.getAttribute('src'))return;
+  if(!player.paused){player.pause();return;}
+  try{await player.play();}catch(e){info.textContent=player.error?'Falha na reprodução. Use o link da Zenvia, se disponível.':'Gravação carregada. Pressione Play novamente.';}
+ }
+ play.onclick=startPlayback;
+ player.addEventListener('play',()=>{play.textContent='⏸ Pausar';info.textContent='Reproduzindo ligação.';});
+ player.addEventListener('pause',()=>{play.textContent='▶ Play';});
+ player.addEventListener('ended',()=>{play.textContent='▶ Play';info.textContent='Reprodução concluída.';});
+ player.addEventListener('error',()=>{if(current&&player.getAttribute('src'))info.textContent='Não foi possível reproduzir o áudio neste navegador. '+(fallback.hidden?'Selecione novamente a ligação.':'Use Abrir gravação na Zenvia.');});
+ evaluate.onclick=async()=>{if(!current)return;const item=current,v=playbackVersion;evaluate.disabled=true;try{await openSample({channel:'voice',name:item.name,sample:item.sample,preparedMedia:item.media});if(v===playbackVersion)info.textContent='Ficha vinculada à ligação selecionada.';}catch(e){if(v===playbackVersion)info.textContent='Ficha: '+(e.message||'Falha ao abrir a avaliação.');}finally{if(v===playbackVersion)evaluate.disabled=false;}};
+ async function chooseVoice(sample,name){
+  activePlayback?.();activePlayback=resetPlayer;const v=++playbackVersion;heading.textContent='Ligação #'+sample.id+' · '+sample.direction;info.textContent='Carregando gravação…';panel.scrollIntoView?.({behavior:'smooth',block:'nearest'});
+  try{
+   const media=await getRecording(sample);if(v!==playbackVersion)return;
+   current={sample,name,media};evaluate.disabled=false;
+   if(media.mode==='provider_viewer'){fallback.href=media.viewerUrl;fallback.hidden=false;info.textContent='A Zenvia disponibilizou reprodução no player oficial. Use o link ao lado.';return;}
+   const src=media.mode==='provider_audio'?media.audioUrl:(blobUrl=URL.createObjectURL(media));
+   if(media.mode==='provider_audio'){fallback.href=src;fallback.hidden=false;}
+   player.src=src;player.load();play.disabled=false;info.textContent='Gravação carregada. Clique em Play.';
+   await startPlayback();
+  }catch(e){if(v===playbackVersion)info.textContent=e.message||'Falha ao carregar a gravação.';}
+ }
  function show(label,sample,channel,name){
-  const row=el('div');row.style.cssText='padding:10px;margin:8px 0;border:1px solid #d4dfed;background:white;border-radius:8px';
+  const row=el('div');row.className='mon-selection-result';row.style.cssText='padding:10px;margin:6px 0;border:1px solid #d4dfed;border-radius:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center';
   row.append(el('strong',label));
-  if(sample){
-   row.append(el('p',(channel==='voice'?'Ligação #'+sample.id+' · '+sample.started+' · '+sample.direction+' · '+sample.durationSeconds+' segundos'+(sample.recordingAvailable?' · Gravação informada':' · Gravação não informada'):'Chamado #'+sample.ticketId+' · '+sample.date)));
-   const open=el('button',channel==='voice'?'Ouvir e monitorar ligação':'Abrir chat e monitorar');open.type='button';open.className='s';
-   open.onclick=async()=>{try{open.disabled=true;await openSample({channel,name,sample});status.textContent='Atendimento carregado. Confira as evidências e preencha a ficha. Nenhuma monitoria foi registrada.';}catch(e){status.textContent=e.message;}finally{open.disabled=false;}};row.append(open);
-  }else row.append(el('p','Nenhum atendimento elegível encontrado. Confira período, vínculos e monitorias anteriores.'));
-  results.append(row);
+  if(!sample){row.append(el('span','Nenhum atendimento elegível.'));results.append(row);return;}
+  const detail=el('span',channel==='voice'?'#'+sample.id+' · '+sample.direction+' · '+sample.durationSeconds+' s · '+sample.started:'#'+sample.ticketId+' · '+sample.date);detail.style.flex='1 1 220px';row.append(detail);
+  const open=el('button',channel==='voice'?'▶ Ouvir ligação':'Abrir chat');open.type='button';open.className='s';
+  const feedback=el('span');feedback.setAttribute('role','status');
+  open.onclick=async()=>{open.disabled=true;try{if(channel==='voice'){await chooseVoice(sample,name);}else{activePlayback?.();activePlayback=null;await openSample({channel,name,sample});feedback.textContent='Chat carregado.';}}catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';}finally{open.disabled=false;}};
+  row.append(open,feedback);results.append(row);
  }
  button('Atualizar colaboradores',async()=>{
-  const g=++generation;status.textContent='Consultando colaboradores…';results.replaceChildren();
+  const g=++generation;activePlayback?.();activePlayback=null;status.textContent='Consultando colaboradores…';results.replaceChildren();
   try{const d=await api('candidates',period());if(g!==generation)return;
    person.replaceChildren(empty);sync();
    for(const p of d.people){const o=el('option',p.name);o.value=p.name;person.append(o);}
    status.textContent=d.people.length+' colaboradores encontrados.'+(d.partial?' Consulta parcial: limite de registros atingido. Reduza o período.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Sortear chat e ligação',async()=>{
-  const g=++generation;results.replaceChildren();const name=person.value;
+ button('Sortear atendimento',async()=>{
+  const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();const name=person.value;
   if(!name){status.textContent='Selecione o colaborador.';return;}
   status.textContent='Conferindo vínculos e excluindo atendimentos já monitorados…';
   try{
@@ -85,8 +135,8 @@ export function mountSelection(anchor,openSample){
     (both.some(x=>x.status==='fulfilled'&&x.value.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Escolher gravação por data',async()=>{
-  const g=++generation;results.replaceChildren();status.textContent='Localizando ligações…';
+ button('Buscar ligações por data',async()=>{
+  const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
    const d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true'});
    if(g!==generation)return;

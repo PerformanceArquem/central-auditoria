@@ -1,12 +1,20 @@
 name: Monitoria - testes de ramais
 on:
+  push:
+    branches:
+      - 'fix/monitoria-audio-identificacao'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'lib/monitoria-*.js'
       - 'monitoria-selection.js'
+      - 'monitoria-ui.js'
       - 'api/voice-reconciliation.js'
       - 'tests/voice-reconciliation.test.mjs'
       - 'tests/monitoria-selection.test.mjs'
+      - 'tests/monitoria-chat-pdf.test.mjs'
+      - 'tests/monitoria-direct-play.test.mjs'
+      - 'monitoria-unified-layout.js'
       - '.github/workflows/monitoria-ramais-test.yml'
 permissions:
   contents: read
@@ -19,6 +27,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check monitoria-ui.js
+      - run: node --check monitoria-unified-layout.js
+      - run: node --check lib/monitoria-reviews-handler.js
+      - run: node --check lib/monitoria-zenvia-handler.js
       - run: node --check monitoria-selection.js
       - run: node --check api/voice-reconciliation.js
-      - run: node --test tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs
+      - run: node --test tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs tests/monitoria-chat-pdf.test.mjs tests/monitoria-direct-play.test.mjs

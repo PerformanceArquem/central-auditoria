@@ -2,7 +2,7 @@
 (()=>{
  const $=id=>document.getElementById(id);
  let localAudioUrl='',selectedAudio=null,lastAnalysis=null,channel='chat',lastSavedReview=null,reviewRequestId=null,reports=[],alerts=[],polling=false;
- let sourceEvidenceKind='manual', evidenceGeneration=0;
+ let sourceEvidenceKind='manual', evidenceGeneration=0, originalChat=null, savedChatIdentity=null, selectedRecording=null;
  const status=(msg)=>{if($('monStatus'))$('monStatus').textContent=msg};
  const safeName=n=>String(n||'arquivo').replace(/[^\w.-]+/g,'_').slice(0,80);
  function download(name,text,type){
@@ -15,27 +15,60 @@
    if(!session?.access_token)throw Error('Faça login como administrador autorizado.');
    const url='/api/ticket-manager?monitoria=zenvia&'+new URLSearchParams(params);
    const res=await fetch(url,{headers:{Authorization:'Bearer '+session.access_token},
-      credentials:'same-origin',cache:'no-store'});
+      credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
    if(binary){
-     if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(d.error||'Áudio indisponível');}
-     return await res.blob();
+     if(!res.ok){const d=await res.json().catch(()=>({}));throw Error((d.error||'Áudio indisponível')+(/^[a-z0-9.-]{1,253}$/.test(d.recordingHost||'')?' — servidor: '+d.recordingHost:''));}
+     if((res.headers.get('content-type')||'').includes('application/json')){const d=await res.json();if(d.ok&&((d.mode==='provider_viewer'&&d.viewerUrl)||(d.mode==='provider_audio'&&d.audioUrl)))return d;throw Error('Gravação indisponível.');}
+     const media=await res.blob();
+     if(!media.size||!/^audio\//i.test(media.type))throw Error('A resposta não contém áudio reproduzível.');
+     return media;
    }
    const body=await res.json().catch(()=>({}));
    if(!res.ok||body.ok!==true)throw Error(body.error||'Consulta indisponível');
    return body;
  }
- async function openProtectedRecording({id,kind,reviewId}){
+ function providerRecordingUrl(raw){
+   const u=new URL(raw);
+   if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço da gravação não autorizado.');return u.href;
+ }
+ function providerLink(container,viewerUrl){
+   const u=new URL(providerRecordingUrl(viewerUrl));
+   const link=document.createElement('a');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.textContent='Abrir player da Zenvia';link.className='s';container.append(link);return link;
+ }
+ async function openProtectedRecording({id,kind,reviewId,inline=false,preparedMedia=null}){
    document.dispatchEvent(new Event('monitoria-evidence-reset'));
+   const generation=evidenceGeneration;
    if(!/^\d{1,14}$/.test(String(id))||!['outbound','inbound'].includes(kind))
       throw Error('Referência inválida de gravação');
-   const media=await api({action:'audio',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
+   const media=preparedMedia||await api({action:'audio',playback:'direct',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
+   if(generation!==evidenceGeneration)throw Error('Atendimento alterado durante a consulta.');
    if(localAudioUrl)URL.revokeObjectURL(localAudioUrl);
-   selectedAudio=media;localAudioUrl=URL.createObjectURL(media);
-   const player=$('monAudioPlayer');player.src=localAudioUrl;player.hidden=false;
-   const link=$('monDownloadAudio');link.href=localAudioUrl;link.download='ligacao-'+id+'.mp3';link.hidden=false;
+   localAudioUrl='';selectedAudio=null;selectedRecording={id,kind,reviewId};
+   const player=$('monAudioPlayer'),link=$('monDownloadAudio'),row=player.parentElement;
+   row.querySelector('[data-provider-viewer]')?.remove();
+   player.pause();player.removeAttribute('src');player.hidden=true;link.hidden=true;link.removeAttribute('href');row.hidden=inline;
    $('monChannel').value='voice';channel='voice';
    $('monSourceId').value=id;$('monRecordingKind').value=kind;
-   status('Gravação carregada com acesso autenticado. Clique em reproduzir para ouvir. Transcrição com Gemini opcional.');
+   let result;
+   if(media?.mode==='provider_viewer'){
+    const external=providerLink(row,media.viewerUrl);external.dataset.providerViewer='true';
+    result={viewerUrl:external.href};
+    status('A Zenvia forneceu um player próprio. Abra a gravação pelo link autorizado.');
+   }else if(media?.mode==='provider_audio'){
+    const src=providerRecordingUrl(media.audioUrl);
+    if(!inline){player.src=src;player.hidden=false;player.controls=true;player.load();}
+    result={audioUrl:src};
+    status('Gravação disponível para reprodução direta.');
+   }else{
+    selectedAudio=media;localAudioUrl=URL.createObjectURL(media);
+    if(!inline){player.src=localAudioUrl;player.hidden=false;player.controls=true;player.load();}
+    player.onerror=()=>status('O navegador não conseguiu decodificar esta gravação.');
+    link.href=localAudioUrl;link.download='ligacao-'+id;link.hidden=inline;
+    result={audioUrl:localAudioUrl};
+    status('Gravação carregada. Use o player para ouvir.');
+   }
+   document.dispatchEvent(new Event('monitoria-workspace-update'));
+   return result;
  }
  window.monitoriaOpenRecording=async(args)=>{
    try{await openProtectedRecording(args)}catch(e){status('Gravação: '+String(e.message||e))}
@@ -44,9 +77,9 @@
    document.dispatchEvent(new Event('monitoria-evidence-reset'));
    evidenceGeneration++;
    if(localAudioUrl){URL.revokeObjectURL(localAudioUrl);localAudioUrl='';}
-   selectedAudio=null;
+   selectedAudio=null;selectedRecording=null;
    const player=$('monAudioPlayer');
-   if(player){player.pause();player.removeAttribute('src');player.hidden=true;}
+   if(player){player.pause();player.removeAttribute('src');player.hidden=true;player.parentElement.querySelector('[data-provider-viewer]')?.remove();}
    const link=$('monDownloadAudio');if(link){link.hidden=true;link.removeAttribute('href');}
    $('monSourceId').value='';
    $('monTranscript').value='';
@@ -56,6 +89,7 @@
    $('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
    resetChatCoverage();
    const results=$('monResults');if(results)results.replaceChildren();
+   document.dispatchEvent(new Event('monitoria-workspace-update'));
  }
  let supportPeople=[];
  function showSupportPerson(index){
@@ -178,11 +212,19 @@
        });
        row.append(description,button);list.appendChild(row);
      }
-     status(data.calls.length+' chamadas consultadas. Nenhuma gravação foi enviada ao Gemini.');
+     status(data.calls.length+' chamadas consultadas.');
    }catch(e){status('Consulta de ligações: '+String(e.message||e));}
  }
+ let chatPresentationVersion=0;
+ async function refreshChatPresentation(){
+   const root=$('monChatPresentation');if(!root)return;
+   const version=++chatPresentationVersion,view=originalChat;
+   if(!view){root.replaceChildren();root.hidden=true;return;}
+   try{const {mountChatView}=await import('./monitoria-chat-view.js');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
+   catch(e){if(version!==chatPresentationVersion)return;root.hidden=false;root.textContent='Visualização em balões indisponível. Consulte o texto original abaixo.';}
+ }
  function resetChatCoverage(){
-   sourceEvidenceKind='manual';
+   sourceEvidenceKind='manual';originalChat=null;savedChatIdentity=null;refreshChatPresentation();
    const area=$('monChatEvidenceWarning');
    if(area)area.hidden=true;
    const confirmation=$('monChatCoverageConfirm');if(confirmation)confirmation.hidden=true;
@@ -218,12 +260,16 @@
        '; tipos: '+(coverage.actionTypes||[]).join(', ')+
        '. Início, fim e integridade do chat NÃO foram confirmados.';
      const lines=data.messages.map(m=>'['+(m.at||'sem horário')+'] '+(m.sender||'Participante')+': '+m.text);
-     $('monTranscript').value=lines.join('\n');
+     originalChat=Object.freeze({ticket:ticketId,subject:String(data.subject||''),messages:Object.freeze(data.messages.map(m=>Object.freeze({...m}))),transcript:lines.join('\n'),details:$('monChatEvidenceDetails').textContent});
+     refreshChatPresentation();
+     $('monTranscript').value=originalChat.transcript;
      $('monChannel').value='chat';channel='chat';
      $('monSourceId').value=ticketId;
      lastAnalysis=null;$('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
      if(near){near.textContent=data.messages.length+' interações carregadas do '+(data.syncedFallback?'banco sincronizado':'Movidesk')+'. Confira a cobertura antes de avaliar.';near.style.color='#17603a'}
      status(data.messages.length+' interações do chamado #'+ticketId+' recuperadas do Movidesk. '+data.warning);
+     document.dispatchEvent(new Event('monitoria-workspace-update'));
+     $('monUnifiedTranscript')?.setAttribute('open','');
      return true;
    }catch(e){if(expectedGeneration===evidenceGeneration){const message=String(e.message||e);status('Consulta Movidesk: '+message);if(near){near.textContent='Falha ao abrir conversa: '+message;near.style.color='#a9231c'}}return false;}
    finally{if(button){button.disabled=false;button.textContent='Abrir conversa'}}
@@ -252,23 +298,57 @@
     throw Error('Preencha o ID da ligação/chamado, o setor e o colaborador antes da análise');
    return {sourceId,sector,collaborator,reviewer,monitoredAt,recordingKind};
  }
+ async function buildChatPdf(reviewId){
+     if(channel!=='chat'||sourceEvidenceKind!=='movidesk_ticket_actions_unverified')throw Error('Carregue primeiro as interações do chamado Movidesk.');
+     const ticket=$('monSourceId').value.trim(),transcript=originalChat?.transcript||'';
+     if(originalChat?.ticket!==ticket)throw Error('Recarregue o extrato original do chamado.');
+     if(reviewId&&(!savedChatIdentity||savedChatIdentity.id!==reviewId||savedChatIdentity.ticket!==ticket||savedChatIdentity.original!==originalChat||savedChatIdentity.collaborator!==$('monCollaborator').value.trim()))throw Error('O atendimento não corresponde à monitoria registrada.');
+     if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
+     const view=originalChat,gen=evidenceGeneration;
+     const {makeChatPdf}=await import('./monitoria-chat-pdf.js');
+     if(view!==originalChat||gen!==evidenceGeneration)throw Error('O atendimento mudou durante a exportação.');
+     const doc=makeChatPdf({ticket,subject:view.subject,collaborator:$('monCollaborator').value.trim(),reviewer:$('monReviewer').value.trim(),date:$('monMonitoredAt').value,reviewId,messages:view.messages,details:view.details});
+     return {doc,ticket};
+ }
+ async function attachChatPdf(reviewId){
+   const {doc,ticket}=await buildChatPdf(reviewId);
+   const blob=doc.output('blob');
+   if(blob.size>3*1024*1024)throw Error('PDF acima de 3 MB.');
+   const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+   return reviewsApi({kind:'chatPdf',reviewId},{sourceId:ticket,pdfBase64:data});
+ }
  async function saveReview(){
    if(!lastAnalysis)throw Error('Avalie o atendimento primeiro');
    const values=metadata();
    if(lastAnalysis.channel!==channel)throw Error('O canal mudou. Inicie outra avaliação.');
    if(lastAnalysis.critical.some(c=>c.suspected&&!String(c.evidence||'').trim()))throw Error('Registre a evidência de cada falha crítica sinalizada.');
    if(!$('monSaveConsent').checked)throw Error('Autorize o registro da monitoria e de possíveis alertas internos');
+   const savedGeneration=evidenceGeneration;
+   const attachEvidence=channel==='chat'&&sourceEvidenceKind==='movidesk_ticket_actions_unverified';
+   const savedTranscript=$('monTranscript').value;
+   const savedAnalysis=lastAnalysis;
+   if(attachEvidence)await buildChatPdf(null); // Validate evidence before registering the review.
    reviewRequestId=reviewRequestId||crypto.randomUUID();
    const result=await reviewsApi(null,{
       action:'submit',requestId:reviewRequestId,consent:true,channel,...values,analysis:lastAnalysis,
       evidenceScope:lastAnalysis.source==='manual'?'manual':channel==='chat'?sourceEvidenceKind:'voice_transcript',
       evidenceAcknowledged:sourceEvidenceKind==='movidesk_ticket_actions_unverified'?$('monChatCoverageAck').checked:true
    });
-   lastSavedReview=result.review?.id;
+   const savedId=result.review?.id;
+   if(savedGeneration!==evidenceGeneration||savedAnalysis!==lastAnalysis||channel!==savedAnalysis.channel||$('monSourceId').value.trim()!==values.sourceId||$('monCollaborator').value.trim()!==values.collaborator||$('monTranscript').value!==savedTranscript){
+    status('Monitoria registrada, mas a tela mudou durante o salvamento. Confira o histórico antes de vincular o PDF.');
+    await refreshAlerts();return result;
+   }
+   lastSavedReview=savedId;
+   savedChatIdentity=attachEvidence?{id:savedId,ticket:values.sourceId,original:originalChat,collaborator:values.collaborator}:null;
    $('monSave').disabled=true;
    status(lastAnalysis.criticalFlag?
     'Ocorrência crítica registrada na fila interna. O gestor vinculado ao setor será alertado; se não houver vínculo, ficará para encaminhamento pela Qualidade.':
     'Monitoria provisória registrada. Aguarda validação da Qualidade.');
+   if(attachEvidence&&savedId){
+    try{await attachChatPdf(savedId);status('Monitoria registrada e PDF do chat vinculado com sucesso.');}
+    catch(e){status('Monitoria registrada, mas o PDF não foi confirmado: '+String(e.message||e)+'. Utilize Vincular PDF à monitoria registrada para tentar novamente.');}
+   }
    await refreshAlerts();
    return result;
  }
@@ -340,6 +420,42 @@
      const label=document.createElement('span');
      label.textContent=(a.collaborator_name||'Colaborador')+' · '+a.channel+' · '+a.source_id+' · nota '+(a.score_approved??a.score_suggested)+' · '+a.review_status;
      line.appendChild(label);
+     if(a.channel==='voice'&&/^\d{1,14}$/.test(String(a.source_id))&&['inbound','outbound'].includes(a.recording_kind)){
+      const listen=document.createElement('button');listen.type='button';listen.className='s';listen.textContent='Ouvir gravação vinculada';
+      const player=document.createElement('audio');player.controls=true;player.preload='none';player.hidden=true;
+      const info=document.createElement('span');info.setAttribute('role','status');
+      let url='';
+      listen.onclick=async()=>{listen.disabled=true;info.textContent='Carregando gravação vinculada…';try{
+       const media=await api({action:'audio',playback:'direct',kind:a.recording_kind,id:a.source_id,reviewId:a.id},{binary:true});
+       if(media?.mode==='provider_viewer'){line.querySelector('[data-provider-viewer]')?.remove();const l=providerLink(line,media.viewerUrl);l.dataset.providerViewer='true';info.textContent='Reproduza no player oficial da Zenvia.';return;}
+       if(!line.isConnected)return;
+       if(url)URL.revokeObjectURL(url);url=media?.mode==='provider_audio'?'':URL.createObjectURL(media);player.src=media?.mode==='provider_audio'?providerRecordingUrl(media.audioUrl):url;player.hidden=false;player.load();info.textContent='Gravação da monitoria carregada.';
+       player.onemptied=()=>{};player.onerror=()=>{info.textContent='Formato de áudio não reproduzível.';};
+       await player.play().catch(()=>{info.textContent='Use o Play do player para reproduzir.';});
+      }catch(e){info.textContent=e.message||'Gravação indisponível';}finally{listen.disabled=false;}};
+      const observer=new MutationObserver(()=>{if(!line.isConnected){if(url)URL.revokeObjectURL(url);observer.disconnect();}});
+      observer.observe(table,{childList:true});
+      line.append(listen,player,info);
+     }
+     if(a.channel==='chat'&&/^\d{1,12}$/.test(String(a.source_id))){
+      const pdf=document.createElement('button');pdf.type='button';pdf.className='s';pdf.textContent='Baixar PDF vinculado';
+      const feedback=document.createElement('span');feedback.setAttribute('role','status');
+      pdf.onclick=async()=>{pdf.disabled=true;feedback.textContent='Consultando evidência privada…';try{
+       const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Entre na Central.');
+       const response=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:a.id}),{headers:{Authorization:'Bearer '+session.access_token},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
+       if(!response.ok){const d=await response.json().catch(()=>({}));throw Error(d.error||'PDF indisponível');}
+       const blob=await response.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('Arquivo PDF inválido.');
+       const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_chat_'+a.source_id+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+       feedback.textContent='PDF vinculado recuperado.';
+      }catch(e){feedback.textContent=String(e.message||e);}finally{pdf.disabled=false;}};
+      line.append(pdf,feedback);
+      const link=document.createElement('a');link.href='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(a.source_id);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Consultar chamado vinculado no Movidesk';line.append(link);
+     }
+     const remove=document.createElement('button');remove.type='button';remove.className='s';remove.textContent='Excluir';remove.style.cssText='color:#b42318;border-color:#e7b5b2;margin-left:8px';remove.setAttribute('aria-label','Excluir monitoria '+a.source_id+' de '+(a.collaborator_name||'colaborador'));
+     remove.onclick=async()=>{
+      if(!window.confirm('Excluir a monitoria de '+(a.collaborator_name||'colaborador')+' — atendimento #'+a.source_id+'? A avaliação e os alertas vinculados sairão do histórico ativo e dos relatórios. Uma cópia permanecerá no arquivo restrito de auditoria.'))return;
+      remove.disabled=true;try{await reviewsApi(null,{action:'exclude',reviewId:a.id,confirm:true});reports=reports.filter(r=>r.id!==a.id);line.remove();await refreshReports();await refreshAlerts();status('Monitoria excluída do histórico ativo e arquivada para auditoria.');}catch(e){status('Exclusão: '+String(e.message||e));window.alert('Não foi possível excluir a monitoria: '+String(e.message||e));}finally{remove.disabled=false;}
+     };line.appendChild(remove);
      if(a.review_status==='provisional'){
       const b=document.createElement('button');b.type='button';b.className='s';b.textContent='Validar monitoria';
       b.onclick=async()=>{
@@ -366,15 +482,40 @@
    const approved=selected.filter(r=>r.review_status==='approved');
    const average=approved.length?Math.round(approved.reduce((sum,r)=>sum+Number(r.score_approved||0),0)/approved.length*100)/100:null;
    add('Resumo',[['Indicador','Valor'],['Monitorias exportadas',selected.length],['Aprovadas',approved.length],['Provisórias',selected.length-approved.length],['Média notas aprovadas',average??'Sem avaliações aprovadas'],['Falhas críticas suspeitas',selected.filter(r=>r.critical_suspected).length],['Falhas críticas confirmadas',selected.filter(r=>r.critical_confirmed).length]]);
-   add('Notas por Atendimento',[['Data da monitoria','Colaborador','Setor','Canal','ID atendimento','Monitor responsável','Tipo gravação','Fonte evidência','Cobertura reconhecida','Nota IA','Nota aprovada','Status','Crítica suspeita','Crítica confirmada','Versão normas','Observação Qualidade','Alerta interno','Gestor vinculado','Hora alerta','Ciência do gestor','Feedback gestor'],
+   add('Notas por Atendimento',[['Data da monitoria','Colaborador','Setor','Canal','ID atendimento','Monitor responsável','Tipo gravação','Fonte evidência','Cobertura reconhecida','Nota inicial','Nota aprovada','Status','Crítica suspeita','Crítica confirmada','Versão normas','Observação Qualidade','Alerta interno','Gestor vinculado','Hora alerta','Ciência do gestor','Feedback gestor'],
     ...selected.map(r=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,r.reviewer_name,r.recording_kind||'',r.evidence_scope||'',r.evidence_acknowledged?'Sim':'Não',r.score_suggested,r.score_approved??'',r.review_status,r.critical_suspected?'Sim':'Não',r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente',r.ruleset_version,r.reviewer_notes||'',r.audit_monitoria_alerts?.status||'',r.audit_monitoria_alerts?.manager_user_id||'',r.audit_monitoria_alerts?.created_at||'',r.audit_monitoria_alerts?.acknowledged_at||'',r.audit_monitoria_alerts?.manager_feedback||''])]);
+   // Export only authenticated navigation links, never provider signatures or media URLs.
+   const evidenceRows=[['Colaborador','Data da monitoria','Canal','ID atendimento','Status','Evidência vinculada','Chamado original']];
+   const evidenceLinks=[];
+   for(const r of selected){
+    let target='',original='';
+    if(r.channel==='voice'&&/^\d{1,14}$/.test(String(r.source_id))&&['inbound','outbound'].includes(r.recording_kind)&&/^[0-9a-f-]{36}$/i.test(String(r.id))){
+     const u=new URL('/',window.location.origin);
+     u.search=new URLSearchParams({monitoria_voice:String(r.source_id),kind:r.recording_kind,review:String(r.id)}).toString();
+     target=u.href;
+    }else if(r.channel==='chat'&&/^\d{1,12}$/.test(String(r.source_id))){
+     original='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(r.source_id);
+     if(/^[0-9a-f-]{36}$/i.test(String(r.id))){const u=new URL('/',window.location.origin);u.search=new URLSearchParams({monitoria_pdf:String(r.id)}).toString();target=u.href;}
+    }
+    evidenceRows.push([r.collaborator_name,r.monitored_at,r.channel,r.source_id,r.review_status,target?(r.channel==='voice'?'Ouvir gravação vinculada':'Consultar PDF vinculado (se armazenado)'):'Evidência sem link confirmado',original?'Consultar Movidesk':'']);
+    if(target)evidenceLinks.push({row:evidenceRows.length-1,col:5,target});
+    if(original)evidenceLinks.push({row:evidenceRows.length-1,col:6,target:original});
+   }
+   add('Evidências vinculadas',evidenceRows);
+   const evidenceSheet=wb.Sheets['Evidências vinculadas'];
+   for(const item of evidenceLinks){
+    const cell=evidenceSheet[XLSX.utils.encode_cell({r:item.row,c:item.col})];
+    if(cell)cell.l={Target:item.target,Tooltip:'Acesso sujeito às permissões do sistema'};
+   }
    add('Critérios',[['Data da monitoria','ID atendimento','Colaborador','Monitor responsável','Canal','Código','Decisão','Desconto','Evidência','Justificativa'],
     ...selected.flatMap(r=>(r.criteria||[]).map(c=>[r.monitored_at,r.source_id,r.collaborator_name,r.reviewer_name,r.channel,c.id,c.decision,c.deducted,c.evidence,c.reason]))]);
    add('Não Conformidades',[['Data','Colaborador','Setor','Canal','ID atendimento','Código crítico','Evidência','Situação','Alerta','Gestor','Hora alerta','Hora ciência'],
     ...selected.flatMap(r=>(r.critical_findings||[]).filter(c=>c.suspected).map(c=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,c.code,c.evidence,r.critical_confirmed===true?'Confirmada':r.critical_confirmed===false?'Descartada':'Aguardando Qualidade',r.audit_monitoria_alerts?.status||'',r.audit_monitoria_alerts?.manager_user_id||'',r.audit_monitoria_alerts?.created_at||'',r.audit_monitoria_alerts?.acknowledged_at||'']))]);
-   const byPerson=new Map();for(const r of approved){const key=r.collaborator_name||'Não identificado';const value=byPerson.get(key)||[];value.push(r);byPerson.set(key,value)}
-   add('Colaboradores',[['Colaborador','Monitorias aprovadas','Média aprovada'],
-    ...[...byPerson.entries()].map(([person,rows])=>[person,rows.length,Math.round(rows.reduce((n,r)=>n+Number(r.score_approved||0),0)/rows.length*100)/100])]);
+   const byPerson=new Map();
+   for(const r of selected){const key=r.collaborator_name||'Não identificado';const value=byPerson.get(key)||[];value.push(r);byPerson.set(key,value);}
+   const mean=rows=>{const valid=rows.filter(r=>r.review_status==='approved'&&r.score_approved!==null&&r.score_approved!==undefined&&Number.isFinite(Number(r.score_approved)));return valid.length?Math.round(valid.reduce((n,r)=>n+Number(r.score_approved),0)/valid.length*100)/100:'Sem nota aprovada';};
+   add('Colaboradores',[['Colaborador','Total avaliações','Voz','Chat','Aprovadas','Provisórias','Média voz aprovada','Média chat aprovada','Média geral aprovada','Falhas críticas confirmadas'],
+    ...[...byPerson.entries()].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([person,rows])=>{const voice=rows.filter(r=>r.channel==='voice'),chat=rows.filter(r=>r.channel==='chat');return [person,rows.length,voice.length,chat.length,rows.filter(r=>r.review_status==='approved').length,rows.filter(r=>r.review_status==='provisional').length,mean(voice),mean(chat),mean(rows),rows.filter(r=>r.critical_confirmed===true).length];})]);
    const filename='Monitoria_Arquem_'+$('monReportFrom').value+'_a_'+$('monReportTo').value+'.xlsx';
    XLSX.writeFile(wb,filename,{compression:true});
    status('Excel gerado com notas aprovadas e/ou provisórias identificadas, critérios e falhas críticas.');
@@ -476,118 +617,45 @@
    $('monExportReview').disabled=false;
    if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false;
  }
- async function geminiFailure(error,data){
-   let message=typeof data?.error==='string'?data.error:'';
-   let httpStatus=error?.context?.status||null;
-   if(error?.context&&typeof error.context.json==='function'){
-     try{
-       const details=await error.context.clone().json();
-       if(typeof details?.error==='string')message=details.error;
-       httpStatus=httpStatus||details?.status||null;
-     }catch{/* Retain non-sensitive fallback message. */}
-   }
-   if(message)return message+(httpStatus?' (HTTP '+httpStatus+')':'');
-   if(httpStatus===503)return 'A função de IA está indisponível (HTTP 503). Verifique se GEMINI_API_KEY está configurada nos segredos do Supabase e se a API Gemini está acessível.';
-   if(httpStatus===401||httpStatus===403)return 'Sessão ou autorização da Qualidade inválida. Entre novamente na Central.';
-   return String(error?.message||'Não foi possível comunicar com a IA')+
-     '. Confirme a configuração e disponibilidade da função monitoria-ai no Supabase.';
- }
- async function transcribe(){
-   if(!$('monConsent')?.checked){status('Autorize o processamento do áudio pelo Gemini antes de transcrever.');return}
-   if(!selectedAudio){status('Selecione uma gravação para transcrever.');return}
-   if(selectedAudio.size>3*1024*1024){status('Transcrição direta limitada a 3 MB. Divida ou compacte o áudio antes de enviar.');return}
-   const mimeType=selectedAudio.type||'audio/mpeg';
-   if(!['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/mp4','audio/m4a'].includes(mimeType)){
-     status('Formato não suportado para transcrição. Converta para MP3, WAV, OGG, M4A ou WebM.');return
-   }
-   const button=$('monTranscribe');button.disabled=true;
-   status('Transcrevendo áudio com Gemini. Revise o texto antes de avaliar.');
-   try{
-     const client=window.tmEmailAdminClient;
-     const session=await window.tmAuth?.getSession?.();
-     if(!client?.functions||!session?.access_token)throw Error('Faça login como administrador autorizado.');
-     const audioBase64=await new Promise((resolve,reject)=>{
-       const r=new FileReader();
-       r.onload=()=>resolve(String(r.result||'').split(',')[1]||'');
-       r.onerror=()=>reject(Error('Não foi possível ler o áudio'));
-       r.readAsDataURL(selectedAudio);
-     });
-     const {data,error}=await client.functions.invoke('monitoria-ai',{
-       body:{action:'transcribe',consent:true,mimeType,audioBase64}
-     });
-     if(error||!data?.ok)throw Error(error?await geminiFailure(error,data):data?.error||'Transcrição indisponível');
-     $('monTranscript').value=data.transcript||'';
-     $('monChannel').value='voice';channel='voice';
-     lastAnalysis=null;$('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
-     status('Transcrição sugerida. Confira palavras, falantes e horários antes de solicitar a avaliação.');
-   }catch(e){status('Transcrição: '+String(e.message||e));}
-   finally{button.disabled=false;}
- }
- async function analyse(){
-   if(!($('monConsent')?.checked)){status('Autorize explicitamente o processamento da conversa pelo Gemini.');return}
-   if(!($('monSaveConsent')?.checked)){status('Para garantir o alerta imediato ao gestor em caso crítico, autorize o registro da monitoria antes da análise.');return}
-   if(!$('monSourceId').value.trim()){
-     $('monReviewWorkspace').open=true;
-     status(channel==='voice'
-       ?'Nenhuma ligação selecionada. Clique em Localizar voz, escolha uma chamada da Zenvia e abra a gravação; o ID será preenchido automaticamente.'
-       :'Nenhum chamado selecionado. Clique em Conferir chat ou informe um chamado Movidesk e abra a conversa.');
-     return;
-   }
-   try{metadata()}catch(e){status(e.message);return}
-   if(sourceEvidenceKind==='movidesk_ticket_actions_unverified'&&!$('monChatCoverageAck').checked){
-     const box=$('monChatCoverageConfirm');
-     if(box){box.hidden=false;box.scrollIntoView({behavior:'smooth',block:'center'});}
-     $('monChatCoverageAck').focus();
-     status('Marque a confirmação de conferência do extrato, logo acima da autorização do Gemini.');
-     return;
-   }
-   const transcript=$('monTranscript').value.trim();
-   if(transcript.length<60){status('Informe uma transcrição completa ou consulte as interações do chamado.');return}
-   const button=$('monRun');button.disabled=true;status('Conferindo sessão e solicitando avaliação ao Gemini…');
-   try{
-     const client=window.tmEmailAdminClient;
-     const session=await window.tmAuth?.getSession?.();
-     if(!client?.functions||!session?.access_token)throw Error('Faça login com um usuário administrador autorizado.');
-     const {data,error}=await client.functions.invoke('monitoria-ai',{body:{channel,transcript,consent:true}});
-     if(error)throw Error(await geminiFailure(error,data));
-     if(!data?.ok||!data.analysis)throw Error(data?.error||'Análise não disponibilizada');
-     lastAnalysis=data.analysis;lastSavedReview=null;reviewRequestId=null;render(lastAnalysis);
-     $('monSave').disabled=false;
-     if(lastAnalysis.criticalFlag){
-       try{await saveReview()}
-       catch(e){status('URGENTE: possível falha crítica identificada, mas o alerta NÃO foi registrado: '+String(e.message||e));}
-     }else status('Avaliação sugerida pronta. Registre-a para entrar nos relatórios e revisão da Qualidade.');
-   }catch(e){status('Falha na análise: '+String(e.message||e));}
-   finally{button.disabled=false}
- }
  function init(){
    if(!$('monTranscript'))return;
    const recordingParams=new URL(location.href).searchParams;
+   const linkedPdf=recordingParams.get('monitoria_pdf');
+   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedPdf||'')){
+     const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';button.dataset.monDeeplink='true';
+     $('monSupportCandidates').before(button);
+     button.onclick=async()=>{button.disabled=true;try{const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Faça login na Central.');const res=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:linkedPdf}),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(35000)});if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.error||'PDF indisponível');}const blob=await res.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('PDF inválido');const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_monitoria_'+linkedPdf+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('PDF vinculado recuperado.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
+     window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
+   }
    const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
    if(/^\d{1,14}$/.test(linkedId||'')&&['inbound','outbound'].includes(linkedKind||'')){
      const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='s';
-     linkButton.textContent='Ouvir ligação do relatório #'+linkedId;
+     linkButton.textContent='Ouvir ligação do relatório #'+linkedId;linkButton.dataset.monDeeplink='true';
      $('monSupportCandidates').before(linkButton);
-     linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monAudioPlayer').scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
+     linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monUnifiedAudio')?.scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
-   import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample})=>{
+   const selectionReady=import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
      resetSelectedEvidence();
      channel=next;$('monChannel').value=next;
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
      $('monReviewWorkspace').open=true;
      if($('monPackageCollaborator'))$('monPackageCollaborator').value=name||'';
+     let recording=null;
      if(next==='chat'){
        $('monTicketId').value=sample.ticketId;
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
-     }else await openProtectedRecording({id:sample.id,kind:sample.kind});
+     }else recording=await openProtectedRecording({id:sample.id,kind:sample.kind,inline:true,preparedMedia});
+     document.dispatchEvent(new Event('monitoria-workspace-update'));
+     if(next==='chat')$('monUnifiedTranscript')?.setAttribute('open','');
      manualButton.click();
+     if(next==='voice')return recording;
      $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
    })).catch(e=>status('Seleção de atendimentos: '+e.message));
 
    const manualArea=document.createElement('section');manualArea.hidden=true;
    const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Abrir ficha manual — modelo da planilha';
-   $('monRun').after(manualArea);
+   $('monSave').before(manualArea);
    $('monSupportCandidates').before(manualButton);
    manualButton.style.cssText='display:block;margin:14px 0;padding:14px 20px;background:#2457d6;color:white;border:0;border-radius:8px;font-weight:700';
    manualButton.onclick=async()=>{
@@ -596,7 +664,8 @@
        if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
        const {mountManual}=await import('./monitoria-manual.js');
        $('monReviewWorkspace').open=true;
-       manualArea.hidden=false;
+       manualArea.hidden=false;manualButton.hidden=true;
+       document.dispatchEvent(new Event('monitoria-workspace-update'));
        mountManual(manualArea,channel,analysis=>{
          lastAnalysis=analysis;lastSavedReview=null;reviewRequestId=null;
          $('monComparison').style.display='none'; $('monExportReview').disabled=false; if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false; $('monSave').disabled=false;
@@ -606,7 +675,7 @@
      }catch(e){status('Monitoria manual: '+String(e.message||e));}
    };
    const clearManual=()=>{
-     manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').style.display='grid';lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
+     manualArea.hidden=true;manualButton.hidden=false;manualArea.replaceChildren();$('monComparison').style.display='none';lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
      $('monSave').disabled=true;$('monExportReview').disabled=true;
      if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
      $('monResults').replaceChildren();
@@ -615,7 +684,7 @@
    for(const id of ['monChannel']){
      $(id)?.addEventListener('change',clearManual);
    }
-   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').style.display='grid';});
+
 
    $('monChannel').addEventListener('change',e=>{
       channel=e.target.value==='voice'?'voice':'chat';
@@ -643,10 +712,10 @@
    });
    $('monSearchCalls')?.addEventListener('click',listCalls);
    $('monLoadChat')?.addEventListener('click',()=>loadChat());
-   $('monTranscribe')?.addEventListener('click',transcribe);
+
    $('monTranscript')?.addEventListener('input',()=>refreshEvidenceViewer());
    $('monEvidenceSync')?.addEventListener('click',()=>refreshEvidenceViewer());
-   $('monRun').addEventListener('click',analyse);
+
    $('monSave').addEventListener('click',async()=>{try{await saveReview()}catch(e){status('Registro: '+String(e.message||e))}});
    $('monReportReload').addEventListener('click',refreshReports);
    $('monExcel').addEventListener('click',exportExcel);
@@ -654,30 +723,32 @@
    $('monSaveRoute').addEventListener('click',saveRoute);
    $('monReloadRoutes').addEventListener('click',loadRoutes);
    $('monExportChat').addEventListener('click',()=>download('chat_monitoria.txt',$('monTranscript').value,'text/plain;charset=utf-8'));
+   const pdfButton=document.createElement('button');pdfButton.id='monChatPdfExport';pdfButton.type='button';pdfButton.className='s';pdfButton.textContent='Baixar evidência do chat em PDF';
+   $('monExportChat').after(pdfButton);
+   pdfButton.onclick=async()=>{try{const {doc,ticket}=await buildChatPdf(lastSavedReview);doc.save('Arquem_chat_'+ticket+'.pdf');status('PDF do extrato gerado. Confira a cobertura das interações.');}catch(e){status('PDF do chat: '+String(e.message||e));}};
+   const attachButton=document.createElement('button');attachButton.id='monChatPdfAttach';attachButton.type='button';attachButton.className='s';attachButton.textContent='Vincular PDF à monitoria registrada';
+   pdfButton.after(attachButton);
+   attachButton.onclick=async()=>{attachButton.disabled=true;try{if(!lastSavedReview)throw Error('Salve a monitoria antes de vincular o PDF.');await attachChatPdf(lastSavedReview);status('PDF vinculado à monitoria.');}catch(e){status('Vínculo do PDF: '+String(e.message||e));}finally{attachButton.disabled=false;}};
+
    $('monExportReview').addEventListener('click',()=>{if(lastAnalysis)download('avaliacao_monitoria.json',JSON.stringify(lastAnalysis,null,2),'application/json')});
    $('monExportOfficialExcel')?.addEventListener('click',async()=>{
      try{
        if(!lastAnalysis)throw Error('Primeiro avalie o atendimento');
+       const values=metadata();
        const filename=await window.monitoriaOfficialExcel?.({
          analysis:lastAnalysis,
          channel,
-         collaborator:$('monCollaborator').value.trim(),
-         reviewer:$('monReviewer').value.trim(),
-         sourceId:$('monSourceId').value.trim(),
-         monitoredAt:$('monMonitoredAt').value,
+         ...values,
          transcript:$('monTranscript').value
        });
        if(!filename)throw Error('Exportador do modelo oficial não carregado');
        status('Planilha '+filename+' gerada com nota provisória, descontos, fatores críticos e atendimento para revisão da Qualidade.');
-     }catch(e){status('Exportação do formulário: '+String(e.message||e))}
+     }catch(e){status('Exportação do formulário: '+String(e.message||e));window.alert(String(e.message||e))}
    });
-   $('monResults').textContent='Selecione um canal e informe a conversa para iniciar.';
-   import('./monitoria-unified-layout.js').then(({arrangeMonitoria})=>{
+   $('monResults').textContent='Avaliação manual pela Qualidade.';
+   Promise.all([selectionReady,import('./monitoria-unified-layout.js')]).then(([, {arrangeMonitoria}])=>{
+     if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
-     const ensureForm=()=>{if(manualArea.hidden)manualButton.click();};
-     document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')ensureForm();});
-     $('monChannel').addEventListener('change',ensureForm);
-     if(document.body.dataset.t==='monitoria')ensureForm();
    }).catch(e=>status('Organização da tela: '+e.message));
 
  }
