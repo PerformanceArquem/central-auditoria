@@ -1121,14 +1121,14 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
               <h3>Relatório gerencial de monitoria — e-mail e anexos</h3>
               <p class="subtle">Relatório gerencial por colaborador e período semanal, mensal ou anual. Inclui identificação completa, notas, critérios, descontos, evidências, justificativas, fatores zeradores, ficha individual Excel e relatório PDF. Avaliações provisórias são identificadas separadamente; evidências vinculadas exigem acesso autorizado. <strong>Nenhum e-mail será enviado nesta etapa.</strong></p>
               <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
-                <label>Colaborador <input id="monPackageCollaborator" maxlength="160" placeholder="Nome exato do colaborador"></label>
+                <input id="monPackageCollaborator" type="hidden"><div style="flex:1 1 310px;min-width:0"><strong>Colaboradores</strong><div style="display:flex;gap:8px;flex-wrap:wrap;margin:7px 0"><button id="monPackageLoadPeople" type="button" class="s">Carregar colaboradores</button><button id="monPackageSelectAll" type="button" class="s" disabled>Selecionar todos</button><button id="monPackageClearPeople" type="button" class="s" disabled>Limpar</button></div><div id="monPackagePeople" role="group" aria-label="Seleção de colaboradores" style="max-height:220px;overflow:auto;border:1px solid #dce5f0;border-radius:8px;padding:8px">Carregue os colaboradores do período.</div><small id="monPackageSelectedCount" class="subtle">0 selecionados</small></div>
                 <label>Tipo <select id="monPackagePeriod"><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
                 <label>Data de referência <input type="date" id="monPackageAnchor"></label>
                 <button id="monPackagePreviewButton" type="button" class="s">Gerar prévia de e-mail</button>
                 <button id="monPackageDownload" type="button" class="p" disabled>Baixar relatório completo (PDF + Excel + evidências)</button>
               </div>
-              <p id="monPackageSummary" role="status" class="subtle">Selecione um colaborador e período. Envio por e-mail permanece suspenso.</p>
-              <iframe id="monPackagePreview" title="Prévia do e-mail corporativo da monitoria" sandbox="" style="width:100%;height:620px;border:1px solid #dce5f0;border-radius:8px;background:#fff"></iframe>
+              <p id="monPackageSummary" role="status" class="subtle">Selecione um ou vários colaboradores e o período. Os relatórios serão separados por colaborador. Envio de e-mail desativado.</p>
+              <label id="monPackagePreviewChoice" hidden>Prévia individual <select id="monPackagePreviewPerson"></select></label><iframe id="monPackagePreview" title="Prévia do e-mail corporativo da monitoria" sandbox="" style="width:100%;height:620px;border:1px solid #dce5f0;border-radius:8px;background:#fff"></iframe>
             </div>
             </details>
           </section>
