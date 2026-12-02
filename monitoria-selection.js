@@ -59,7 +59,7 @@ export function mountSelection(anchor,openSample){
    let player=null;
    if(channel==='voice'){
     player=el('audio');player.controls=true;player.preload='none';player.style.cssText='display:block;width:100%;max-width:640px;margin:10px 0';player.setAttribute('aria-label','Player da ligação '+sample.id);
-    feedback.textContent='Clique em Ouvir para carregar a gravação.';
+    feedback.textContent='Use o botão Play para carregar e reproduzir a gravação.';
    }
    open.onclick=async()=>{
     const g=generation;
@@ -76,7 +76,15 @@ export function mountSelection(anchor,openSample){
      }else feedback.textContent='Chat carregado.';
      status.textContent='Atendimento carregado. Confira as evidências e preencha a ficha. Nenhuma monitoria foi registrada.';
     }catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';status.textContent=feedback.textContent;}finally{open.disabled=false;}
-   };row.append(open);if(player)row.append(player);row.append(feedback);
+   };
+   if(player){
+    const play=el('button','▶ Play');play.type='button';play.className='s';play.setAttribute('aria-label','Reproduzir gravação '+sample.id);
+    play.onclick=async()=>{if(play.disabled)return;if(player.src&&!player.error){if(player.paused){try{await player.play();}catch(e){feedback.textContent=e.message;}}else player.pause();return;}play.disabled=true;try{await open.onclick();if(player.getAttribute('src'))await player.play();}catch(e){feedback.textContent=e.message;}finally{play.disabled=false;}};
+    player.addEventListener('play',()=>{play.textContent='⏸ Pausar';});
+    player.addEventListener('pause',()=>{play.textContent='▶ Play';});
+    row.append(play,player);
+   }else row.append(open);
+   row.append(feedback);
   }else row.append(el('p','Nenhum atendimento elegível encontrado. Confira período, vínculos e monitorias anteriores.'));
   results.append(row);
  }
