@@ -161,30 +161,68 @@
    const {makeChatPdf}=await import('./monitoria-chat-pdf.js');
    return makeChatPdf({ticket:review.source_id,subject,collaborator:review.collaborator_name,reviewer:review.reviewer_name,date:review.monitored_at,reviewId:review.id,score:review.score_approved??null,messages}).output('arraybuffer');
  }
- let previewRows=[],previewPeriod=null;
+ let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
+ const groupRows=rows=>{const groups=new Map();for(const r of rows){const name=String(r.collaborator_name||'').trim();if(!name)continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(r);}return groups;};
+ function invalidate(){previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
+ function drawPeople(){
+   const names=[...groupRows(availableRows).keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+   const root=$('monPackagePeople');root.replaceChildren();
+   for(const name of names){
+     const label=document.createElement('label');label.style.cssText='display:flex;gap:8px;align-items:center;padding:5px 2px';
+     const box=document.createElement('input');box.type='checkbox';box.checked=selectedNames.has(name);
+     box.onchange=()=>{if(box.checked)selectedNames.add(name);else selectedNames.delete(name);invalidate();$('monPackageSelectedCount').textContent=selectedNames.size+' selecionados';};
+     label.append(box,document.createTextNode(name));root.append(label);
+   }
+   if(!names.length)root.textContent='Nenhuma monitoria registrada no período.';
+   $('monPackageSelectAll').disabled=!names.length;$('monPackageClearPeople').disabled=!names.length;
+   $('monPackageSelectedCount').textContent=selectedNames.size+' selecionados de '+names.length;
+ }
+ function resetPeriod(){selectionVersion++;availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Carregue os colaboradores do novo período.';}
+ async function loadPeople(){
+   const version=++selectionVersion,range=periods($('monPackagePeriod').value,$('monPackageAnchor').value);
+   availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Consultando colaboradores…';
+   try{
+    const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({kind:'reviews',from:range.from,to:range.to}));
+    if(version!==selectionVersion)return;
+    if(data.partial)throw Error('Mais de 1.000 avaliações. Reduza o período para consultar todos os colaboradores.');
+    availableRows=data.reviews||[];availablePeriod=range;
+    drawPeople();$('monPackageSummary').textContent='Selecione um ou vários colaboradores com monitorias registradas no período.';
+   }catch(e){if(version===selectionVersion){$('monPackagePeople').textContent='Falha na consulta. Tente novamente.';$('monPackageSummary').textContent=e.message;}}
+ }
+ function showPreview(){
+   const rows=groupRows(previewRows).get($('monPackagePreviewPerson').value);
+   if(rows&&previewPeriod)$('monPackagePreview').srcdoc=emailHtml(rows,previewPeriod);
+ }
  async function load(){
-   const kind=$('monPackagePeriod').value,anchor=$('monPackageAnchor').value,collaborator=$('monPackageCollaborator').value.trim();
-   if(!collaborator)throw Error('Informe o colaborador para gerar o pacote');
-   const range=periods(kind,anchor);
-   const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({
-    kind:'reviews',from:range.from,to:range.to,collaborator
-   }));
-   if(data.partial)throw Error('Relatório parcial acima de 1.000 registros. Divida o período para não omitir notas.');
-   const m=await import('./monitoria-manual.js');labels={rules:new Map(m.RULES.map(x=>[x.id,x])),critical:new Map(m.CRITICAL.map(x=>[x.code,x]))};
-   const rows=(data.reviews||[]).filter(r=>r.collaborator_name===collaborator);
-   if(!rows.length)throw Error('Nenhuma monitoria registrada deste colaborador no período');
+   if(!availablePeriod||!selectedNames.size)throw Error('Carregue e selecione pelo menos um colaborador.');
+   const version=selectionVersion,chosen=new Set(selectedNames),range=availablePeriod;
+   const m=await import('./monitoria-manual.js');
+   if(version!==selectionVersion||chosen.size!==selectedNames.size||[...chosen].some(n=>!selectedNames.has(n)))return;
+   labels={rules:new Map(m.RULES.map(x=>[x.id,x])),critical:new Map(m.CRITICAL.map(x=>[x.code,x]))};
+   const rows=availableRows.filter(r=>chosen.has(String(r.collaborator_name||'').trim()));
+   if(!rows.length)throw Error('Nenhuma monitoria registrada para a seleção.');
    previewRows=rows;previewPeriod=range;
-   const html=emailHtml(rows,range);
-   $('monPackagePreview').srcdoc=html;
+   const picker=$('monPackagePreviewPerson');picker.replaceChildren();
+   for(const name of groupRows(rows).keys()){const option=document.createElement('option');option.value=name;option.textContent=name;picker.append(option);}
+   $('monPackagePreviewChoice').hidden=false;showPreview();
    $('monPackageDownload').disabled=false;
-   $('monPackageSummary').textContent=rows.length+' avaliações (aprovadas e provisórias identificadas) · '+range.label+' · '+range.from+' a '+range.to+'. Prévia somente, nenhum e-mail enviado.';
+   $('monPackageSummary').textContent=rows.length+' avaliações · '+chosen.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
  }
  async function downloadPackage(){
    if(!previewRows.length||!previewPeriod)throw Error('Gere uma prévia antes de preparar o pacote');
+   const rowsSnapshot=previewRows.slice(),rangeSnapshot={...previewPeriod};
+   if(rowsSnapshot.filter(r=>r.channel==='chat').length>60)throw Error('Mais de 60 chats no pacote. Reduza o período ou a seleção.');
+   if(!window.JSZip)throw Error('Biblioteca de compactação indisponível');
+   const bundle=new window.JSZip(),groups=groupRows(rowsSnapshot);
+   let index=0;
+   for(const [name,rows] of groups){const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
+   const blob=await bundle.generateAsync({type:'blob'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
+   a.download='Monitorias_'+groups.size+'_colaboradores_'+rangeSnapshot.from+'_a_'+rangeSnapshot.to+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   $('monPackageSummary').textContent='Pacote preparado com '+groups.size+' pastas individuais. Confira pendências em cada pasta. Nenhum e-mail enviado.';
+ }
+ async function writeIndividual(zip,previewRows,previewPeriod){
    const chats=previewRows.filter(r=>r.channel==='chat'&&/^\d{1,12}$/.test(r.source_id));
    if(chats.length>60)throw Error('Mais de 60 chats neste pacote. Divida o período para anexar todos os PDFs.');
-   if(!window.JSZip)throw Error('Biblioteca de compactação indisponível');
-   const zip=new window.JSZip();
    zip.file('Email_Corporativo_Previa.html',emailHtml(previewRows,previewPeriod));
    zip.file('Notas_Monitoria.xlsx',workbook(previewRows));
    zip.file('Relatorio_Final_Monitoria.pdf',finalReportPDF(previewRows,previewPeriod));
@@ -220,20 +258,18 @@
    zip.file('MANIFESTO_MONITORIA.json',JSON.stringify(manifest,null,2));
    if(missing.length)zip.file('PENDENCIAS_CHAT.txt','Os seguintes extratos Movidesk NÃO foram anexados devido a histórico insuficiente ou falha de consulta:\n'+missing.join('\n'));
    zip.file('LEIA_ANTES_DE_ENVIAR.txt','PACOTE GERADO SEM ENVIO DE EMAIL.\nOs links para gravações exigem login e permissões da Central de Auditoria.\nAvaliações provisórias estão identificadas e não compõem a média aprovada.\nOs PDFs são EXTRATOS de interações retornadas pelo Movidesk; NÃO garantem o chat integral.\nNão envie este pacote a destinatários sem autorização de acesso.\n');
-   const blob=await zip.generateAsync({type:'blob'});
-   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
-   a.download='Pacote_Monitoria_'+safe(previewRows[0].collaborator_name)+'_'+previewPeriod.from+'_a_'+previewPeriod.to+'.zip';
-   a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-   $('monPackageSummary').textContent='Pacote preparado, sem e-mail enviado. Extratos Movidesk pendentes: '+missing.length+'. NÃO considerar o chat completo apenas com base no extrato.';
  }
  function bind(){
   if(!$('monPackagePeriod'))return;
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());$('monPackageAnchor').value=today;
   $('monPackagePreviewButton').onclick=async()=>{try{await load()}catch(e){$('monPackageSummary').textContent=e.message}};
-  $('monPackageDownload').onclick=async()=>{try{await downloadPackage()}catch(e){$('monPackageSummary').textContent=e.message}};
-  $('monPackagePeriod').onchange=()=>{$('monPackageDownload').disabled=true;previewRows=[]};
-  $('monPackageCollaborator').oninput=()=>{$('monPackageDownload').disabled=true;previewRows=[]};
-  $('monPackageAnchor').onchange=()=>{$('monPackageDownload').disabled=true;previewRows=[]};
+  $('monPackageDownload').onclick=async()=>{const button=$('monPackageDownload');button.disabled=true;try{await downloadPackage()}catch(e){$('monPackageSummary').textContent=e.message}finally{button.disabled=!previewRows.length}};
+  $('monPackagePeriod').onchange=resetPeriod;
+  $('monPackageAnchor').onchange=resetPeriod;
+  $('monPackageLoadPeople').onclick=loadPeople;
+  $('monPackageSelectAll').onclick=()=>{selectedNames=new Set(groupRows(availableRows).keys());invalidate();drawPeople();};
+  $('monPackageClearPeople').onclick=()=>{selectedNames.clear();invalidate();drawPeople();};
+  $('monPackagePreviewPerson').onchange=showPreview;
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
 })();
