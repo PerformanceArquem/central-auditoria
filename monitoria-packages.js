@@ -157,24 +157,9 @@
    pdf.setProperties({title:'Relatorio de Monitoria Arquem '+period.label,subject:'Monitoria manual e evidencias'});
    return pdf.output('arraybuffer');
  }
- function chatPDF(review,messages){
-   const ctor=window.jspdf?.jsPDF;if(!ctor)throw Error('Biblioteca de PDF indisponível');
-   const pdf=new ctor({format:'a4',unit:'mm'});let y=21;
-   pdf.setFillColor(20,33,61);pdf.rect(0,0,210,20,'F');pdf.setTextColor(255,255,255);pdf.setFontSize(13);
-   pdf.text('ARQUEM | EXTRATO DAS INTERACOES MOVIDESK',13,12);pdf.setTextColor(25,38,59);pdf.setFontSize(10);
-   const header=['Chamado Movidesk: #'+review.source_id,'Colaborador: '+review.collaborator_name,
-     'Monitor responsável: '+review.reviewer_name,'Data da monitoria: '+review.monitored_at,
-     'Nota aprovada: '+(review.score_approved??'Pendente')+'/100',
-     'ATENCAO: extrato das acoes do chamado; nao certifica chat completo.'];
-   for(const row of header){pdf.text(pdf.splitTextToSize(row,183),12,y);y+=7}
-   y+=3;pdf.setFontSize(9);
-   for(const m of messages){
-     const label='['+(m.at||'sem hora')+'] '+(m.sender||'Participante')+': '+m.text;
-     const lines=pdf.splitTextToSize(label,181);
-     for(const line of lines){if(y>280){pdf.addPage();y=18}pdf.text(line,12,y);y+=4.6}
-     y+=2;
-   }
-   return pdf.output('arraybuffer');
+ async function chatPDF(review,messages,subject=''){
+   const {makeChatPdf}=await import('./monitoria-chat-pdf.js');
+   return makeChatPdf({ticket:review.source_id,subject,collaborator:review.collaborator_name,reviewer:review.reviewer_name,date:review.monitored_at,reviewId:review.id,score:review.score_approved??null,messages}).output('arraybuffer');
  }
  let previewRows=[],previewPeriod=null;
  async function load(){
@@ -219,7 +204,7 @@
      if(stored.ok){const blob=await stored.blob();if(blob.type==='application/pdf'&&blob.size){zip.file('Interacoes_Movidesk/PDF_vinculado_'+safe(r.source_id)+'_'+safe(r.id)+'.pdf',blob);included.push({reviewId:r.id,sourceId:r.source_id,stored:true,fullChatVerified:false});continue;}}
      const result=await fetchJson('/api/ticket-manager?monitoria=movidesk&'+new URLSearchParams({ticketId:r.source_id}));
      if(result.partial||!result.messages?.length){missing.push(r.source_id);continue}
-     zip.file('Interacoes_Movidesk/Extrato_'+safe(r.source_id)+'_'+safe(r.id)+'.pdf',chatPDF(r,result.messages));
+     zip.file('Interacoes_Movidesk/Extrato_'+safe(r.source_id)+'_'+safe(r.id)+'.pdf',await chatPDF(r,result.messages,result.subject));
      included.push({reviewId:r.id,sourceId:r.source_id,interactions:result.messages.length,fullChatVerified:false});
     }catch{missing.push(r.source_id);}
    }
