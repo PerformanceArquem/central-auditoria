@@ -60,6 +60,7 @@
    $('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
    resetChatCoverage();
    const results=$('monResults');if(results)results.replaceChildren();
+   document.dispatchEvent(new Event('monitoria-workspace-update'));
  }
  let supportPeople=[];
  function showSupportPerson(index){
@@ -229,6 +230,7 @@
      lastAnalysis=null;$('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
      if(near){near.textContent=data.messages.length+' interações carregadas do '+(data.syncedFallback?'banco sincronizado':'Movidesk')+'. Confira a cobertura antes de avaliar.';near.style.color='#17603a'}
      status(data.messages.length+' interações do chamado #'+ticketId+' recuperadas do Movidesk. '+data.warning);
+     document.dispatchEvent(new Event('monitoria-workspace-update'));
      return true;
    }catch(e){if(expectedGeneration===evidenceGeneration){const message=String(e.message||e);status('Consulta Movidesk: '+message);if(near){near.textContent='Falha ao abrir conversa: '+message;near.style.color='#a9231c'}}return false;}
    finally{if(button){button.disabled=false;button.textContent='Abrir conversa'}}
@@ -681,7 +683,7 @@
      linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monAudioPlayer').scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
-   import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample})=>{
+   const selectionReady=import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample})=>{
      resetSelectedEvidence();
      channel=next;$('monChannel').value=next;
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
@@ -691,6 +693,8 @@
        $('monTicketId').value=sample.ticketId;
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
      }else await openProtectedRecording({id:sample.id,kind:sample.kind});
+     document.dispatchEvent(new Event('monitoria-workspace-update'));
+     if(next==='chat')$('monUnifiedTranscript')?.setAttribute('open','');
      manualButton.click();
      if(next==='voice')return localAudioUrl;
      $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
@@ -707,7 +711,8 @@
        if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
        const {mountManual}=await import('./monitoria-manual.js');
        $('monReviewWorkspace').open=true;
-       manualArea.hidden=false;
+       manualArea.hidden=false;manualButton.hidden=true;
+       document.dispatchEvent(new Event('monitoria-workspace-update'));
        mountManual(manualArea,channel,analysis=>{
          lastAnalysis=analysis;lastSavedReview=null;reviewRequestId=null;
          $('monComparison').style.display='none'; $('monExportReview').disabled=false; if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false; $('monSave').disabled=false;
@@ -717,7 +722,7 @@
      }catch(e){status('Monitoria manual: '+String(e.message||e));}
    };
    const clearManual=()=>{
-     manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').style.display='grid';lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
+     manualArea.hidden=true;manualButton.hidden=false;manualArea.replaceChildren();$('monComparison').style.display='none';lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
      $('monSave').disabled=true;$('monExportReview').disabled=true;
      if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
      $('monResults').replaceChildren();
@@ -765,10 +770,10 @@
    $('monSaveRoute').addEventListener('click',saveRoute);
    $('monReloadRoutes').addEventListener('click',loadRoutes);
    $('monExportChat').addEventListener('click',()=>download('chat_monitoria.txt',$('monTranscript').value,'text/plain;charset=utf-8'));
-   const pdfButton=document.createElement('button');pdfButton.type='button';pdfButton.className='s';pdfButton.textContent='Baixar evidência do chat em PDF';
+   const pdfButton=document.createElement('button');pdfButton.id='monChatPdfExport';pdfButton.type='button';pdfButton.className='s';pdfButton.textContent='Baixar evidência do chat em PDF';
    $('monExportChat').after(pdfButton);
    pdfButton.onclick=()=>{try{const {doc,ticket}=buildChatPdf(lastSavedReview);doc.save('Arquem_chat_'+ticket+'.pdf');status('PDF do extrato gerado. Confira a cobertura das interações.');}catch(e){status('PDF do chat: '+String(e.message||e));}};
-   const attachButton=document.createElement('button');attachButton.type='button';attachButton.className='s';attachButton.textContent='Vincular PDF à monitoria registrada';
+   const attachButton=document.createElement('button');attachButton.id='monChatPdfAttach';attachButton.type='button';attachButton.className='s';attachButton.textContent='Vincular PDF à monitoria registrada';
    pdfButton.after(attachButton);
    attachButton.onclick=async()=>{attachButton.disabled=true;try{if(!lastSavedReview)throw Error('Salve a monitoria antes de vincular o PDF.');await attachChatPdf(lastSavedReview);status('PDF vinculado à monitoria.');}catch(e){status('Vínculo do PDF: '+String(e.message||e));}finally{attachButton.disabled=false;}};
 
@@ -790,12 +795,8 @@
      }catch(e){status('Exportação do formulário: '+String(e.message||e))}
    });
    $('monResults').textContent='Selecione um canal e informe a conversa para iniciar.';
-   import('./monitoria-unified-layout.js').then(({arrangeMonitoria})=>{
+   Promise.all([selectionReady,import('./monitoria-unified-layout.js')]).then(([, {arrangeMonitoria}])=>{
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
-     const ensureForm=()=>{if(manualArea.hidden)manualButton.click();};
-     document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')ensureForm();});
-     $('monChannel').addEventListener('change',ensureForm);
-     if(document.body.dataset.t==='monitoria')ensureForm();
    }).catch(e=>status('Organização da tela: '+e.message));
 
  }
