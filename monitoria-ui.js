@@ -215,8 +215,16 @@
      status(data.calls.length+' chamadas consultadas.');
    }catch(e){status('Consulta de ligações: '+String(e.message||e));}
  }
+ let chatPresentationVersion=0;
+ async function refreshChatPresentation(){
+   const root=$('monChatPresentation');if(!root)return;
+   const version=++chatPresentationVersion,view=originalChat;
+   if(!view){root.replaceChildren();root.hidden=true;return;}
+   try{const {mountChatView}=await import('./monitoria-chat-view.js');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
+   catch(e){if(version!==chatPresentationVersion)return;root.hidden=false;root.textContent='Visualização em balões indisponível. Consulte o texto original abaixo.';}
+ }
  function resetChatCoverage(){
-   sourceEvidenceKind='manual';originalChat=null;savedChatIdentity=null;
+   sourceEvidenceKind='manual';originalChat=null;savedChatIdentity=null;refreshChatPresentation();
    const area=$('monChatEvidenceWarning');
    if(area)area.hidden=true;
    const confirmation=$('monChatCoverageConfirm');if(confirmation)confirmation.hidden=true;
@@ -252,7 +260,8 @@
        '; tipos: '+(coverage.actionTypes||[]).join(', ')+
        '. Início, fim e integridade do chat NÃO foram confirmados.';
      const lines=data.messages.map(m=>'['+(m.at||'sem horário')+'] '+(m.sender||'Participante')+': '+m.text);
-     originalChat=Object.freeze({ticket:ticketId,transcript:lines.join('\n'),details:$('monChatEvidenceDetails').textContent});
+     originalChat=Object.freeze({ticket:ticketId,subject:String(data.subject||''),messages:Object.freeze(data.messages.map(m=>Object.freeze({...m}))),transcript:lines.join('\n'),details:$('monChatEvidenceDetails').textContent});
+     refreshChatPresentation();
      $('monTranscript').value=originalChat.transcript;
      $('monChannel').value='chat';channel='chat';
      $('monSourceId').value=ticketId;
@@ -260,6 +269,7 @@
      if(near){near.textContent=data.messages.length+' interações carregadas do '+(data.syncedFallback?'banco sincronizado':'Movidesk')+'. Confira a cobertura antes de avaliar.';near.style.color='#17603a'}
      status(data.messages.length+' interações do chamado #'+ticketId+' recuperadas do Movidesk. '+data.warning);
      document.dispatchEvent(new Event('monitoria-workspace-update'));
+     $('monUnifiedTranscript')?.setAttribute('open','');
      return true;
    }catch(e){if(expectedGeneration===evidenceGeneration){const message=String(e.message||e);status('Consulta Movidesk: '+message);if(near){near.textContent='Falha ao abrir conversa: '+message;near.style.color='#a9231c'}}return false;}
    finally{if(button){button.disabled=false;button.textContent='Abrir conversa'}}
