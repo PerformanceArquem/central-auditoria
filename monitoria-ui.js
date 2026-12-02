@@ -387,6 +387,17 @@
       line.append(listen,player,info);
      }
      if(a.channel==='chat'&&/^\d{1,12}$/.test(String(a.source_id))){
+      const pdf=document.createElement('button');pdf.type='button';pdf.className='s';pdf.textContent='Baixar PDF vinculado';
+      const feedback=document.createElement('span');feedback.setAttribute('role','status');
+      pdf.onclick=async()=>{pdf.disabled=true;feedback.textContent='Consultando evidência privada…';try{
+       const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Entre na Central.');
+       const response=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:a.id}),{headers:{Authorization:'Bearer '+session.access_token},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
+       if(!response.ok){const d=await response.json().catch(()=>({}));throw Error(d.error||'PDF indisponível');}
+       const blob=await response.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('Arquivo PDF inválido.');
+       const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_chat_'+a.source_id+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+       feedback.textContent='PDF vinculado recuperado.';
+      }catch(e){feedback.textContent=String(e.message||e);}finally{pdf.disabled=false;}};
+      line.append(pdf,feedback);
       const link=document.createElement('a');link.href='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(a.source_id);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Consultar chamado vinculado no Movidesk';line.append(link);
      }
      if(a.review_status==='provisional'){
