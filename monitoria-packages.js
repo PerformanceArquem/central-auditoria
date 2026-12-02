@@ -37,8 +37,8 @@
  const statusLabel=r=>r.review_status==='approved'?'Aprovada':'Provisória — aguarda validação';
  const criticalLabel=c=>c.suspected?'Sim':c.reviewed===true?'Não':'Pendente / não informado';
  let labels=null;
- const ruleName=c=>labels?.rules.get(c.id)?.name||c.id;
- const criticalName=c=>labels?.critical.get(c.code)?.name||c.code;
+ const ruleName=c=>labels?.rules?.get(c.id)?.name||c.id;
+ const criticalName=c=>labels?.critical?.get(c.code)?.name||c.code;
  const isApproved=r=>r.review_status==='approved'&&r.score_approved!=null&&Number.isFinite(Number(r.score_approved));
  const chatLink=r=>r.channel==='chat'&&/^\d{1,12}$/.test(String(r.source_id))&&/^[0-9a-f-]{36}$/i.test(String(r.id))?host+'/?monitoria_pdf='+encodeURIComponent(r.id):null;
  const stats=rows=>{const approved=rows.filter(isApproved);return {approved:approved.length,pending:rows.length-approved.length,average:approved.length?(approved.reduce((n,r)=>n+Number(r.score_approved),0)/approved.length).toFixed(2):'—',critical:approved.filter(r=>r.critical_confirmed).length};};
