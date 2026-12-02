@@ -1,3 +1,4 @@
+import supportCreated from '../lib/support-created-tickets-handler.js';
 import monitoriaReviews from '../lib/monitoria-reviews-handler.js';
 import monitoriaCandidates from '../lib/monitoria-candidates-handler.js';
 import monitoriaMovidesk from '../lib/monitoria-movidesk-handler.js';
@@ -139,6 +140,7 @@ function parseBody(req) {
 
 export default async function handler(req, res) {
   const monitoria=typeof req.query.monitoria==='string'?req.query.monitoria:'';
+  if(monitoria==='support-created')return supportCreated(req,res);
   if(monitoria==='reviews')return monitoriaReviews(req,res);
   if(monitoria==='candidates')return monitoriaCandidates(req,res);
   if(monitoria==='movidesk')return monitoriaMovidesk(req,res);
