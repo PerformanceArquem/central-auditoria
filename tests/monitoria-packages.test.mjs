@@ -23,7 +23,7 @@ test('anual percorre o ano civil completo',()=>{
  const x=periods('annual','2026-11-17');
  assert.equal(x.from,'2026-01-01');assert.equal(x.to,'2026-12-31');
 });
-test('prévia corporativa omite avaliações provisórias e escapa HTML',()=>{
+test('prévia corporativa identifica avaliações provisórias sem incluí-las na média e escapa HTML',()=>{
  const rows=[
   {review_status:'approved',score_approved:92,monitored_at:'2026-11-17',
    collaborator_name:'<Pessoa>',reviewer_name:'Analista "Teste"',channel:'chat',source_id:'102205',critical_confirmed:false},
@@ -33,7 +33,9 @@ test('prévia corporativa omite avaliações provisórias e escapa HTML',()=>{
  const html=emailHtml(rows,periods('monthly','2026-11-17'));
  assert.match(html,/&lt;Pessoa&gt;/);
  assert.ok(!html.includes('<Pessoa>'));
- assert.ok(!html.includes('0000001'));
+ assert.ok(html.includes('0000001'));
+ assert.match(html,/Provisória/);
+ assert.match(html,/Pendente/);
  assert.match(html,/92\.00/);
  assert.match(html,/prévia sem envio automático/i);
 });
