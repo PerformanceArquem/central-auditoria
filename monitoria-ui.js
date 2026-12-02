@@ -450,6 +450,11 @@
       line.append(pdf,feedback);
       const link=document.createElement('a');link.href='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(a.source_id);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Consultar chamado vinculado no Movidesk';line.append(link);
      }
+     const remove=document.createElement('button');remove.type='button';remove.className='s';remove.textContent='Excluir';remove.style.cssText='color:#b42318;border-color:#e7b5b2;margin-left:8px';remove.setAttribute('aria-label','Excluir monitoria '+a.source_id+' de '+(a.collaborator_name||'colaborador'));
+     remove.onclick=async()=>{
+      if(!window.confirm('Excluir a monitoria de '+(a.collaborator_name||'colaborador')+' — atendimento #'+a.source_id+'? A avaliação e os alertas vinculados sairão do histórico ativo e dos relatórios. Uma cópia permanecerá no arquivo restrito de auditoria.'))return;
+      remove.disabled=true;try{await reviewsApi(null,{action:'exclude',reviewId:a.id,confirm:true});reports=reports.filter(r=>r.id!==a.id);line.remove();await refreshReports();await refreshAlerts();status('Monitoria excluída do histórico ativo e arquivada para auditoria.');}catch(e){status('Exclusão: '+String(e.message||e));window.alert('Não foi possível excluir a monitoria: '+String(e.message||e));}finally{remove.disabled=false;}
+     };line.appendChild(remove);
      if(a.review_status==='provisional'){
       const b=document.createElement('button');b.type='button';b.className='s';b.textContent='Validar monitoria';
       b.onclick=async()=>{
