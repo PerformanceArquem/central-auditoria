@@ -279,11 +279,11 @@
      return {doc,ticket};
  }
  async function attachChatPdf(reviewId){
-   const {doc}=buildChatPdf(reviewId);
+   const {doc,ticket}=buildChatPdf(reviewId);
    const blob=doc.output('blob');
    if(blob.size>3*1024*1024)throw Error('PDF acima de 3 MB.');
    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
-   return reviewsApi({kind:'chatPdf',reviewId},{pdfBase64:data});
+   return reviewsApi({kind:'chatPdf',reviewId},{sourceId:ticket,pdfBase64:data});
  }
  async function saveReview(){
    if(!lastAnalysis)throw Error('Avalie o atendimento primeiro');
