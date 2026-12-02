@@ -586,6 +586,7 @@
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
      }else await openProtectedRecording({id:sample.id,kind:sample.kind});
      manualButton.click();
+     if(next==='voice')return localAudioUrl;
      $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
    })).catch(e=>status('Seleção de atendimentos: '+e.message));
 
