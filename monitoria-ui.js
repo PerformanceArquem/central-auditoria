@@ -212,7 +212,7 @@
        });
        row.append(description,button);list.appendChild(row);
      }
-     status(data.calls.length+' chamadas consultadas. Nenhuma gravação foi enviada ao Gemini.');
+     status(data.calls.length+' chamadas consultadas.');
    }catch(e){status('Consulta de ligações: '+String(e.message||e));}
  }
  function resetChatCoverage(){
@@ -476,7 +476,7 @@
    const approved=selected.filter(r=>r.review_status==='approved');
    const average=approved.length?Math.round(approved.reduce((sum,r)=>sum+Number(r.score_approved||0),0)/approved.length*100)/100:null;
    add('Resumo',[['Indicador','Valor'],['Monitorias exportadas',selected.length],['Aprovadas',approved.length],['Provisórias',selected.length-approved.length],['Média notas aprovadas',average??'Sem avaliações aprovadas'],['Falhas críticas suspeitas',selected.filter(r=>r.critical_suspected).length],['Falhas críticas confirmadas',selected.filter(r=>r.critical_confirmed).length]]);
-   add('Notas por Atendimento',[['Data da monitoria','Colaborador','Setor','Canal','ID atendimento','Monitor responsável','Tipo gravação','Fonte evidência','Cobertura reconhecida','Nota IA','Nota aprovada','Status','Crítica suspeita','Crítica confirmada','Versão normas','Observação Qualidade','Alerta interno','Gestor vinculado','Hora alerta','Ciência do gestor','Feedback gestor'],
+   add('Notas por Atendimento',[['Data da monitoria','Colaborador','Setor','Canal','ID atendimento','Monitor responsável','Tipo gravação','Fonte evidência','Cobertura reconhecida','Nota inicial','Nota aprovada','Status','Crítica suspeita','Crítica confirmada','Versão normas','Observação Qualidade','Alerta interno','Gestor vinculado','Hora alerta','Ciência do gestor','Feedback gestor'],
     ...selected.map(r=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,r.reviewer_name,r.recording_kind||'',r.evidence_scope||'',r.evidence_acknowledged?'Sim':'Não',r.score_suggested,r.score_approved??'',r.review_status,r.critical_suspected?'Sim':'Não',r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente',r.ruleset_version,r.reviewer_notes||'',r.audit_monitoria_alerts?.status||'',r.audit_monitoria_alerts?.manager_user_id||'',r.audit_monitoria_alerts?.created_at||'',r.audit_monitoria_alerts?.acknowledged_at||'',r.audit_monitoria_alerts?.manager_feedback||''])]);
    // Export only authenticated navigation links, never provider signatures or media URLs.
    const evidenceRows=[['Colaborador','Data da monitoria','Canal','ID atendimento','Status','Evidência vinculada','Chamado original']];
@@ -610,22 +610,6 @@
    }
    $('monExportReview').disabled=false;
    if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false;
- }
- async function geminiFailure(error,data){
-   let message=typeof data?.error==='string'?data.error:'';
-   let httpStatus=error?.context?.status||null;
-   if(error?.context&&typeof error.context.json==='function'){
-     try{
-       const details=await error.context.clone().json();
-       if(typeof details?.error==='string')message=details.error;
-       httpStatus=httpStatus||details?.status||null;
-     }catch{/* Retain non-sensitive fallback message. */}
-   }
-   if(message)return message+(httpStatus?' (HTTP '+httpStatus+')':'');
-   if(httpStatus===503)return 'A função de IA está indisponível (HTTP 503). Verifique se GEMINI_API_KEY está configurada nos segredos do Supabase e se a API Gemini está acessível.';
-   if(httpStatus===401||httpStatus===403)return 'Sessão ou autorização da Qualidade inválida. Entre novamente na Central.';
-   return String(error?.message||'Não foi possível comunicar com a IA')+
-     '. Confirme a configuração e disponibilidade da função monitoria-ai no Supabase.';
  }
  function init(){
    if(!$('monTranscript'))return;
