@@ -39,7 +39,6 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const transcriptLabel=root.querySelector('label[for="monTranscript"]');
  const transcript=$('monTranscript');
  const saveConsent=$('monSaveConsent').closest('p');
- const aiConsent=$('monConsent').closest('p');
  const selection=section('1. Selecionar atendimento');
  const deepLinks=[...root.querySelectorAll('[data-mon-deeplink]')];
  selection.id='monUnifiedSelection';if($('monSelectionControls'))selection.append($('monSelectionControls'));selection.append($('monSupportCandidates'),...deepLinks);
@@ -48,11 +47,11 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  sourceMetadata.classList.add('mon-unified-grid');source.append(channelRow,sourceMetadata,audioRow);
  audioRow.id='monUnifiedAudio';audioRow.hidden=$('monAudioPlayer').hidden&&!audioRow.querySelector('[data-provider-viewer]');
  const transcriptTools=disclosure('Conferir conversa ou transcrição',transcriptLabel,transcript,$('monChatEvidenceWarning'),$('monChatCoverageConfirm'));transcriptTools.id='monUnifiedTranscript';source.append(transcriptTools);
- const aiActions=document.createElement('div');aiActions.className='mon-unified-grid';
- aiActions.append($('monTranscribe'),$('monRun'),$('monExportChat'),$('monChatPdfExport'),$('monChatPdfAttach'));
- const aiTitle=document.createElement('p');aiTitle.textContent='Apoio opcional da IA: transcreva o áudio ou sugira a avaliação após conferir o atendimento.';
- source.append(disclosure('IA e exportação de evidências (opcional)',aiTitle,aiConsent,aiActions));
- const form=section('3. Avaliação');form.id='monUnifiedForm';form.append(manualArea,manualButton,$('monComparison'));
+ const evidenceActions=document.createElement('div');evidenceActions.className='mon-unified-grid';
+ evidenceActions.append($('monExportChat'),$('monChatPdfExport'),$('monChatPdfAttach'));
+ source.append(disclosure('Evidências do atendimento',evidenceActions));
+ for(const id of ['monTranscribe','monRun','monConsent']){const node=$(id);if(node)node.closest('p')?.querySelector('#monConsent')?node.closest('p').remove():node.remove();}
+ const form=section('3. Avaliação');form.id='monUnifiedForm';form.append(manualArea,manualButton);
  $('monComparison').style.display='none';
  manualButton.textContent='Abrir ficha de avaliação';manualButton.style.cssText='display:inline-block;margin:0 0 8px';
  const save=section('4. Salvar monitoria');save.id='monUnifiedSave';
@@ -69,7 +68,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  root.append(selection,source,form,save,reports,archive);
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
- const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monTranscribe').hidden=!voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
+ const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
  manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();};
  root.addEventListener('change',updateVisibility);root.addEventListener('input',updateVisibility);document.addEventListener('monitoria-workspace-update',updateVisibility);
  updateVisibility();
