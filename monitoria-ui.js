@@ -416,9 +416,11 @@
     ...selected.flatMap(r=>(r.criteria||[]).map(c=>[r.monitored_at,r.source_id,r.collaborator_name,r.reviewer_name,r.channel,c.id,c.decision,c.deducted,c.evidence,c.reason]))]);
    add('Não Conformidades',[['Data','Colaborador','Setor','Canal','ID atendimento','Código crítico','Evidência','Situação','Alerta','Gestor','Hora alerta','Hora ciência'],
     ...selected.flatMap(r=>(r.critical_findings||[]).filter(c=>c.suspected).map(c=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,c.code,c.evidence,r.critical_confirmed===true?'Confirmada':r.critical_confirmed===false?'Descartada':'Aguardando Qualidade',r.audit_monitoria_alerts?.status||'',r.audit_monitoria_alerts?.manager_user_id||'',r.audit_monitoria_alerts?.created_at||'',r.audit_monitoria_alerts?.acknowledged_at||'']))]);
-   const byPerson=new Map();for(const r of approved){const key=r.collaborator_name||'Não identificado';const value=byPerson.get(key)||[];value.push(r);byPerson.set(key,value)}
-   add('Colaboradores',[['Colaborador','Monitorias aprovadas','Média aprovada'],
-    ...[...byPerson.entries()].map(([person,rows])=>[person,rows.length,Math.round(rows.reduce((n,r)=>n+Number(r.score_approved||0),0)/rows.length*100)/100])]);
+   const byPerson=new Map();
+   for(const r of selected){const key=r.collaborator_name||'Não identificado';const value=byPerson.get(key)||[];value.push(r);byPerson.set(key,value);}
+   const mean=rows=>{const valid=rows.filter(r=>r.review_status==='approved'&&r.score_approved!==null&&r.score_approved!==undefined&&Number.isFinite(Number(r.score_approved)));return valid.length?Math.round(valid.reduce((n,r)=>n+Number(r.score_approved),0)/valid.length*100)/100:'Sem nota aprovada';};
+   add('Colaboradores',[['Colaborador','Total avaliações','Voz','Chat','Aprovadas','Provisórias','Média voz aprovada','Média chat aprovada','Média geral aprovada','Falhas críticas confirmadas'],
+    ...[...byPerson.entries()].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR')).map(([person,rows])=>{const voice=rows.filter(r=>r.channel==='voice'),chat=rows.filter(r=>r.channel==='chat');return [person,rows.length,voice.length,chat.length,rows.filter(r=>r.review_status==='approved').length,rows.filter(r=>r.review_status==='provisional').length,mean(voice),mean(chat),mean(rows),rows.filter(r=>r.critical_confirmed===true).length];})]);
    const filename='Monitoria_Arquem_'+$('monReportFrom').value+'_a_'+$('monReportTo').value+'.xlsx';
    XLSX.writeFile(wb,filename,{compression:true});
    status('Excel gerado com notas aprovadas e/ou provisórias identificadas, critérios e falhas críticas.');
