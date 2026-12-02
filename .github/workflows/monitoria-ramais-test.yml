@@ -1,6 +1,10 @@
 name: Monitoria - testes de ramais
 on:
+  push:
+    branches:
+      - 'fix/monitoria-audio-identificacao'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'lib/monitoria-*.js'
       - 'monitoria-selection.js'
