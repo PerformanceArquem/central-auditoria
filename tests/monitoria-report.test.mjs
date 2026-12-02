@@ -26,3 +26,10 @@ test('corporate email and consolidated workbook retain manual decisions, notes, 
  assert(!/\\bIA\\b|Gemini/i.test(html));
  const book=workbook(rows);assert.equal(book.Sheets.Notas.rows.length,3);assert(book.Sheets.Critérios.rows[1].includes('Justificativa de teste'));assert(book.Sheets['Fatores zeradores'].rows[1].includes('Justificativa do fator'));assert(!/\\bIA\\b|Gemini/i.test(JSON.stringify(book)));
 });
+
+test('block performance excludes provisional, pending and not applicable criteria',()=>{
+ const ctx=context();vm.runInContext(read('monitoria-packages.js').replace(/\}\)\(\);\s*$/,"labels={rules:new Map([['R01',{id:'R01',block:1,chat:{points:5}}],['R02',{id:'R02',block:1,chat:{points:5}}],['R03',{id:'R03',block:1,chat:{points:5}}],['R04',{id:'R04',block:1,chat:{points:10}}]] )};window.reportTest={blockStats,emailHtml};})();"),ctx);
+ const approved={...review,criteria:[{id:'R01',decision:'conforme',deducted:0},{id:'R02',decision:'nao_conforme',deducted:5},{id:'R03',decision:'nao_aplicavel',deducted:0},{id:'R04',decision:'nao_verificavel',deducted:0}]};
+ const provisional={...approved,review_status:'provisional',score_approved:null,criteria:[{id:'R01',decision:'nao_conforme',deducted:5}]};
+ const b=ctx.window.reportTest.blockStats([approved,provisional]);assert.equal(b[0].percent,50);assert.equal(b[0].possible,10);assert.equal(b[0].verified,2);assert.equal(b[0].pending,1);assert.equal(b[0].notApplicable,1);assert.equal(b[1].percent,null);assert(ctx.window.reportTest.emailHtml([approved,provisional],period).includes('50,0%'));
+});
