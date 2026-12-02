@@ -225,6 +225,7 @@ export function calculate(channel, observations, critical=[]) {
 }
 export function mountManual(container,channel,onChange) {
  container.replaceChildren();
+ container.style.cssText='flex-basis:100%;width:100%;min-width:0';
  const intro=document.createElement('p');
  intro.textContent='Avaliação manual · '+(channel==='voice'?'Voz':'Chat')+'. Preencha cada critério e registre evidências dos descontos. A nota começa em 100. Não verificável mantém o item pendente. Falhas críticas exigem evidência e aprovação da Qualidade.';
  container.append(intro);
@@ -238,8 +239,8 @@ export function mountManual(container,channel,onChange) {
   const choices=[['nao_verificavel','Não verificável / pendente'],['conforme','Conforme'],['nao_conforme','Não conforme'],['nao_aplicavel','Não aplicável']];
   if(r[channel].partial!==null)choices.push(['parcial','Parcial (desconto '+r[channel].partial.toLocaleString('pt-BR')+')']);
   for(const [value,label] of choices){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
-  const evidence=document.createElement('textarea');evidence.maxLength=600;evidence.placeholder='Evidência: trecho do chat, minuto da gravação ou registro conferido';evidence.setAttribute('aria-label','Evidência de '+r.name);
-  const reason=document.createElement('textarea');reason.maxLength=450;reason.placeholder='Justificativa / observação';reason.setAttribute('aria-label','Justificativa de '+r.name);
+  const evidence=document.createElement('textarea');evidence.maxLength=600;evidence.rows=3;evidence.style.cssText='display:block;width:100%;box-sizing:border-box;margin-top:8px;resize:vertical';evidence.placeholder='Evidência: trecho do chat, minuto da gravação ou registro conferido';evidence.setAttribute('aria-label','Evidência de '+r.name);
+  const reason=document.createElement('textarea');reason.maxLength=450;reason.rows=3;reason.style.cssText='display:block;width:100%;box-sizing:border-box;margin-top:8px;resize:vertical';reason.placeholder='Justificativa / observação';reason.setAttribute('aria-label','Justificativa de '+r.name);
   const item={id:r.id,decision:'nao_verificavel',evidence:'',reason:''};observations.push(item);
   select.onchange=()=>{item.decision=select.value;update();};
   evidence.oninput=()=>{item.evidence=evidence.value;update();};

@@ -132,7 +132,7 @@ test('voice UI shows TME unavailable, uses authenticated request, and has no sec
  assert.ok(html.includes('id="t-zenvia-voice"'));
  assert.ok(html.includes("window.tmAuth?.getSession?.()"));
  assert.ok(html.includes("fetch('/api/audit-production-metrics?mode=zenvia&'"));
- assert.ok(html.includes("['TME da fila',fmtSeconds(x.tmeSeconds)]"));
+ assert.ok(html.includes("fmtSeconds(x.tmeSeconds)"));
  assert.ok(html.includes("['Em andamento',x.inProgress]"));
  assert.ok(html.includes("['Não classificadas',x.unclassified]"));
  assert.ok(!html.includes('ZENVIA_VOICE_ACCESS_TOKEN'));
@@ -153,7 +153,7 @@ test('configured support queue supplies real TME from all queue wait samples',as
    assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),true);
  }finally{delete scope.process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
-test('queue wait missing or null means no TME, never treated as zero',async()=>{
+test('queue wait missing or null gives explicitly partial TME, never imputed as zero',async()=>{
  scope.process.env.ZENVIA_VOICE_QUEUE_ID='430';waitMissing=true;
  try{
    const r=await invoke();
@@ -161,8 +161,9 @@ test('queue wait missing or null means no TME, never treated as zero',async()=>{
    assert.equal(r.body.queue.calls,2);
    assert.equal(r.body.queue.waitSampleCount,1);
    assert.equal(r.body.queue.missingWaitSamples,1);
-   assert.equal(r.body.queue.tmeSeconds,null);
-   assert.equal(r.body.summary.tmeSeconds,null);
+   assert.equal(r.body.queue.tmeSeconds,40);
+   assert.equal(r.body.summary.tmeSeconds,40);
+   assert.equal(r.body.queue.waitCoverageComplete,false);
  }finally{waitMissing=false;delete scope.process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
 test('invalid queue ID is not sent to Zenvia external API',async()=>{
@@ -246,12 +247,33 @@ test('missing talk duration must never be reported as 0s TMA',async()=>{
   const r=await invoke();
   assert.equal(r.code,200);
   assert.equal(r.body.summary.answered,2);
-  assert.equal(r.body.summary.tmaSeconds,null);
-  assert.equal(r.body.summary.talkSeconds,null);
+  assert.equal(r.body.summary.tmaSeconds,55); // TMA of valid calls only
+  assert.equal(r.body.summary.talkSeconds,55); // observed subtotal, not full total
+  assert.equal(r.body.summary.talkCoverageComplete,false);
   assert.equal(r.body.summary.tmaMissingSamples,1);
   assert.equal(r.body.summary.tmaSamples,1);
  }finally{outbound[0].destino.duracao_falada_segundos=saved;}
 });
+test('formatted Zenvia HH:MM:SS talk duration recovers valid TMA without guessing',async()=>{
+ const saved=outbound[0].destino.duracao_falada_segundos;
+ const oldText=outbound[0].destino.duracao_falada;
+ delete outbound[0].destino.duracao_falada_segundos;
+ outbound[0].destino.duracao_falada='00:01:55';
+ try{
+  const r=await invoke();
+  assert.equal(r.code,200);
+  assert.equal(r.body.summary.tmaMissingSamples,0);
+  assert.equal(r.body.summary.tmaSamples,2);
+  assert.equal(r.body.summary.tmaSeconds,85);
+  assert.equal(r.body.summary.talkSeconds,170);
+  assert.equal(r.body.summary.talkCoverageComplete,true);
+ }finally{
+  outbound[0].destino.duracao_falada_segundos=saved;
+  if(oldText===undefined)delete outbound[0].destino.duracao_falada;
+  else outbound[0].destino.duracao_falada=oldText;
+ }
+});
+
 test('real zero-duration answered call remains a valid measured sample',async()=>{
  const saved=outbound[0].destino.duracao_falada_segundos;
  outbound[0].destino.duracao_falada_segundos=0;
@@ -385,7 +407,9 @@ test('support missing call duration must not fabricate TMA',async()=>{
  delete inbound[0].duracao_falada_segundos;
  try{
   const r=await invoke();
-  assert.equal(r.body.support.metrics.tmaSeconds,null);
+  assert.equal(r.body.support.metrics.tmaSeconds,115);
+  assert.equal(r.body.support.metrics.talkSeconds,115);
+  assert.equal(r.body.support.metrics.talkCoverageComplete,false);
   assert.equal(r.body.support.metrics.tmaMissingSamples,1);
  }finally{inbound[0].duracao_falada_segundos=old;delete scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;}
 });

@@ -3,13 +3,14 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
+        <script src="/ui/theme.js"></script>
         <title>Auditoria de Chamados · Ticket Manager</title>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+        <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
         <style>
             :root {
                 --navy: #14213d;
@@ -903,6 +904,16 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
 @media(prefers-reduced-motion:reduce){main .card,main .row.noprint button,main .card button{transition:none}}
 @media print{main .card{box-shadow:none!important;border:1px solid #d1d5db!important;background:#fff!important}}
 </style>
+<link rel="stylesheet" href="/ui/workspace.css">
+<link rel="stylesheet" href="/ui/theme.css">
+<link rel="stylesheet" href="/ui/dashboard.css">
+<script src="/ui/workspace.js" defer></script>
+<script src="/ai-reports.js" defer></script>
+<script type="module" src="/ui/ticket-inspection.mjs"></script>
+<script type="module" src="/ui/live-management-dashboard.mjs"></script>
+<style id="ai-reports-style">#aiReportPanel .ai-report-message{padding:12px 14px;max-width:90%;border-radius:12px;background:#eff5fd;border:1px solid #d7e4f3;color:#243c55;overflow-wrap:anywhere}#aiReportPanel .ai-report-user{align-self:flex-end;background:#e4f0ff}#aiReportPanel .ai-report-assistant{align-self:flex-start}#aiReportPanel .ai-report-message strong{display:block;margin-bottom:6px;font-size:12px}#aiReportPanel .ai-report-message div{font-size:14px;line-height:1.5}#aiReportRanking ol{padding-left:25px}#aiReportRanking li{margin:5px 0}@media(max-width:700px){#aiReportPanel .fg{min-width:140px;flex:1 1 45%}#aiReportPanel .ai-report-message{max-width:100%}}</style>
+<script src="/ui/ura-periods.js"></script>
+<script src="/ui/ura-recording.js" defer></script>
 <script defer src="./monitoria-official-export.js"></script>
 <script defer src="./monitoria-ui.js"></script>
 <script defer src="./monitoria-packages.js"></script>
@@ -921,17 +932,12 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                 <b>Auditoria de Chamados</b>
                 <small>Ticket Manager · Movidesk</small>
             </div>
-            <div class="header-actions">
-                <button id="headerSiren" class="header-siren" type="button" onclick="showTab('alerts')" title="Abrir alertas dos chamados parados" aria-live="polite"><span class="siren-icon">🚨</span> <span id="headerSirenText">Monitorando pendências</span></button>
-            <div class="chip" id="chip">
-                <span class="dot"></span>
-                <span id="status">Aguardando dados</span>
-                <span id="auto"></span><span id="directSyncStatus" style="margin-left:8px;color:#dbeafe" role="status"> · Supabase: verificando...</span>
-            </div>
-            </div>
+            <button type="button" id="workspaceThemeToggle" aria-label="Tema escuro" aria-pressed="false">Tema: Claro</button>
         </header>
         <nav id="tabs" aria-label="Menu principal">
           <div class="nav-head"><strong>MENU PRINCIPAL</strong><button type="button" id="navCollapseAll" aria-label="Recolher todas as pastas" title="Recolher todas as pastas">−</button></div>
+          <label class="workspace-nav-search"><span>ENCONTRAR MÓDULO · CTRL K</span><input type="search" id="workspaceNavSearch" placeholder="Buscar módulo" autocomplete="off"></label>
+          <p id="workspaceNavEmpty" role="status" hidden>Nenhum módulo encontrado.</p>
           <details class="nav-folder" data-folder="0" open>
             <summary><span class="nav-folder-icon" aria-hidden="true">◈</span><span>Monitoramento</span><span class="nav-chevron" aria-hidden="true">⌄</span></summary>
             <div class="nav-folder-items">
@@ -943,8 +949,8 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
           <details class="nav-folder" data-folder="1">
             <summary><span class="nav-folder-icon" aria-hidden="true">▤</span><span>Auditorias</span><span class="nav-chevron" aria-hidden="true">⌄</span></summary>
             <div class="nav-folder-items">
-              <button data-t="support-quality">🎧 &nbsp;Qualidade do Suporte</button>
               <button data-t="monitoria">✦ &nbsp;Mini Central de Monitoria <span id="monNavAlertCount" class="nav-count" hidden>0</span></button>
+              <button data-t="support-quality">🎧 &nbsp;Qualidade do Suporte</button>
               <button data-t="zenvia-voice">☎ &nbsp;Métricas de Voz · Zenvia</button>
               <button data-t="production-audit">🏭 &nbsp;Auditoria da Produção</button>
               <button data-t="intelligence-triage">🕒 &nbsp;Triagem da Inteligência <span id="itNavCount" class="nav-count">0</span></button>
@@ -978,8 +984,13 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
           </details>
         </nav>
         <main>
+            <div class="workspace-bar noprint">
+              <div class="workspace-location"><button type="button" id="workspaceMenuToggle" aria-controls="tabs" aria-expanded="false">Menu</button><span id="workspaceCategory">Central de Auditoria</span><span aria-hidden="true">/</span><strong id="workspaceCurrent">Início</strong></div>
+              <div class="workspace-tools"><label for="workspaceDensity">Visualização</label><select id="workspaceDensity"><option value="comfortable">Confortável</option><option value="compact">Compacta</option></select></div>
+            </div>
+            <div class="workspace-section-links noprint" id="workspaceSections" role="navigation" aria-label="Seções deste relatório" hidden></div>
 
-          <div id="monGlobalCriticalBanner" hidden role="alert" onclick="showTab('monitoria')" style="grid-column:1/-1;cursor:pointer;padding:10px 22px;background:#fff0ed;color:#9a1d18;font-weight:700;border-bottom:2px solid #bd2823"></div>
+                      <div id="monGlobalCriticalBanner" hidden role="alert" onclick="showTab('monitoria')" style="grid-column:1/-1;cursor:pointer;padding:10px 22px;background:#fff0ed;color:#9a1d18;font-weight:700;border-bottom:2px solid #bd2823"></div>
           <section id="t-monitoria" class="hide" aria-labelledby="monTitle">
             <div class="mh"><div class="eyebrow">QUALIDADE · SUPORTE</div><h2 id="monTitle">Monitorias do Suporte</h2>
               <p>1 chat + 1 voz por colaborador · IA sugere, Qualidade valida · sem envio de e-mails.</p>
@@ -1002,7 +1013,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                   <div id="monSupportList" style="margin-top:8px"></div>
                 </section>
                 <details id="monReviewWorkspace" style="margin-top:12px;border-top:1px solid #dce5f0;padding-top:10px">
-                  <summary style="cursor:pointer;font-weight:700">Conferir atendimento e avaliar com IA</summary>
+                  <summary style="cursor:pointer;font-weight:700">Conferir atendimento e avaliar (manual ou IA)</summary>
                   <p class="subtle">Movidesk: chat · Zenvia: voz. O áudio é enviado ao Gemini somente com autorização (limite de 3 MB). Revise o resultado antes de registrar.</p>
                 <strong>Consultar ligações da Zenvia e interações de chats do Movidesk</strong>
                 <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:10px">
@@ -1049,7 +1060,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                 <small style="display:block;margin-top:6px">Confirmação obrigatória para gerar a nota sugerida pela IA.</small>
               </div>
               <p><label style="display:flex;gap:8px;align-items:flex-start"><input id="monConsent" type="checkbox"> <span>Autorizo o processamento externo do <strong>áudio (se solicitar a transcrição)</strong> ou do <strong>texto (se solicitar avaliação)</strong> pelo Gemini, com revisão humana obrigatória. Nenhum e-mail será enviado.</span></label></p>
-              <p><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="monSaveConsent"><span>Autorizo registrar esta avaliação e <strong>gerar imediatamente uma ocorrência interna para o gestor</strong> caso a IA encontre possível falha crítica. Nenhum e-mail será enviado.</span></label></p>
+              <p><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="monSaveConsent"><span>Autorizo registrar esta avaliação e <strong>gerar imediatamente uma ocorrência interna para o gestor</strong> caso seja sinalizada possível falha crítica. Nenhum e-mail será enviado.</span></label></p>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button id="monTranscribe" type="button" class="s">🎙 Transcrever áudio com Gemini</button>
                 <button id="monRun" type="button" class="p">✦ Avaliar com Gemini</button>
@@ -1128,6 +1139,27 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
 
             <div id="t-report-preview" class="hide">
               <div class="mh"><div><div class="eyebrow">RELATÓRIOS · SOMENTE LEITURA</div><h2>Pré-visualização dos colaboradores</h2><p>Resumo diário e semanal dos apontamentos sincronizados pelo Movidesk.</p></div></div>
+              <section class="card" aria-labelledby="sectorEntriesHeading">
+                <div class="mh"><div><h2 id="sectorEntriesHeading">Chamados por setor</h2><p>Entradas registradas no Movidesk e atividades de Treinamento e Qualidade.</p></div></div>
+                <form id="sectorEntriesForm" class="row noprint" style="align-items:flex-end">
+                  <div class="fg"><label for="sectorEntriesFrom">De</label><input id="sectorEntriesFrom" type="date" required></div>
+                  <div class="fg"><label for="sectorEntriesTo">Até</label><input id="sectorEntriesTo" type="date" required></div>
+                  <button class="b" type="submit" id="sectorEntriesLoad">Consultar chamados</button>
+                </form>
+                <p class="subtle" id="sectorEntriesStatus" role="status"></p>
+                <div id="sectorEntriesResult" hidden>
+                  <div class="kpis" id="sectorEntriesKpis"></div>
+                  <h3>Distribuição por setor</h3>
+                  <div id="sectorEntriesBars" aria-hidden="true" style="display:grid;gap:12px;margin:12px 0 20px"></div>
+                  <div class="tw"><table>
+                    <thead><tr><th scope="col">Setor</th><th scope="col">Critério</th><th scope="col">Chamados</th></tr></thead>
+                    <tbody id="sectorEntriesRows"></tbody>
+                    <tfoot><tr><th scope="row" colspan="2">Soma por setor</th><td id="sectorEntriesTotal"></td></tr></tfoot>
+                  </table></div>
+                  <p class="subtle" style="margin-top:12px">Cada chamado conta uma vez por setor no período. O total de chamados distintos elimina repetições entre setores.</p>
+                </div>
+              </section>
+
               <div class="card" style="border-left:4px solid #d69a38;background:#fffaf0" id="previewCoverage" role="status">Os dados ainda podem estar incompletos. Nenhum e-mail será enviado.</div>
               <div class="card">
                 <div class="row noprint" style="align-items:flex-end">
@@ -1307,6 +1339,17 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
    <button type="button" class="s" id="itClearSelection">Limpar seleção</button>
    <label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="itExportSelected"> Exportar somente selecionados</label>
    <span class="subtle" id="itSelectedCount" aria-live="polite">0 chamados selecionados</span>
+   <button type="button" class="s" id="itEmailOpen" style="margin-left:auto">E-mail com cópia / prévia</button>
+  </div>
+  <div id="itEmailPanel" class="noprint hide">
+   <div class="row" style="display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:10px">
+    <div class="fg"><label for="itEmailTo">Para</label><select id="itEmailTo"></select></div>
+    <div class="fg"><label for="itEmailCc">Cópia (CC)</label><input type="email" multiple id="itEmailCc" placeholder="E-mails corporativos separados por vírgula"></div>
+    <button type="button" class="s" id="itEmailPreview">Gerar prévia</button>
+    <button type="button" class="b" id="itEmailSend" disabled>Enviar e-mail</button>
+   </div>
+   <p id="itEmailStatus" class="subtle" role="status"></p>
+   <iframe id="itEmailFrame" title="Prévia do e-mail de triagem" sandbox="" hidden style="width:100%;height:420px;border:1px solid #61758c;background:#fff"></iframe>
   </div>
   <p id="itStatus" class="subtle" role="status">Clique em Atualizar para consultar os dados sincronizados.</p>
   <div id="itCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0"></div>
@@ -1433,6 +1476,44 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
   <div id="zvReportStatus" role="status"></div><iframe id="zvReportFrame" title="Prévia do relatório Voz e Chat" sandbox="" style="display:none;width:100%;height:650px;border:1px solid #d8e1ec"></iframe>
   <div id="zvQueues" class="subtle" role="status"></div>
   <div id="zvKpis" class="kpis" style="margin:12px 0"></div>
+  <div class="card" id="zvReconcilePanel"><h3>Conciliação Zenvia × Movidesk</h3>
+   <p class="subtle">Chamadas recebidas nos números DID confirmados como entrada da URA, inclusive encerradas antes do atendimento, e vínculo com chamados. Apenas administradores; consulta somente leitura.</p>
+   <div class="row noprint" style="gap:10px;flex-wrap:wrap">
+    <label for="zvReconcileStart">Início da conciliação</label>
+    <input type="date" id="zvReconcileStart" aria-label="Data inicial da conciliação URA">
+    <label for="zvReconcileEnd">Fim da conciliação</label>
+    <input type="date" id="zvReconcileEnd" aria-label="Data final da conciliação URA">
+    <button type="button" id="zvReconcile" class="b">Cruzar dados das duas APIs</button>
+    <label for="zvReconcileSector">Setor</label>
+    <select id="zvReconcileSector"><option value="">Todos os setores</option></select>
+    <label for="zvReconcileEmployee">Funcionário</label>
+    <select id="zvReconcileEmployee"><option value="">Todos os funcionários</option></select>
+    <button type="button" id="zvReconcilePeopleRefresh" class="b">Atualizar setores e funcionários</button>
+    <select id="zvReconcileFilter"><option value="all">Todas</option><option value="sem_vinculo_identificado">Sem vínculo identificado</option><option value="vinculado">Vínculos por ID</option><option value="vinculado_gravacao">Vínculos por gravação</option><option value="possivel_vinculo">Possíveis vínculos (telefone + horário do evento)</option><option value="ambiguo">Ambíguas</option><option value="dados_insuficientes">Dados insuficientes</option></select>
+    <button type="button" id="zvReconcileCsv" class="b" disabled>Exportar CSV</button>
+   </div>
+   <p id="zvReconcileStatus" class="subtle" role="status">Selecione até 365 dias corridos. A consulta é processada mês a mês, com resumo mensal e detalhamento. Os filtros usam o cadastro de agentes e equipes do Movidesk.</p>
+   <p id="zvReconcilePeopleStatus" class="subtle" role="status"></p>
+   <div id="zvReconcileKpis" class="kpis"></div>
+   <h4>Resumo mensal — todas as ligações do período</h4>
+   <button type="button" id="zvMonthlyCsv" class="b noprint" disabled>Exportar resumo mensal (CSV)</button>
+   <div class="tablewrap"><table><thead><tr><th>Mês</th><th>Ligações</th><th>Vínculos confirmados</th><th>Possíveis</th><th>Ambíguas</th><th>Sem vínculo</th><th>Com gravação</th><th>Canceladas/abandonadas</th></tr></thead><tbody id="zvMonthlyRows"></tbody></table></div>
+   <div class="tablewrap"><table><thead><tr><th>Data</th><th>ID Zenvia</th><th>Telefone mascarado</th><th>Situação</th><th>Conciliação</th><th>Chamado</th><th>Setor</th><th>Funcionário</th><th>Evento Movidesk</th><th>Diferença (seg.)</th><th>Critério</th><th>Mês</th><th>Gravação</th></tr></thead><tbody id="zvReconcileRows"></tbody></table></div>
+   <p class="subtle">O telefone e o horário sugerem vínculo, mas somente um identificador compartilhado comprova a ligação ao chamado. A chamada no DID não confirma que o cliente ouviu o menu da URA. A ausência de vínculo não prova falha de abertura: depende da regra de criação, do histórico da URA e dos identificadores disponíveis em ambas as APIs.</p>
+  </div>
+  <div class="card" id="zvUnlinkedReport" style="display:none">
+   <div class="eyebrow">ARQUEM SISTEMAS · CENTRAL DE AUDITORIA</div>
+   <h3>Ligações da URA sem vínculo identificado — detalhamento</h3>
+   <p id="zvUnlinkedSummary" role="status"></p>
+   <p id="zvUnlinkedPeriod" class="subtle"></p>
+   <div id="zvUnlinkedEvidence" class="kpis"></div>
+   <p class="subtle">Lista completa do período, independente dos filtros de setor e funcionário. Sem chamado associado, não é possível atribuir um setor ou responsável a essas ligações.</p>
+   <button type="button" id="zvUnlinkedCsv" class="b noprint" disabled>Exportar detalhamento sem vínculo (CSV)</button>
+   <button type="button" id="zvUnlinkedXlsx" class="b noprint" disabled>Excel sem vínculo — abas por situação</button>
+   <div class="tablewrap"><table><thead><tr><th>Nº</th><th>Data e horário</th><th>ID Zenvia</th><th>Telefone mascarado</th><th>Situação da ligação</th><th>Gravação</th><th>Duração total</th><th>Tempo falado</th><th>Ramal informado</th><th>Conclusão da URA</th><th>Resultado do cruzamento</th><th>Mês</th><th>Link da gravação</th></tr></thead><tbody id="zvUnlinkedRows"></tbody></table></div>
+   <p class="subtle">Gravação e situação são informações independentes: uma ligação cancelada também pode ter gravação. Gravação informada indica uma referência retornada pela Zenvia; não verifica o áudio. Atendimento, duração ou ramal não comprovam que o cliente percorreu a URA até o final. O relatório de chamadas não fornece essa confirmação.</p>
+   <p class="subtle">Sem vínculo identificado não comprova ausência de chamado nem falha de abertura. O cruzamento não encontrou correspondência nos dados disponíveis. Horários de Brasília.</p>
+  </div>
   <p class="subtle">TMA = tempo médio falado nas ligações atendidas. TME é calculado apenas com os tempos de espera reais da fila configurada, quando houver cobertura integral; registros sem tempo de espera suspendem o indicador.</p>
   <div class="grid2">
    <div class="card"><h3>Volume por dia</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Ligações</th><th>Atendidas</th><th>Não atendidas</th><th>Em andamento</th><th>Sem classificação</th></tr></thead><tbody id="zvDays"></tbody></table></div></div>
@@ -1616,11 +1697,21 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
             <div id="t-email-admin" class="hide">
                 <div class="mh"><div><div class="eyebrow">RELATÓRIOS · ADMINISTRAÇÃO</div><h2>Central de e-mails e destinatários</h2><p>Gerencie relatórios automáticos, testes individuais e histórico de envio sem misturar com as configurações técnicas.</p></div></div>
                 <div class="card" id="emailAdminCard" style="border-left:4px solid var(--blue)">
-  <div class="row" style="align-items:center;justify-content:space-between"><div><h3>✉ Relatórios automáticos por e-mail</h3><p class="subtle">Primeira tentativa às 9h de Brasília. Diário do dia útil anterior, semanal da semana fechada, mensal no dia 1º e anual da Direção em janeiro. Fechamentos aguardam a conciliação dos dados.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="b" id="emailReportReleaseOpen">Liberar relatórios</button><button type="button" class="s" id="emailAdminOpen">Gerenciar destinatários</button></div></div>
+  <div class="row" style="align-items:center;justify-content:space-between"><div><h3>✉ Relatórios automáticos por e-mail</h3><p class="subtle">Primeira tentativa às 9h de Brasília. Diário do dia útil anterior, semanal da semana fechada, mensal no dia 1º e anual da Direção em janeiro. Fechamentos aguardam a conciliação dos dados.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="b" id="emailMatrixOpen">Permissões por colaborador</button><button type="button" class="b" id="emailReportReleaseOpen">Liberar relatórios</button><button type="button" class="b" id="emailMonitoringOpen">Monitorar e-mails</button><button type="button" class="b" id="aiReportOpen">✦ Chat IA · Relatórios</button><button type="button" class="s" id="emailAdminOpen">Gerenciar destinatários</button></div></div>
   <section class="email-delivery-control" aria-labelledby="emailDeliveryTitle">
     <div><h3 id="emailDeliveryTitle">Envio de e-mails</h3><div id="emailDeliveryStatus" role="status" aria-live="polite">Consultando situação dos e-mails…</div><p id="emailDeliveryHint" class="subtle">Chave geral para relatórios, Triagem e envios manuais.</p></div>
     <div class="email-delivery-actions"><label class="email-delivery-switch"><input id="emailDeliveryToggle" type="checkbox" role="switch" aria-label="Envio de e-mails" aria-describedby="emailDeliveryHint" aria-checked="false" disabled><span>Ligar / desligar</span></label><button type="button" class="s" id="emailDeliveryRefresh" aria-label="Atualizar situação dos e-mails">↻ Atualizar</button></div>
   </section>
+<section id="emailMatrixPanel" class="hide" style="margin:14px 0;padding:16px;border:1px solid #d6e1f0;border-radius:12px">
+<div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+<div><h3>Matriz de acesso aos relatórios</h3><p class="subtle">Relatórios gerenciais e setoriais em tabelas independentes. Cada destinatário mantém sua própria frequência e autorização. Salvar não envia e-mail.</p></div>
+<div class="row"><input id="emailMatrixSearch" type="search" aria-label="Buscar colaborador" placeholder="Buscar colaborador ou e-mail"><button type="button" class="s" id="emailMatrixNew">+ Novo colaborador</button><button type="button" class="s" id="emailMatrixRefresh">↻ Atualizar</button></div></div>
+<p id="emailMatrixStatus" role="status" class="coverage-note">Abra o módulo para consultar a configuração.</p>
+<div style="margin-top:15px"><h3>Relatórios Gerenciais</h3><p class="subtle">Abrangência da Gestão: todos os setores ou os setores já configurados no cadastro. A alteração da abrangência detalhada permanece no botão Detalhes.</p>
+<div class="tw" style="max-height:370px;overflow:auto"><table style="min-width:1050px;width:100%;table-layout:auto"><thead><tr><th>Gestor / destinatário</th><th>Abrangência da gestão</th><th>Relatório gerencial</th><th>Diário</th><th>Semanal</th><th>Mensal</th><th>Anual</th><th>Ativo</th><th>Ações</th></tr></thead><tbody id="emailMatrixManagementRows"><tr><td colspan="9">Carregando...</td></tr></tbody></table></div></div>
+<div style="margin-top:24px"><h3>Relatórios Setoriais</h3><p class="subtle">Marque um ou mais setores do Movidesk. O sistema usará apenas os setores selecionados para o relatório deste destinatário.</p>
+<div class="tw" style="max-height:500px;overflow:auto"><table style="min-width:1180px;width:100%;table-layout:auto"><thead><tr><th>Colaborador / destinatário</th><th>Setores autorizados</th><th>Relatório setorial</th><th>Diário</th><th>Semanal</th><th>Mensal</th><th>Anual</th><th>Ativo</th><th>Ações</th></tr></thead><tbody id="emailMatrixSectorRows"><tr><td colspan="9">Carregando...</td></tr></tbody></table></div></div>
+<p class="subtle" style="margin-top:12px">Fluxo da Produção continua exclusivo da Keila, editável em Detalhes. Monitoria e cobranças automáticas não são habilitadas aqui. O calendário corporativo e as regras de homologação seguem válidos.</p></section>
   <div id="emailReportReleasePanel" class="hide" style="margin-top:16px;border:1px solid #d6e1f0;border-radius:12px;padding:16px">
     <div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><h3 style="margin:0">Liberação de relatórios para envio</h3><p class="subtle" style="margin:4px 0">Autorize ou suspenda categorias por destinatário, sem alterar e-mails, setores ou frequências. Nenhuma mensagem é disparada ao salvar.</p></div>
@@ -1635,6 +1726,15 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
     </div>
     <p class="subtle" style="margin-top:10px">Entradas e saídas da Produção: liberação exclusiva para o cadastro da Keila e dependente das validações do relatório. Cobranças recorrentes não são habilitadas neste módulo.</p>
   </div>
+  <section id="emailCatalogPanel" style="margin:18px 0;padding:16px;border:1px solid #d6e1f0;border-radius:12px">
+  <style id="emailCatalogStyles">#emailCatalogPanel table{table-layout:fixed;min-width:950px;width:100%}#emailCatalogPanel th,#emailCatalogPanel td{white-space:normal;overflow-wrap:anywhere;padding:8px 6px}#emailCatalogPanel th:nth-child(n+3):nth-child(-n+6){white-space:nowrap;font-size:11px}#emailCatalogPanel th:first-child{width:200px}#emailCatalogPanel th:nth-child(2){width:230px}#emailCatalogPanel th:nth-child(n+3):nth-child(-n+6){width:55px}#emailCatalogPanel th:nth-child(7){width:180px}#emailCatalogPanel th:last-child{width:120px}#emailCatalogPanel input[type=checkbox]{width:18px;height:18px;accent-color:#2457d6}#emailCatalogPanel details{font-size:11px;line-height:1.6}#emailCatalogPanel td button{white-space:normal}</style>
+    <h3>Catálogo de relatórios e destinatários</h3>
+    <p class="subtle">Consulte setores, quem recebe e as frequências cadastradas. Salvar ajusta os próximos relatórios e não dispara e-mails nem repete os já enviados.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label for="emailCatalogSearch">Setor ou destinatário</label><input id="emailCatalogSearch" type="search" placeholder="Nome, setor ou e-mail"><label for="emailCatalogCadence">Frequência</label><select id="emailCatalogCadence"><option value="">Todas</option><option value="daily">Diário</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="annual">Anual</option></select><button type="button" class="s" id="emailCatalogRefresh">Consultar catálogo e envios de hoje</button></div>
+    <p id="emailCatalogStatus" role="status" class="coverage-note">Clique em consultar para carregar as configurações atuais.</p>
+    <div class="tw" style="max-height:520px;overflow:auto"><table><thead><tr><th>Relatório / destinatário</th><th>Setores e pessoas</th><th>Diário</th><th>Semanal</th><th>Mensal</th><th>Anual</th><th>Hoje · registros consultados</th><th>Configuração</th></tr></thead><tbody id="emailCatalogRows"><tr><td colspan="8">Catálogo ainda não consultado.</td></tr></tbody></table></div>
+    <p class="subtle">O calendário corporativo, os horários e a conciliação continuam controlando os disparos. Triagem da Inteligência: dias úteis às 9h para Cassiano e Keila; rotina independente das frequências gerenciais. Monitoria permanece excluída.</p>
+  </section>
   <div id="emailAdminPanel" class="hide">
     <p id="emailAdminStatus" role="status" class="coverage-note">Aguardando abertura.</p>
     <form id="emailAdminForm"><input id="emailRecordId" type="hidden">
@@ -1701,14 +1801,53 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
       <div id="emailOfficialPreviewResult" class="hide" style="border:1px solid #d6e1f0;background:#fff;border-radius:10px;padding:14px;margin-top:12px"></div>
     </div>
     <h3 style="margin-top:22px">Destinatários cadastrados</h3><div class="tw"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Relatório</th><th>Colaborador</th><th>Frequências</th><th>Ativo</th><th>Ação</th></tr></thead><tbody id="emailRecipients"><tr><td colspan="7">Abra o módulo para carregar.</td></tr></tbody></table></div>
+    <p class="subtle" style="margin-top:12px">O cadastro usa a sessão atual e exige perfil administrador. Disparos dependem da Edge Function e do agendamento no Supabase; esta tela não envia e-mails por conta própria.</p>
+  </div>
+  <section id="emailMonitoringPanel" class="card" aria-label="Monitoramento de e-mails" style="margin-top:18px">
+    <div class="row" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px"><h2 style="margin:0">Monitoramento de e-mails</h2><span class="subtle">Envios e aberturas detectadas</span></div>
     <div class="row" style="align-items:center;justify-content:space-between;margin-top:22px;gap:12px;flex-wrap:wrap">
       <div><h3 style="margin:0">Histórico e rastreabilidade dos e-mails</h3><small class="subtle">“Enviado” significa que o provedor aceitou a mensagem, não que ela foi lida. Sem registro não significa necessariamente falha.</small></div>
-      <div class="row" style="gap:8px"><label for="emailHistoryFilter">Situação</label><select id="emailHistoryFilter"><option value="">Todas</option><option value="sent">Enviados</option><option value="processing">Em processo</option><option value="failed">Falhas</option><option value="pending">Pendentes (sem registro)</option></select><button type="button" class="s" id="emailHistoryRefresh">↻ Atualizar</button></div>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+        <label for="emailHistoryFrom">De</label><input type="date" id="emailHistoryFrom" aria-label="Data inicial de envio" style="max-width:165px">
+        <label for="emailHistoryTo">Até</label><input type="date" id="emailHistoryTo" aria-label="Data final de envio" style="max-width:165px">
+        <button type="button" class="s" id="emailHistoryClearDates">Limpar datas</button>
+        <label for="emailHistoryFilter">Situação</label><select id="emailHistoryFilter"><option value="">Todas</option><option value="sent">Enviados</option><option value="processing">Em processo</option><option value="failed">Falhas</option><option value="pending">Pendentes (sem registro)</option></select><button type="button" class="s" id="emailHistoryRefresh">↻ Atualizar</button><button type="button" class="s" id="emailFailedReview">Revisar e enviar falhas</button></div>
+      <dialog id="emailRetryDialog" style="width:min(960px,95vw)"><h3>Revisão do relatório antes do reenvio</h3><p id="emailRetrySummary"></p><iframe id="emailRetryPreview" title="Prévia do e-mail recalculado" sandbox="" style="width:100%;height:55vh;border:1px solid #dce7f3"></iframe><p id="emailRetryStatus" role="status"></p><div class="row"><button type="button" id="emailRetrySend">Enviar este relatório revisado</button><button type="button" class="s" id="emailRetryCancel">Fechar</button></div></dialog>
     </div>
     <div id="emailHistoryKpis" class="kpis" style="margin:12px 0"></div>
     <div class="tw" style="max-height:400px;overflow:auto"><table><thead><tr><th>Agendado/registrado</th><th>Destinatário</th><th>Relatório</th><th>Período</th><th>Situação</th><th>Enviado em</th><th>Detalhes</th></tr></thead><tbody id="emailDispatches"></tbody></table></div>
-    <p class="subtle" style="margin-top:12px">O cadastro usa a sessão atual e exige perfil administrador. Disparos dependem da Edge Function e do agendamento no Supabase; esta tela não envia e-mails por conta própria.</p>
-  </div>
+    <h3 style="margin-top:22px">Aberturas detectadas</h3>
+    <p class="subtle">O carregamento de imagem pode registrar uma abertura detectada, mas não comprova leitura (proxies e scanners podem gerar registros). O carregamento de imagem não garante leitura humana. Use Atualizar para consultar novos registros.</p>
+    <div class="tw" style="max-height:400px;overflow:auto"><table><thead><tr><th>Destinatário</th><th>Origem</th><th>Relatório</th><th>Período</th><th>Enviado em</th><th>Abertura detectada</th><th>Situação</th></tr></thead><tbody id="emailReadReceipts"><tr><td colspan="7">Abra o módulo para carregar.</td></tr></tbody></table></div>
+  </section>
+  <section id="aiReportPanel" class="card" aria-labelledby="aiReportTitle" style="margin-top:18px;scroll-margin-top:80px">
+    <div class="row" style="align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><h2 id="aiReportTitle" style="margin:0">✦ Ticket Manager · Chat IA de Relatórios</h2><p class="subtle" style="margin:6px 0 0">Crie análises personalizadas com dados reais de chamados e apontamentos, sem enviar e-mails.</p></div><span class="subtle">Acesso administrativo</span></div>
+    <form id="aiReportForm" style="margin-top:14px">
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end">
+        <div class="fg"><label for="aiReportFrom">De</label><input id="aiReportFrom" type="date" required></div>
+        <div class="fg"><label for="aiReportTo">Até</label><input id="aiReportTo" type="date" required></div>
+        <div class="fg"><label for="aiReportSector">Setor (opcional)</label><input id="aiReportSector" placeholder="Ex.: Produção" maxlength="80"></div>
+        <div class="fg"><label for="aiReportCollaborator">Colaborador (opcional)</label><input id="aiReportCollaborator" placeholder="Nome do colaborador" maxlength="80"></div>
+        <div class="fg"><label for="aiReportClient">Cliente (opcional)</label><input id="aiReportClient" placeholder="Nome da loja" maxlength="80"></div>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0">
+        <button type="button" class="s" data-ai-report-example="Quais colaboradores tiveram mais horas apontadas no período?">Horas por colaborador</button>
+        <button type="button" class="s" data-ai-report-example="Mostre os setores com mais horas e possíveis concentrações de esforço.">Ranking por setor</button>
+        <button type="button" class="s" data-ai-report-example="Identifique horas apontadas em feriados e finais de semana e explique como separá-las da jornada útil.">Feriados e jornada</button>
+        <button type="button" class="s" data-ai-report-example="Quais chamados entraram por setor no período?">Entradas por setor</button>
+        <button type="button" class="s" data-ai-report-example="Quais clientes demandaram mais horas de trabalho no período?">Clientes de maior impacto</button>
+      </div>
+      <div id="aiReportConversation" role="log" aria-live="polite" aria-label="Conversa do assistente de relatórios" style="display:flex;flex-direction:column;gap:10px;max-height:360px;overflow:auto;padding:12px;border:1px solid #d5e1ef;border-radius:12px;background:var(--card,#fff)"></div>
+      <label for="aiReportPrompt" style="display:block;margin-top:12px">O que deseja analisar?</label>
+      <textarea id="aiReportPrompt" maxlength="600" rows="3" required style="width:100%" placeholder="Ex.: Monte um relatório da Produção, agrupado por colaborador, com horas e apontamentos em dias não úteis."></textarea>
+      <label style="display:flex;align-items:flex-start;gap:8px;margin:10px 0;font-size:13px"><input id="aiReportConsent" type="checkbox"> Autorizo enviar os indicadores resumidos e filtros selecionados ao Gemini para interpretação. Sem autorização, o sistema gera o relatório com cálculos internos.</label>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button id="aiReportSend" type="submit" class="b">Gerar relatório</button><button id="aiReportExport" type="button" class="s" disabled>Exportar CSV / Excel</button><button id="aiReportPrint" type="button" class="s" disabled>Imprimir / salvar PDF</button></div>
+      <p id="aiReportStatus" role="status" class="subtle" style="margin:9px 0 0">Selecione um período de até 93 dias e descreva seu relatório.</p>
+    </form>
+    <div id="aiReportStats" class="kpis" style="margin-top:14px"></div>
+    <div id="aiReportRanking" style="margin-top:10px"></div>
+    <p class="subtle" style="margin-top:12px">Os indicadores são calculados a partir dos apontamentos sincronizados; sem registros não significa ausência de trabalho. Horas de feriados e finais de semana são identificadas separadamente. O Gemini não acessa o banco diretamente.</p>
+  </section>
 </div>
             </div>
             <div id="t-cfg" class="hide">
@@ -1861,27 +2000,30 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
             </div>
             <div id="app" class="hide">
                 <div class="card filters">
+                    <div class="filter-heading"><h3>Período e filtros</h3><span class="filter-summary" id="filterSummary" role="status">Selecione os critérios da análise</span></div>
                     <div class="row" id="filters">
                         <div class="fg">
-                            <label>Início</label>
+                            <label for="fStart">Início</label>
                             <input type="date" id="fStart" onchange="applyFilters()">
                         </div>
                         <div class="fg">
-                            <label>Fim</label>
+                            <label for="fEnd">Fim</label>
                             <input type="date" id="fEnd" onchange="applyFilters()">
                         </div>
                     </div>
-                    <div class="row" style="margin-top:12px">
-                        <span style="align-self:center;font-size:12px;font-weight:700;color:var(--muted)">Período rápido:</span>
+                    <details class="filter-advanced"><summary>Mais filtros <span id="filterAdvancedCount"></span></summary><div id="filtersAdvanced"></div></details>
+                    <div class="filter-footer"><div class="filter-periods">
+                        <span>Período rápido:</span>
                         <button class="s" onclick="quick('today')">Hoje</button>
                         <button class="s" onclick="quick('7')">Últimos 7 dias</button>
                         <button class="s" onclick="quick('m')">Mês atual</button>
                         <button class="s" onclick="quick('all')">Tudo carregado</button>
                         <button class="s" onclick="resetFilters()">Limpar filtros</button>
+                        </div><div class="filter-exports" aria-label="Exportar análise">
                         <button class="g b" onclick="exportXLSX()">Excel da aba</button>
                         <button class="b" style="background:var(--bad)" onclick="exportPDF()">PDF da aba</button>
                         <button class="s" onclick="print()">Imprimir</button>
-                    </div>
+                    </div></div>
                 </div>
                 <details class="card noprint" id="legend">
                     <summary>Como ler horas e dias (clique para abrir)</summary>
@@ -1951,6 +2093,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             <div><div class="eyebrow">CENTRAL DE PRIORIDADES</div><h3><span class="siren-visual" aria-hidden="true">🚨</span> Chamados parados em todos os setores</h3>
                             <p>Ordenados pelo tempo desde a última atualização do Movidesk, independentemente de apontamento de horas. Chamados fechados, concluídos, resolvidos e cancelados não entram no ranking.</p></div>
                             <div class="alert-hero-actions">
+                                <a class="b" href="/alert-center/preview.html">Abrir Central de Alertas · e-mail e consultas</a>
                                 <button class="b" type="button" onclick="sync(false)">Atualizar chamados</button>
                                 <button class="s" type="button" id="historyScanBtn" onclick="scanHistorical(true)">Varrer histórico de todos os setores</button>
 
@@ -1960,7 +2103,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             <div class="fg"><label for="alarmMinDays">Sirene para chamados parados há</label><select id="alarmMinDays" onchange="alarmSettingsChanged()">
                                 <option value="1">1 dia ou mais</option><option value="3">3 dias ou mais</option><option value="7" selected>7 dias ou mais</option><option value="15">15 dias ou mais</option><option value="30">30 dias ou mais</option><option value="60">60 dias ou mais</option><option value="90">90 dias ou mais</option>
                             </select></div>
-                            <div class="fg"><label for="alarmTeam">Setor / equipe</label><select id="alarmTeam" onchange="renderAlerts()"><option value="">Todos os setores</option></select></div>
+                            <div class="fg"><label for="alarmTeam">Setor / equipe</label><select id="alarmTeam" onchange="alarmTeamChanged(this.value)"><option value="">Todos os setores</option></select></div>
                             <div class="fg" style="flex:1;min-width:210px"><label for="alarmSearch">Pesquisar</label><input id="alarmSearch" oninput="renderAlerts()" placeholder="Nº ticket, assunto, cliente, responsável"></div>
                             <div class="fg"><label for="alarmSort">Ordenar chamados</label><select id="alarmSort" onchange="renderAlerts()"><option value="idle">Mais dias parados</option><option value="opened">Mais antigos por abertura</option></select></div>
                         </div>
@@ -1985,6 +2128,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                         </div>
                         <div class="card hide noprint" id="alarmEmailPanel" style="margin:12px 0;border:1px solid #c6d9ed;background:#f8fbff">
                           <h3 style="margin:0 0 6px">Cobrança corporativa · chamados selecionados</h3>
+                          <p class="subtle">Chamados cujo assunto começa com <strong>P **</strong> recebem automaticamente os indicadores de Projetos e Prazos (horas apontadas, meta diária, média, previsão e desvio quando disponíveis). Parâmetros: meta e período atualmente selecionados no módulo.</p>
                           <p class="subtle">O sistema prepara a mensagem com os chamados, clientes e responsáveis. Revise o texto e a prévia antes de autorizar o envio. Nenhum e-mail é enviado automaticamente.</p>
                           <div class="row" style="gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px">
                             <div class="fg" style="flex:1;min-width:230px">
@@ -1997,16 +2141,43 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                               </div>
                               <input id="alarmEmailRecipientOther" type="email" autocomplete="off" class="hide" placeholder="outro@arquem.com.br" oninput="alarmEmailInvalidate()" aria-label="Outro e-mail corporativo">
                               <small id="alarmEmailRecipientHelp" class="subtle">Carregando e-mails ativos da Central de Auditoria...</small>
+<details id="alarmEmailCcDetails" ontoggle="if(this.open)alarmEmailCheckCc()" style="margin-top:10px;padding:10px;background:#fff;border:1px solid #d9e4ef;border-radius:9px"><summary style="cursor:pointer;font-weight:600">Adicionar cópia (CC) — selecionar contatos</summary>
+<button type="button" class="s" id="alarmEmailManagerCc" onclick="alarmSuggestManagerCc()" style="margin:10px 0 5px">Adicionar gestor do setor em cópia</button>
+<small id="alarmEmailManagerCcHint" class="subtle" style="display:block;margin-bottom:7px">O setor será identificado pelos chamados selecionados. Confira os gestores sugeridos antes de enviar.</small>
+<small class="subtle">Selecione até 10 contatos ativos. Todos receberão o mesmo e-mail corporativo. A abertura detectada será da mensagem, não de uma pessoa específica.</small>
+<div class="row" style="gap:9px;align-items:center;margin:8px 0;flex-wrap:wrap">
+ <button type="button" class="s" id="alarmEmailCheckCc" onclick="alarmEmailCheckCc()">Verificar suporte a cópias (CC)</button>
+ <small class="subtle" id="alarmEmailCcStatus" role="status">Suporte do serviço Gmail ainda não verificado.</small>
+</div><div id="alarmEmailCcChoices" style="max-height:170px;overflow:auto;margin-top:8px"><small class="subtle">Carregando contatos...</small></div></details>
                             </div>
-                            <div class="fg" style="min-width:180px"><label for="alarmEmailTone">Modelo de mensagem</label><select id="alarmEmailTone" onchange="alarmEmailDraft()"><option value="cordial">Cobrança cordial</option><option value="priority">Prioridade e previsão</option><option value="management">Resumo para gestão</option></select></div>
+                            <div class="fg" style="min-width:180px"><label for="alarmEmailTone">Modelo de mensagem</label><select id="alarmEmailTone" onchange="alarmEmailDraft()"><option value="cordial">Acompanhamento cordial</option><option value="priority">Prioridade e previsão</option><option value="management">Resumo para gestão</option></select></div>
                           </div>
-                          <div class="fg" style="margin-top:10px"><label for="alarmEmailMessage">Texto de abertura (editável)</label><textarea id="alarmEmailMessage" rows="7" style="width:100%" oninput="alarmEmailInvalidate()"></textarea></div>
+                          <div class="fg" style="margin-top:10px"><label>Chamados selecionados · setor e responsável atuais</label><div class="tw" style="max-height:190px;overflow:auto"><table><thead><tr><th>Chamado</th><th>Cliente</th><th>Setor</th><th>Responsável</th><th>Dias em aberto</th><th>Último apontamento real</th></tr></thead><tbody id="alarmEmailSelectedDetails"><tr><td colspan="6">Selecione chamados para visualizar.</td></tr></tbody></table></div></div>
+<div class="fg" style="margin-top:10px"><label for="alarmEmailSubject">Assunto (opcional)</label><input id="alarmEmailSubject" type="text" maxlength="160" placeholder="Deixe em branco para usar o assunto padrão" oninput="alarmEmailInvalidate()"></div>
+<div class="fg" style="margin-top:10px"><label for="alarmEmailMessage">Sua mensagem</label><textarea id="alarmEmailMessage" rows="7" maxlength="8500" style="width:100%" oninput="alarmEmailInvalidate()"></textarea></div>
+<label><input id="alarmEmailCustomBody" type="checkbox" onchange="alarmEmailInvalidate()"> Usar minha mensagem como texto principal</label>
+<p class="subtle">Se desmarcado, sua mensagem entra como complemento do texto padrão. A tabela de chamados acompanha o e-mail.</p>
                           <div class="row" style="flex-wrap:wrap;gap:8px;margin:12px 0">
                             <button type="button" class="s" onclick="alarmEmailDraft()">Gerar texto padrão</button>
-                            <button type="button" class="s" id="alarmEmailAiDraft" onclick="alarmEmailAiDraft()" disabled title="Verificando disponibilidade do Gemini..." style="border-color:#b8c7e9;background:#eef4ff;color:#1b4da0;font-weight:700">✦ Dicas do Manager</button>
+                            <button type="button" class="s" id="alarmEmailAiDraft" onclick="alarmEmailAiDraft()" disabled title="Verificando disponibilidade do Gemini..." style="border-color:#b8c7e9;background:#eef4ff;color:#1b4da0;font-weight:700">✦ Melhorar cobrança com IA</button>
                             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="alarmEmailExternalAiConsent"> Autorizo enviar dados resumidos dos chamados ao Gemini para gerar sugestões</label>
                             <label style="display:inline-flex;align-items:center;gap:7px;padding:9px 12px;background:#f2f6fd;border:1px solid #d5e2f5;border-radius:9px;font-size:12px;cursor:pointer"><input type="checkbox" id="alarmEmailIncludeGuidance" checked onchange="alarmEmailInvalidate()"> Incluir orientações práticas no rodapé do e-mail</label>
-                            <button type="button" class="b" onclick="alarmEmailPreview()">Visualizar e-mail</button>
+                            <label style="display:inline-flex;align-items:center;gap:7px;padding:9px 12px;background:#f1f8f5;border:1px solid #c9e4d5;border-radius:9px;font-size:12px"><input type="checkbox" id="alarmEmailInternalNote" checked onchange="alarmEmailInvalidate()"> Registrar ação interna de cobrança em cada chamado após confirmação do envio</label>
+<details id="alarmEmailTimeDetails" style="width:100%;padding:12px;border:1px solid #d6e1ef;border-radius:9px;background:#fff">
+ <summary style="font-weight:600;cursor:pointer">Apontamento real de horas — Avaliação de chamados (opcional)</summary>
+ <p class="subtle" style="margin:8px 0">O apontamento será registrado no Movidesk sob o usuário autenticado e com atividade <strong>Avaliação de chamados</strong>. Informe somente horas efetivamente trabalhadas. Para evitar duplicação, escolha exatamente um chamado.</p>
+ <label style="display:flex;align-items:center;gap:6px"><input id="alarmEmailLogHours" type="checkbox" onchange="alarmTimeLogToggle()"> Incluir apontamento de horas reais</label>
+ <div class="row" style="gap:10px;flex-wrap:wrap;margin:10px 0;align-items:end">
+  <div class="fg"><label for="alarmEmailWorkDate">Data da avaliação</label><input id="alarmEmailWorkDate" type="date" onchange="alarmEmailInvalidate()"></div>
+  <div class="fg"><label for="alarmEmailWorkStart">Início</label><input id="alarmEmailWorkStart" type="time" onchange="alarmEmailInvalidate()"></div>
+  <div class="fg"><label for="alarmEmailWorkEnd">Fim</label><input id="alarmEmailWorkEnd" type="time" onchange="alarmEmailInvalidate()"></div>
+  <div class="fg"><label for="alarmEmailWorkActivity">Atividade</label><input id="alarmEmailWorkActivity" value="Avaliação de chamados" readonly></div>
+ </div>
+ <small id="alarmEmailWorkHint" class="subtle">Não é gerado apontamento de tempo apenas por enviar um e-mail.</small>
+</details>
+<button type="button" class="b" onclick="alarmEmailPreview()">Visualizar e-mail</button>
+                            <button type="button" class="s" id="alarmEmailValidate" onclick="alarmEmailValidate()" disabled>Validar e registrar início</button>
+                            <span id="alarmEmailValidatedAt" class="subtle" aria-live="polite">Validação pendente</span>
                             <button type="button" class="b" id="alarmEmailSend" onclick="alarmEmailSend()" disabled title="Disponível somente depois de visualizar e conferir a prévia">Confirmar e enviar</button><style>#alarmEmailSend:disabled{opacity:.4;cursor:not-allowed;filter:grayscale(.5)}</style>
                           </div>
                           <p class="subtle" style="margin:0 0 10px;color:#596c86">O Dicas do Manager pode sugerir o texto inicial com Gemini mediante autorização. O diagnóstico operacional e as orientações no rodapé são gerados pelas regras do sistema, sem enviar dados ao Gemini. Revise a sugestão antes de enviar. Os dados dos chamados selecionados poderão ser processados pelo Gemini.</p>
@@ -2019,9 +2190,10 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             </div>
                             <div id="alarmEmailPreviewArea" class="hide" style="border:1px solid #dce5f0;border-radius:9px;background:#fff;padding:14px;margin-top:10px">
                             <div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-                              <strong id="alarmEmailPreviewSubject"></strong>
-                              <span class="subtle" style="font-size:11px">Prévia real do HTML · Nenhum e-mail enviado</span>
+                              <div><strong id="alarmEmailPreviewSubject"></strong><div id="alarmEmailPreviewRecipients" class="subtle" style="margin-top:5px"></div></div>
+                              <span class="subtle" style="font-size:11px">Prévia real do HTML · Esta prévia não envia e-mail</span>
                             </div>
+                            <div id="alarmEmailPreviewHistory" role="status" aria-live="polite" style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap"></div>
                             <iframe id="alarmEmailPreviewFrame" title="Prévia corporativa do e-mail de cobrança" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" style="display:block;width:100%;height:520px;border:1px solid #dfe8f3;background:#edf2f8;border-radius:9px"></iframe>
                             <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px">Ver versão em texto do e-mail</summary>
                               <pre id="alarmEmailPreviewText" style="white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 Arial,sans-serif;color:#33465e;background:#f5f8fc;padding:14px;border:1px solid #e1eaf4;border-radius:8px;max-height:220px;overflow:auto"></pre>
@@ -2062,7 +2234,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             <table><thead><tr><th>Chamado</th><th>Destinatário</th><th>Cobranças</th><th>Último envio</th><th>Próxima revisão</th><th>Situação atual</th><th>Prévia</th></tr></thead><tbody id="alarmReviewRows"></tbody></table>
                           </div>
                           <div id="alarmEmailHistorySummary" class="subtle"></div>
-                          <div class="tw"><table><thead><tr><th>Data e hora (Brasília)</th><th>Destinatário</th><th>Situação</th><th>Chamados incluídos</th><th>Quantidade</th><th>Reiteração</th><th>Protocolo</th></tr></thead><tbody id="alarmEmailHistoryRows"><tr><td colspan="7">Carregando...</td></tr></tbody></table></div>
+                          <div class="tw"><table><thead><tr><th>Data e hora (Brasília)</th><th>Destinatário</th><th>Em cópia (CC)</th><th>Situação</th><th>Ação interna Movidesk</th><th>Validação / horário inicial</th><th>Horário final do envio</th><th>Intervalo</th><th>Chamados incluídos</th><th>Quantidade</th><th>Reiteração</th><th>Protocolo</th></tr></thead><tbody id="alarmEmailHistoryRows"><tr><td colspan="12">Carregando...</td></tr></tbody></table></div>
                         </div>
                     </div>
                 </div>
@@ -2273,7 +2445,8 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                     </div>
                 </div>
                 <div id="t-charts" class="hide">
-                    <div class="card">
+<nav class="chart-jump noprint" aria-label="Análises disponíveis"><a href="#chartComparisons">Comparar períodos</a><a href="#chartEvolution">Evolução e equipes</a><a href="#chartClients">Clientes</a><a href="#chartCapacity">Capacidade</a><a href="#chartActivities">Atividades</a></nav>
+                    <div class="card chart-controls" id="chartComparisons">
                         <div class="alert-heading"><div><div class="eyebrow">EVOLUÇÃO HISTÓRICA</div><h3>Comparativos mensais e anuais</h3><p class="subtle">Acompanhe a evolução de horas apontadas, chamados trabalhados ou lançamentos, comparando períodos equivalentes.</p></div></div>
                         <div class="row noprint">
                             <div class="fg"><label for="cmpSource">Fonte dos gráficos</label><select id="cmpSource" onchange="comparisonSourceChanged()"><option value="direct" selected>Supabase · sincronização direta</option><option value="local">Painel anterior / cache</option></select></div>
@@ -2285,24 +2458,24 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                         </div>
                         <p id="cmpCoverage" class="coverage-note">Os indicadores utilizam as datas dos apontamentos que constam na base, não a data de atualização do chamado.</p>
                     </div>
-                    <div class="compare-grid">
+                    <div class="compare-grid chart-comparisons">
                         <div class="card"><h3 id="cmpMonthlyTitle">Comparativo mensal · ano atual × anterior</h3><div class="chart-frame tall"><canvas id="chMonthly"></canvas></div></div>
                         <div class="card"><h3 id="cmpAnnualTitle">Comparativo anual · evolução do histórico</h3><div class="chart-frame tall"><canvas id="chAnnual"></canvas></div></div>
                     </div>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px">
-                        <div class="card" style="grid-column:1/-1">
+                    <div class="analysis-grid">
+                        <div class="card analysis-wide" id="chartEvolution">
                             <h3>Progresso acumulado: horas apontadas × capacidade</h3>
-                            <canvas id="chDay" height="80"></canvas>
+                            <div class="chart-frame analysis-line"><canvas id="chDay" role="img" aria-label="Horas acumuladas e capacidade no período"></canvas></div>
                         </div>
-                        <div class="card">
+                        <div class="card" id="chartTeams">
                             <h3>Horas por semana e equipe</h3>
-                            <canvas id="chWeek"></canvas>
+                            <div class="chart-frame analysis-bars"><canvas id="chWeek" role="img" aria-label="Horas por semana e equipe"></canvas></div>
                         </div>
-                        <div class="card">
+                        <div class="card" id="chartClients">
                             <h3>Empresas que mais consomem (laranja = VIP)</h3>
-                            <canvas id="chCli"></canvas>
+                            <div class="chart-frame analysis-ranking"><canvas id="chCli" role="img" aria-label="Clientes com mais horas apontadas"></canvas></div>
                         </div>
-                        <div class="card">
+                        <div class="card analysis-wide" id="chartCapacity">
                             <h3>Horas apontadas × capacidade prevista</h3>
                             <p style="color:var(--muted);margin:0 0 10px">Compare o total de horas efetivamente apontadas com a capacidade prevista para o período, por colaborador e para a equipe.</p>
                             <div class="prog-legend">
@@ -2322,9 +2495,9 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             </div>
                             <div id="agProg"></div>
                         </div>
-                        <div class="card">
+                        <div class="card analysis-wide" id="chartActivities">
                             <h3>Distribuição por atividade</h3>
-                            <canvas id="chAct"></canvas>
+                            <div class="chart-frame analysis-donut"><canvas id="chAct" role="img" aria-label="Distribuição de horas por atividade"></canvas></div>
                         </div>
                     </div>
                 </div>
@@ -2411,7 +2584,14 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             </table>
                         </div>
                     </div>
-                    <div class="card" id="forecastAuditCard">
+                    <section class="card" id="ticketInspection" aria-label="Fiscalização Inteligente de Chamados">
+<h3>Ticket Manager — Fiscalização Inteligente de Chamados</h3>
+<p class="subtle">Análise dos chamados carregados. Sem ações automáticas ou envios. Histórico de ocorrências mantido nesta sessão; dados ausentes precisam de conferência. Transferências exibidas somente quando disponíveis na origem.</p>
+<div class="row"><button type="button" class="b">Executar fiscalização</button><label>Setor <select name="sector"><option value="">Todos os setores</option></select></label><label>Cliente <input name="client" type="search"></label><label>Criticidade <select name="criticality"><option value="">Todas</option><option>Crítica</option><option>Alta</option><option>Média</option><option>Baixa</option><option>Indeterminada</option></select></label></div>
+<p role="status" aria-live="polite">Aguardando análise dos dados carregados.</p>
+<div class="tw"><table><thead><tr><th>Chamado</th><th>Assunto</th><th>Cliente</th><th>Setor</th><th>Responsável</th><th>Risco</th><th>Ocorrências</th><th>Critérios do risco</th><th>Histórico</th></tr></thead><tbody></tbody></table></div>
+</section>
+<div class="card" id="forecastAuditCard">
                         <h3>Auditoria de previsões · chamados resolvidos ou fechados</h3>
                         <p style="color:var(--muted);margin:0 0 12px">
                             Robô de regras: compara a previsão informada com <b>todos os apontamentos carregados</b> do chamado.
@@ -2498,6 +2678,11 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                 <div id="t-diag" class="hide">
                     <div class="card">
                         <h3>Diagnóstico da extração</h3>
+                        <div class="chip" id="chip" style="color:var(--muted);border:1px solid var(--line);white-space:normal;flex-wrap:wrap;margin-bottom:12px" role="status">
+                <span class="dot"></span>
+                <span id="status">Aguardando dados</span>
+                <span id="auto"></span><span id="directSyncStatus"> · Supabase: verificando...</span>
+            </div>
                         <div id="diagSummary"></div>
                         <pre id="rawJson">Sem dados.</pre>
                     </div>
@@ -2547,6 +2732,8 @@ let stats={},CF='';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function build(all){stats={tk:all.length,ac:0,ap:0,tw:0};raw=all.flatMap(flatten)}
 
+window.ticketInspectionSource=()=>[...TK.values()];
+window.managementDashboardSource=()=>({tickets:[...TK.values()],appointments:raw,lastSync});
 let TK=new Map(),syncing=false,apiOn=false,EXP=null,lastSync=0,lastTry=0,lastFull=0,lastSig='',lastToday='',fails=0,lastErr='';
 let liveEvents=JSON.parse(localStorage.getItem('md_live_events')||'[]');
 function dueValue(t){const direct=t.slaSolutionDate||t.dueDate||t.expectedDate||t.forecastDate||'';if(direct)return String(direct);const vals=t.customFieldValues||[];const found=vals.filter(x=>(CF&&String(x.customFieldId)===String(CF))||/prazo|previs|venc|solu[cç][aã]o|entrega|data limite/i.test(String(x.customFieldName||x.name||x.label||''))).map(x=>String(x.value??''));return found.join(' | ')}
@@ -2886,14 +3073,19 @@ async function sync(auto){
     }
     let all=[...first],skip=100,done=first.length<100;
     const live=!auto&&full;
-    if(live){build(all);start(`API Movidesk (${all.length} tickets...)`)}
+    let lastProgressRender=0;
+    if(live){build(all);start(`API Movidesk (${all.length} tickets...)`);lastProgressRender=performance.now()}
     const W=5;
     while(!done&&all.length<20000){
       log(`Buscando em paralelo... ${all.length} tickets`);
       const pages=await Promise.all(Array.from({length:W},(_,i)=>get(EXP,skip+i*100)));
       pages.forEach(p=>{all=all.concat(p);if(p.length<100)done=true});
       skip+=W*100;
-      if(live){build(all);applyFilters()}
+      // Reduce expensive flatten/chart/DOM work while paginated requests are running.
+      // The final complete dataset is always rendered below, even when throttled.
+      if(live&&performance.now()-lastProgressRender>=1800){
+        build(all);applyFilters();lastProgressRender=performance.now();
+      }
     }
     detectTicketChanges(all);
     if(full&&lastSig&&lastSig.split('|')[0]!==dom){
@@ -3049,13 +3241,13 @@ function start(src,keep){
 function buildFilters(keep){
   const box=$('filters'),old={};
   FIELDS.forEach(([k])=>{const e=$('f_'+k);if(e)old[k]=e.value});
-  box.querySelectorAll('.dyn').forEach(n=>n.remove());
+  box.closest('.filters').querySelectorAll('.dyn').forEach(n=>n.remove());
   FIELDS.forEach(([k,label])=>{
     const vals=[...new Set(raw.map(r=>r[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-    const d=document.createElement('div');d.className='fg dyn';
-    d.innerHTML=`<label>${label}</label><select id="f_${k}" onchange="applyFilters()"><option value="">Todos</option>${vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`;
+    const d=document.createElement('div');d.className='fg dyn';d.dataset.field=k;
+    d.innerHTML=`<label for="f_${k}">${label}</label><select id="f_${k}" onchange="applyFilters()"><option value="">Todos</option>${vals.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`;
     if(old[k]&&vals.includes(old[k])) d.querySelector('select').value=old[k];
-    box.appendChild(d);
+    (['owner_name','sector','client_name'].includes(k)?box:$('filtersAdvanced')).appendChild(d);
   });
   if(!keep){$('fStart').value=$('startDate').value;$('fEnd').value=$('endDate').value}
   initPivot();
@@ -3065,8 +3257,11 @@ function applyFilters(){
   const s=$('fStart').value,e=$('fEnd').value;
   const sel=FIELDS.map(([k])=>[k,$('f_'+k).value]).filter(x=>x[1]);
   const q=(ACT==='load'||ACT==='cfg'||ACT==='diag')?[]:qn(ACT).split(' ').filter(Boolean);lastQ=q.join(' ');
-  rows=raw.filter(r=>(!s||!r.date||r.date>=s)&&(!e||!r.date||r.date<=e)&&sel.every(([k,v])=>r[k]===v)&&(!q.length||q.every(w=>hay(r).includes(w))));
+  rows=raw.filter(r=>(!s||!r.date||r.date>=s)&&(!e||!r.date||r.date<=e)&&sel.every(([k,v])=>r[k]===v)&&(!q.length||(()=>{const searchable=hay(r);return q.every(w=>searchable.includes(w))})()));
   const qe=$('qc_'+ACT);if(qe) qe.textContent=q.length?`${rows.length} lançamento(s) encontrados`:'';
+  const advanced=sel.filter(([key])=>!['owner_name','sector','client_name'].includes(key)).length;
+  $('filterAdvancedCount').textContent=advanced?'('+advanced+' ativo'+(advanced>1?'s':'')+')':'';
+  $('filterSummary').textContent=rows.length.toLocaleString('pt-BR')+' de '+raw.length.toLocaleString('pt-BR')+' lançamentos'+(sel.length?' · '+sel.length+' filtro'+(sel.length>1?'s':'')+' ativo'+(sel.length>1?'s':''):'');
   try{render()}catch(e){console.error(e);$('status').textContent='Erro ao desenhar: '+e.message}
 }
 function resetFilters(){Object.keys(CFLT).forEach(k=>delete CFLT[k]);FIELDS.forEach(([k])=>$('f_'+k).value='');$('fStart').value='';$('fEnd').value='';applyFilters()}
@@ -3081,13 +3276,33 @@ function groupAgents(){
 }
 
 function render(){
-  const c=R(),kd=mk(c);
-  const tot=rows.reduce((s,r)=>s+r.hours,0);
-  $('kT').textContent=new Set(rows.map(r=>r.ticket_id)).size;
+  window.dispatchEvent?.(new Event('audit:tickets-updated'));
+  // Calendar/config aggregation is needed only by the active module.
+  const needsConfig=['entries','proj','cfg','occ','mgmt','vip','charts'].includes(ACT);
+  const c=needsConfig?R():null;
+  const tickets=new Set(),agents=new Set(),clients=new Set();
+  let tot=0;
+  for(const r of rows){tot+=r.hours;tickets.add(r.ticket_id);agents.add(r.owner_name);clients.add(r.client_name);}
+  $('kT').textContent=tickets.size;
   $('kH').textContent=H(tot);
-  $('kA').textContent=new Set(rows.map(r=>r.owner_name)).size;
-  $('kC').textContent=new Set(rows.map(r=>r.client_name)).size;
+  $('kA').textContent=agents.size;
+  $('kC').textContent=clients.size;
 
+  if(ACT==='entries')renderEntries(mk(c));
+  if(ACT==='diag')renderDiag();
+  if(ACT==='live'){renderLiveDaily();if(!window.managerReportEdited)generateManagerReport();}
+  if(ACT==='proj'){renderProj(c);renderBudget(c);renderForecastAudit();}
+  if(ACT==='cfg')renderBot(c);
+  if(ACT==='occ')renderOcc(c);
+  if(ACT==='mgmt')renderMgmt(c);
+  if(ACT==='vip')renderVip(c);
+  if(ACT==='charts'){renderCharts(c);renderComparisons();}
+  if(ACT==='pivot')renderPivot();
+  // Global alarm counts stay fresh; its tables/charts render only in the open module.
+  renderAlerts();
+  if(ACT!=='alerts')enhanceTables();
+}
+function renderEntries(kd){
   const LIM=1000;
   $('tEntries').innerHTML=rows.slice(0,LIM).map(r=>{
     const u=ticketUrl(r.ticket_id);
@@ -3096,9 +3311,6 @@ function render(){
   $('cap').textContent=rows.length>LIM?`Mostrando ${LIM} de ${rows.length} lançamentos. O Excel exporta todos.`:'';
 
 
-  renderPivot();renderDiag();renderLiveDaily();if(ACT==='live'&&!window.managerReportEdited)generateManagerReport();
-  renderProj(c);renderBudget(c);renderForecastAudit();renderOcc(c);renderMgmt(c);renderVip(c);renderCharts(c);renderComparisons();renderBot(c);renderAlerts();
-  enhanceTables();
 }
 
 
@@ -3129,13 +3341,27 @@ function alarmTeamName(t){
   return name||'Sem setor identificado';
 }
 function alarmDateLabel(t){return t?new Date(t).toLocaleDateString('pt-BR'):'—'}
+function alarmMeaningfulUpdate(t,created,updated){
+  // An internal audit reminder is not technical treatment; keep the old age of inactivity
+  // only when Movidesk's lastUpdate corresponds to that audit action.
+  const actions=Array.isArray(t.actions)?t.actions:[];
+  const isAudit=a=>/CENTRAL-AUDITORIA-COBRANCA:[0-9a-f-]+:\d+/i.test(String(a.description||a.htmlDescription||''));
+  const auditDates=actions.filter(isAudit).map(a=>alarmDate(a.createdDate)).filter(Boolean);
+  if(!updated||!auditDates.length)return updated||created;
+  const mostRecentAudit=Math.max(...auditDates);
+  if(Math.abs(updated-mostRecentAudit)>10*60000)return updated;
+  const realActionDates=actions.filter(a=>!isAudit(a)).map(a=>alarmDate(a.createdDate)).filter(Boolean);
+  const realStatusDates=(Array.isArray(t.statusHistories)?t.statusHistories:[]).map(a=>alarmDate(a.changedDate)).filter(Boolean);
+  const lastReal=Math.max(created||0,...realActionDates,...realStatusDates);
+  return lastReal&&lastReal<mostRecentAudit?lastReal:updated;
+}
 function alarmList(){
   const now=Date.now(),items=[];
   for(const t of TK.values()){
     const status=String(t.status||'').trim();
     if(!status||alarmIsClosed(status)) continue;
     const created=alarmDate(t.createdDate),updated=alarmDate(t.lastUpdate);
-    const last=updated||created;
+    const last=alarmMeaningfulUpdate(t,created,updated);
     if(!last) continue; // não inventar data para chamados sem data válida
     const c=(t.clients||[])[0]||{},client=nm(c.organization)||nm(c)||'Não informado';
     const owner=nm(t.owner)||'Não atribuído';
@@ -3159,13 +3385,28 @@ function alarmBadge(days,threshold){
   const severe=days>=Math.max(30,threshold),warn=days>=threshold;
   return `<span class="pill ${severe?'extreme':warn?'alert-warn':'ok'}">${days} d</span>`;
 }
+// A seleção é independente da lista sincronizada: uma atualização parcial dos
+// chamados não pode redefinir o setor escolhido pelo usuário.
+let alarmChosenTeam='';
+function alarmTeamChanged(value){
+  alarmChosenTeam=String(value||'');
+  renderAlerts();
+}
 function alarmSetTeamOptions(all){
   const select=$('alarmTeam');if(!select)return;
-  const chosen=select.value;
+  const chosen=alarmChosenTeam||select.value||'';
   const teams=[...new Set(all.map(x=>x.team))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  const sig=teams.join('\u0000');if(select.dataset.sig===sig)return;
-  select.innerHTML='<option value="">Todos os setores</option>'+teams.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
-  select.value=teams.includes(chosen)?chosen:'';select.dataset.sig=sig;
+  // Se o setor ainda não chegou na sincronização, mantenha-o como opção temporária
+  // em vez de voltar silenciosamente para "Todos os setores".
+  const options=chosen&&!teams.includes(chosen)?[chosen,...teams]:teams;
+  const sig=options.join('\u0000');
+  if(select.dataset.sig!==sig){
+    select.replaceChildren();
+    select.add(new Option('Todos os setores',''));
+    for(const team of options)select.add(new Option(team,team));
+    select.dataset.sig=sig;
+  }
+  if(select.value!==chosen)select.value=chosen;
 }
 // Destinatários cadastrados na mesma base utilizada pelos relatórios automáticos.
 const alarmRecipientOtherChoice='__other_corporate_email__';
@@ -3196,13 +3437,23 @@ async function alarmLoadRegisteredRecipients(){
   if(permit.error||permit.data!==true)
    throw Error('Somente administradores podem consultar os destinatários.');
   const result=await client.from('audit_email_recipients')
-   .select('name,email,scope,sector,active').eq('active',true).order('name',{ascending:true}).limit(250);
+   .select('name,email,scope,sector,sectors,active').eq('active',true).order('name',{ascending:true}).limit(250);
   if(result.error)throw Error(result.error.message||'Falha na consulta.');
   const byEmail=new Map();
+  const managementByEmail=new Map();
   for(const item of result.data||[]){
    const email=String(item.email||'').trim().toLowerCase();
    if(!/^[^@\s]+@arquem\.com\.br$/.test(email))continue;
    const name=String(item.name||email).trim();
+   // Somente gestores setoriais identificados pelo cadastro; a Direção geral não entra automaticamente.
+   const managing=String(item.scope)==='management'||/gest[aã]o/i.test(name);
+   if(managing&&!/dire[cç][aã]o/i.test(name)){
+    const known=managementByEmail.get(email)||{email,name,sectors:new Set()};
+    for(const sector of (Array.isArray(item.sectors)?item.sectors:[item.sector])){
+     if(sector)known.sectors.add(String(sector));
+    }
+    managementByEmail.set(email,known);
+   }
    const detail=String(item.scope)==='management'?'Gestão':String(item.sector||'Setor');
    if(!byEmail.has(email))byEmail.set(email,{email,name,details:new Set()});
    byEmail.get(email).details.add(detail);
@@ -3215,12 +3466,24 @@ async function alarmLoadRegisteredRecipients(){
   if([...field.options].some(o=>o.value===previous))field.value=previous;
   else field.value='';
   $('alarmEmailRecipientOther').classList.toggle('hide',field.value!==alarmRecipientOtherChoice);
+  alarmSectorManagers=[...managementByEmail.values()];
+  const chosen=new Set(alarmCcRecipients());
+  const choices=$('alarmEmailCcChoices');choices.replaceChildren();
+  for(const info of byEmail.values()){
+   const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:8px;padding:5px 2px;font-size:12px';
+   const input=document.createElement('input');input.type='checkbox';input.dataset.alarmCc='1';input.value=info.email;input.checked=chosen.has(info.email);
+   input.addEventListener('change',()=>{if(alarmCcRecipients().length>10){input.checked=false;$('alarmEmailStatus').textContent='Selecione no máximo 10 contatos em cópia.';}alarmEmailInvalidate()});
+   label.append(input,document.createTextNode(info.name+' — '+info.email));choices.append(label);
+  }
+  if(!byEmail.size)choices.textContent='Nenhum contato corporativo ativo disponível.';
   hint.textContent=byEmail.size+' e-mail(s) corporativo(s) ativo(s) encontrado(s). A lista é a mesma dos relatórios automáticos.';
  }catch(error){
   // Se não for possível consultar, permitir digitação manual corporativa como antes.
   field.replaceChildren(new Option('Selecionar destinatário',''),new Option('Digitar e-mail corporativo',alarmRecipientOtherChoice));
   field.value=alarmRecipientOtherChoice;
   $('alarmEmailRecipientOther').classList.remove('hide');
+  alarmSectorManagers=[];
+  $('alarmEmailCcChoices').textContent='Seleção de cópias indisponível. Atualize a lista antes de adicionar CC.';
   hint.textContent='Lista indisponível: '+(error.message||error)+'. Digite um e-mail corporativo autorizado.';
  }finally{
   alarmLoadingRecipients=false;
@@ -3229,7 +3492,7 @@ async function alarmLoadRegisteredRecipients(){
 }
 
 // Histórico centralizado de cobranças; não confundir aceite do gateway com entrega/leitura.
-let alarmEmailHistory=[],alarmEmailHistoryLoading=false,alarmEmailHistoryLoaded=false,alarmEmailRequestId='';
+let alarmEmailHistory=[],alarmEmailHistoryLoading=false,alarmEmailHistoryLoaded=false,alarmEmailRequestId='',alarmEmailValidated=false;
 let alarmReminderPolicy={interval_days:5,max_reminders:3};
 
 async function alarmReviewRecheck(){
@@ -3272,9 +3535,28 @@ document.getElementById('alarmReviewRows')?.addEventListener('click',async event
  $('alarmEmailStatus').textContent='Reiteração preparada, ainda NÃO enviada. Confira o chamado, atualize a prévia e confirme o envio, se necessário.';
 });
 
+// Um único índice de cobranças evita varrer todo o histórico para cada linha
+// do ranking, mantendo o rastreamento e os estados de envio inalterados.
+let alarmHistoryIndexSource=null,alarmHistoryIndex=new Map();
+function alarmHistoryForTicket(id){
+ if(alarmHistoryIndexSource!==alarmEmailHistory){
+   const index=new Map();
+   for(const item of alarmEmailHistory){
+     for(const ticketId of item.ticket_ids||[]){
+       const key=String(ticketId);
+       if(!index.has(key))index.set(key,[]);
+       index.get(key).push(item);
+     }
+   }
+   for(const items of index.values())items.sort((a,b)=>Date.parse(a.sent_at||a.created_at)-Date.parse(b.sent_at||b.created_at));
+   alarmHistoryIndex=index;alarmHistoryIndexSource=alarmEmailHistory;
+ }
+ return alarmHistoryIndex.get(String(id))||[];
+}
 function alarmReminderStatusForTicket(id) {
- const sent=alarmEmailHistory.filter(r=>r.status==='sent'&&(r.ticket_ids||[]).map(String).includes(String(id))).sort((a,b)=>Date.parse(a.sent_at||a.created_at)-Date.parse(b.sent_at||b.created_at));
- const uncertain=alarmEmailHistory.some(r=>r.status!=='sent'&&(r.ticket_ids||[]).map(String).includes(String(id)));
+ const related=alarmHistoryForTicket(id);
+ const sent=related.filter(r=>r.status==='sent');
+ const uncertain=related.some(r=>r.status!=='sent');
  if(uncertain)return {label:'Verificar envio anterior',eligible:false,count:sent.length};
  if(!sent.length)return {label:'Sem cobrança confirmada',eligible:false,count:0};
  const last=sent[sent.length-1],at=Date.parse(last.sent_at||last.created_at);
@@ -3340,10 +3622,18 @@ function alarmEmailHistoryRender(){
   const links=ids.map(id=>'<a target="_blank" rel="noopener noreferrer" href="https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(String(id))+'">#'+esc(id)+'</a>').join(' · ');
   const sentDate=r.sent_at||r.created_at;
   const state=r.status==='sent'?'ok':r.status==='uncertain'?'alert-warn':'alert-warn';
-  return '<tr><td>'+esc(alarmEmailTime(sentDate))+'</td><td>'+esc(r.recipient)+'</td>'+
-    '<td><span class="pill '+state+'">'+esc(alarmEmailHistoryStatus(r.status))+'</span></td>'+
+  const notes=Array.isArray(r.internalNotes)?r.internalNotes:[];
+  const noteStatus=notes.length?notes.map(n=>'#'+n.ticketId+': '+(n.status==='sent'?'registrado':n.status==='pending'?'pendente':n.status==='processing'?'processando':n.status==='held'?'aguarda envio':n.status==='uncertain'?'verificar':'bloqueado')).join(' · '):'Não solicitado';
+  const validation=r.validation||{};
+  const finished=validation.completed_at||(r.status==='sent'?r.sent_at:null);
+  const interval=validation.validated_at&&finished
+   ?Math.max(0,Math.round((new Date(finished)-new Date(validation.validated_at))/60000))+' min'
+   :'—';
+  return '<tr><td>'+esc(alarmEmailTime(sentDate))+'</td><td>'+esc(r.recipient)+'</td><td>'+esc((r.cc_recipients||[]).join(', ')||'—')+'</td>'+
+    '<td><span class="pill '+state+'">'+esc(alarmEmailHistoryStatus(r.status))+'</span></td><td>'+esc(noteStatus)+'</td>'+
+    '<td>'+esc(validation.validated_at?alarmEmailTime(validation.validated_at):'Não validado')+'</td><td>'+esc(finished?alarmEmailTime(finished):'Aguardando confirmação')+'</td><td>'+esc(interval)+'</td>'+ 
     '<td>'+links+'</td><td>'+ids.length+'</td><td>'+esc(ids.map(id=>'#'+id+': '+alarmReminderStatusForTicket(id).label).join(' · '))+'</td><td title="'+esc(r.id||'')+'">'+esc(String(r.request_id||r.id||'').slice(0,8))+'</td></tr>';
- }).join('')||'<tr><td colspan="7">Nenhum registro corresponde ao filtro.</td></tr>';
+ }).join('')||'<tr><td colspan="12">Nenhum registro corresponde ao filtro.</td></tr>';
 }
 function alarmEmailHistoryExport(){
  const filter=$('alarmEmailHistoryFilter')?.value||'all';
@@ -3356,8 +3646,12 @@ function alarmEmailHistoryExport(){
   if(/^[\s]*[=+\-@]/.test(v))v="'"+v;
   return '"'+v.replace(/"/g,'""')+'"';
  };
- const cols=[['Data Brasília','Destinatário','Situação','Chamados','Quantidade','Assunto','Protocolo','Registrado em UTC']];
- const lines=rows.map(r=>[alarmEmailTime(r.sent_at||r.created_at),r.recipient,alarmEmailHistoryStatus(r.status),
+ const cols=[['Data Brasília','Destinatário','Cópias (CC)','Situação','Ação interna Movidesk','Validação inicial','Envio confirmado','Intervalo em minutos','Chamados','Quantidade','Assunto','Protocolo','Registrado em UTC']];
+ const lines=rows.map(r=>[alarmEmailTime(r.sent_at||r.created_at),r.recipient,(r.cc_recipients||[]).join(' | '),alarmEmailHistoryStatus(r.status),(r.internalNotes||[]).map(n=>'#'+n.ticketId+': '+n.status).join(' | ')||'Não solicitado',
+  r.validation?.validated_at?alarmEmailTime(r.validation.validated_at):'',
+  r.validation?.completed_at?alarmEmailTime(r.validation.completed_at):(r.status==='sent'?alarmEmailTime(r.sent_at):''),
+  r.validation?.validated_at&&(r.validation?.completed_at||(r.status==='sent'&&r.sent_at))
+   ?Math.max(0,Math.round((new Date(r.validation.completed_at||r.sent_at)-new Date(r.validation.validated_at))/60000)):'',
   (r.ticket_ids||[]).map(id=>'#'+id).join(' | '),(r.ticket_ids||[]).length,r.subject,r.request_id||'',r.created_at]);
  const csv='\uFEFF'+cols.concat(lines).map(row=>row.map(csvCell).join(';')).join('\r\n');
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
@@ -3381,7 +3675,7 @@ async function alarmEmailHistoryLoad(){
   alarmEmailHistory=data.items;alarmEmailHistoryLoaded=true;
   await alarmReminderPolicyLoad();
   status.textContent='Histórico atualizado às '+alarmEmailTime(new Date().toISOString())+'.';
-  alarmEmailHistoryRender();renderAlerts();
+  alarmEmailHistoryRender();renderAlerts();alarmRenderSelectedDetails();
   // Revalidação ao abrir o histórico: consulta apenas, não envia mensagens.
   await alarmReviewRecheck();
  }catch(e){
@@ -3389,26 +3683,98 @@ async function alarmEmailHistoryLoad(){
  }finally{alarmEmailHistoryLoading=false}
 }
 function alarmEmailTicketBadge(id){
- const relevant=alarmEmailHistory.filter(r=>(r.ticket_ids||[]).map(String).includes(String(id)));
- const sent=relevant.find(r=>r.status==='sent');
- if(sent){const review=alarmReminderStatusForTicket(id);return ' <span class="pill ok" title="'+esc('Aceite pelo Gmail em '+alarmEmailTime(sent.sent_at||sent.created_at)+' · '+review.label)+'">✉ E-mail enviado · '+review.count+' cobrança(s)</span>';}
+ const relevant=alarmHistoryForTicket(id);
+ const sent=relevant.filter(r=>r.status==='sent').at(-1);
+ if(sent){const review=alarmReminderStatusForTicket(id);return ' <span class="pill ok" title="'+esc('Para: '+sent.recipient+' · Aceite pelo Gmail · '+review.label)+'">✉ E-mail enviado · '+esc(alarmEmailTime(sent.sent_at||sent.created_at))+' · '+review.count+' cobrança(s)</span>'+(relevant.some(r=>r.status!=='sent')?' <span class="pill alert-warn">Outro envio a verificar</span>':'');}
  if(relevant.length)return ' <span class="pill alert-warn" title="Envio não confirmado: consulte o relatório de e-mails.">✉ Verificar envio</span>';
- return '';
+ if(!alarmEmailHistoryLoaded)return ' <span class="pill" title="Consulte o histórico de e-mails para confirmar.">Histórico não consultado</span>';
+ return ' <span class="pill" title="Consulta limitada aos 250 registros recentes; envios anteriores podem não aparecer.">Sem envio no histórico consultado</span>';
 }
 
 const alarmSelected=new Set();
 let alarmEmailApproved='',alarmEmailSending=false;
 let alarmEmailMissingIds=[];
+let alarmSectorManagers=[];
+const alarmCcRecipients=()=>[...document.querySelectorAll('#alarmEmailCcChoices input[data-alarm-cc]:checked')].map(input=>input.value).sort();
+function alarmSuggestManagerCc(){
+ const normalized=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const sectors=new Set([...alarmSelected].map(id=>TK.get(String(id))).filter(Boolean).map(t=>normalized(t.ownerTeam?.name||t.ownerTeam)).filter(Boolean));
+ const hint=$('alarmEmailManagerCcHint');
+ if(!sectors.size){hint.textContent='Selecione chamados com setor identificado no Movidesk.';return}
+ if(sectors.size>1){hint.textContent='A seleção contém chamados de setores diferentes. Para evitar compartilhar chamados com gestores de outro setor, filtre um setor por envio ou escolha manualmente os destinatários em cópia.';return}
+ const suggested=alarmSectorManagers.filter(m=>[...m.sectors].some(label=>{
+  const registered=normalized(label);
+  return [...sectors].some(sector=>sector===registered||sector.startsWith(registered+' ')||registered.startsWith(sector+' '));
+ })).filter(x=>x.email!==alarmRecipientEmail());
+ if(!suggested.length){hint.textContent='Nenhum gestor setorial cadastrado para: '+[...sectors].join(', ')+'. Use a seleção manual de cópias.';return}
+ const chosen=suggested.slice(0,10);
+ const added=[];
+ for(const manager of chosen){
+  const choice=[...$('alarmEmailCcChoices').querySelectorAll('input[data-alarm-cc]')].find(e=>e.value===manager.email);
+  if(choice&&!choice.checked&&alarmCcRecipients().length<10){choice.checked=true;added.push(manager.name+' — '+manager.email)}
+ }
+ $('alarmEmailCcDetails').open=true;
+ alarmEmailInvalidate();
+ hint.textContent=added.length?'Gestor(es) sugerido(s) em cópia: '+added.join('; ')+'. Confirme na prévia.':
+ 'Gestores encontrados: '+suggested.map(x=>x.name).join(', ')+'. Confira os contatos selecionados.';
+}
+function alarmRenderSelectedDetails(){
+ const body=$('alarmEmailSelectedDetails');if(!body)return;
+ const ids=[...alarmSelected].sort((a,b)=>a.localeCompare(b));
+ const previewHistory=$('alarmEmailPreviewHistory');
+ if(previewHistory)previewHistory.innerHTML=ids.map(id=>'<div><b>#'+esc(id)+'</b>'+alarmEmailTicketBadge(id)+'</div>').join('');
+ body.innerHTML=ids.map(id=>{
+  const t=TK.get(String(id));const owner=t?.owner?.businessName||t?.owner?.name||t?.owner||'Não informado';
+  const sector=t?.ownerTeam?.name||t?.ownerTeam||'Não informado';
+  const client=t?.clients?.[0]?.organization?.businessName||t?.clients?.[0]?.businessName||t?.client_name||'Não informado';
+  const opened=Date.parse(t?.createdDate||'');
+  const daysOpen=Number.isFinite(opened)?Math.max(0,Math.floor((Date.now()-opened)/86400000)):null;
+  // O apontamento é workTime/timeAppointments real; lastUpdate não é hora apontada.
+  const realAppointments=(Array.isArray(t?.actions)?t.actions:[]).flatMap(action=>
+    Array.isArray(action.timeAppointments)?action.timeAppointments.map(p=>({
+      date:String(p.date||action.createdDate||''),minutes:hrs(p.workTime??p.accountedTime)
+    })).filter(p=>p.minutes>0):[]);
+  realAppointments.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+  const appointment=realAppointments[0];
+  return '<tr><td>#'+esc(id)+alarmEmailTicketBadge(id)+'</td><td>'+esc(client)+'</td><td>'+esc(sector)+'</td><td>'+esc(owner)+'</td>'+
+    '<td>'+esc(daysOpen===null?'Não disponível':daysOpen+' dia(s)')+'</td>'+
+    '<td>'+esc(appointment?appointment.date.slice(0,10)+' · '+H(appointment.minutes):'Não localizado')+'</td></tr>';
+ }).join('')||'<tr><td colspan="6">Nenhum chamado selecionado.</td></tr>';
+}
+function alarmTimeLogToggle(){
+ const checked=!!$('alarmEmailLogHours')?.checked;
+ if(checked){$('alarmEmailInternalNote').checked=true;$('alarmEmailTimeDetails').open=true}
+ alarmEmailInvalidate();
+}
+function alarmRequestedTimeLog(){
+ if(!$('alarmEmailLogHours')?.checked)return null;
+ const date=$('alarmEmailWorkDate')?.value||'',start=$('alarmEmailWorkStart')?.value||'',end=$('alarmEmailWorkEnd')?.value||'';
+ if(alarmSelected.size!==1)throw Error('Apontamento de horas somente para um chamado por vez.');
+ if(!date||!start||!end||end<=start)throw Error('Informe data, início e fim reais do trabalho.');
+ const endAt=Date.parse(date+'T'+end+':00-03:00');
+ if(!Number.isFinite(endAt)||endAt>Date.now()+60000)throw Error('Não é possível lançar horários futuros.');
+ return {date,start,end,activity:'Avaliação de chamados'};
+}
 const alarmSelectionSignature=()=>{
  const ids=[...alarmSelected].sort((a,b)=>a.localeCompare(b));
- return JSON.stringify({ids,recipient:alarmRecipientEmail(),
-   message:$('alarmEmailMessage')?.value||'',includeGuidance:!!$('alarmEmailIncludeGuidance')?.checked});
+ return JSON.stringify({ids,recipient:alarmRecipientEmail(),cc:alarmCcRecipients(),
+   timeLog:$('alarmEmailLogHours')?.checked?{
+     date:$('alarmEmailWorkDate')?.value,start:$('alarmEmailWorkStart')?.value,end:$('alarmEmailWorkEnd')?.value
+   }:null,
+   subject:$('alarmEmailSubject')?.value||'',customBody:!!$('alarmEmailCustomBody')?.checked,
+   message:$('alarmEmailMessage')?.value||'',registerInternalNote:!!$('alarmEmailInternalNote')?.checked,
+   includeGuidance:!!$('alarmEmailIncludeGuidance')?.checked,projectDailyGoalHours:Number($('rMeta')?.value)||4,projectWorkdayHours:Number($('rJor')?.value)||8,
+   projectForecastFieldId:String($('cfId')?.value||''),
+   projectPeriodFrom:$('fStart')?.value||'',projectPeriodTo:$('fEnd')?.value||''});
 };
 function alarmUpdateSelectedCount(){
  if($('alarmSelectedCount'))$('alarmSelectedCount').textContent=alarmSelected.size+' chamado(s) selecionado(s) · limite de 20';
+ alarmRenderSelectedDetails();
 }
 function alarmEmailInvalidate(){
- alarmEmailApproved='';alarmEmailRequestId='';alarmEmailMissingIds=[];
+ alarmEmailApproved='';alarmEmailRequestId='';alarmEmailValidated=false;alarmEmailMissingIds=[];
+ if($('alarmEmailValidate')){$('alarmEmailValidate').disabled=true;$('alarmEmailValidate').textContent='Validar e registrar início'}
+ if($('alarmEmailValidatedAt'))$('alarmEmailValidatedAt').textContent='Validação pendente';
  $('alarmEmailRemoveMissing')?.classList.add('hide');
  const button=$('alarmEmailSend');if(button)button.disabled=true;
  $('alarmEmailPreviewArea')?.classList.add('hide');
@@ -3426,17 +3792,21 @@ function alarmSelectionToggle(checkbox){
  alarmUpdateSelectedCount();alarmEmailInvalidate();
 }
 function alarmSelectVisible(){
- const visible=alarmList().filter(t=>{
-  const team=$('alarmTeam')?.value||'',q=norm(($('alarmSearch')?.value||'')+' '+(Q.alerts||'')).trim();
-  return (!team||t.team===team)&&(!q||norm([t.id,t.team,t.client,t.subject,t.owner,t.status].join(' ')).includes(q));
- });
- for(const item of visible){if(alarmSelected.size>=20)break;alarmSelected.add(item.id)}
+ for(const checkbox of $('tAlarmOldest').querySelectorAll('[data-alarm-ticket]')){
+  if(alarmSelected.size>=20)break;
+  if(checkbox.closest('tr').style.display!=='none')alarmSelected.add(checkbox.dataset.alarmTicket);
+ }
  renderAlerts();alarmEmailInvalidate();
 }
 function alarmClearSelection(){alarmSelected.clear();renderAlerts();alarmEmailInvalidate()}
 function alarmOpenComposer(){
  if(!alarmSelected.size){alert('Selecione pelo menos um chamado no ranking.');return}
  $('alarmEmailPanel').classList.remove('hide');
+ if($('alarmEmailCcDetails')?.open)alarmEmailCheckCc();
+ if(!$('alarmEmailWorkDate').value){
+  $('alarmEmailWorkDate').value=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ }
+ alarmRenderSelectedDetails();
  alarmLoadRegisteredRecipients();
  alarmEmailAiAvailability();
  if(!$('alarmEmailMessage').value.trim())alarmEmailDraft();
@@ -3446,9 +3816,9 @@ function alarmEmailDraft(){
  const count=alarmSelected.size;
  const tone=$('alarmEmailTone').value;
  const templates={
-  cordial:'Prezados,\n\nSolicito, por gentileza, uma atualização dos '+count+' chamados relacionados abaixo, que permanecem em aberto.\n\nPeço informar o andamento, próximo encaminhamento e previsão de conclusão, quando aplicável.\n\nObrigado pelo retorno.',
-  priority:'Prezados,\n\nIdentificamos '+count+' chamados em aberto que necessitam de prioridade no acompanhamento. Solicito uma posição objetiva sobre o que impede o andamento de cada demanda e uma previsão de tratativa.\n\nFavor informar responsável, ação prevista e data de retorno.\n\nAgradeço a atenção.',
-  management:'Prezados,\n\nEncaminho para análise gerencial os '+count+' chamados listados abaixo, com foco no tempo sem atualização e na necessidade de regularização dos encaminhamentos.\n\nSolicito retorno com situação, responsável pela próxima ação e previsão realista de conclusão.\n\nAtenciosamente.'
+  cordial:'Acompanhamento colaborativo dos '+count+' chamados selecionados. Caso existam dependências ou novidades ainda não registradas, podemos alinhar os próximos passos com a equipe.',
+  priority:'Gostaríamos de alinhar, quando possível, a prioridade dos '+count+' chamados selecionados e entender se existe algum impedimento ou apoio necessário. Uma previsão viável ajudará no acompanhamento.',
+  management:'Para alinhamento com a gestão, seguem '+count+' chamados cujo andamento merece acompanhamento conjunto. Agradecemos a confirmação dos responsáveis, das próximas ações e das previsões disponíveis.'
  };
  $('alarmEmailMessage').value=templates[tone]||templates.cordial;
  alarmEmailInvalidate();
@@ -3483,6 +3853,32 @@ async function emailAttachmentCheck(){
  }finally{button.disabled=false}
 }
 
+const ccReasonMessage={
+ ready:'Serviço Gmail confirmou suporte a cópias (CC).',
+ missing_secret:'Integração indisponível: chave de autenticação do serviço Gmail não configurada no servidor.',
+ invalid_url:'Endereço do Apps Script publicado inválido ou não configurado.',
+ unreachable:'O serviço Apps Script não respondeu à verificação. Confira a publicação e a conectividade.',
+ provider_http_error:'O Apps Script respondeu com erro HTTP. Confira o acesso à implantação publicada.',
+ invalid_response:'O Apps Script não retornou confirmação JSON válida. Verifique a autenticação e a versão publicada.',
+ capability_missing:'O Apps Script respondeu, mas não confirmou ccSupported=true. Atualize e publique a implantação /exec com o código aprovado.'
+};
+async function alarmEmailCheckCc(){
+ const button=$('alarmEmailCheckCc'),status=$('alarmEmailCcStatus');
+ if(!button||!status)return;
+ button.disabled=true;status.textContent='Verificando a capacidade do serviço Gmail, sem enviar e-mails...';
+ try{
+  const client=window.tmEmailAdminClient;
+  if(!client)throw Error('Sessão administrativa indisponível.');
+  const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'ticket_charge_cc_health'}});
+  if(error||data?.ok!==true||!data?.cc)throw Error(data?.error||error?.message||'Falha ao consultar o serviço de e-mails.');
+  const check=data.cc;
+  status.textContent=(check.supported?'✓ ':'⚠ ')+(ccReasonMessage[check.reason]||'A capacidade não pôde ser confirmada.');
+  status.style.color=check.supported?'#167052':'#936018';
+ }catch(e){
+  status.textContent='Não foi possível verificar: '+String(e?.message||e)+'. Nenhum e-mail foi enviado.';
+  status.style.color='#a23737';
+ }finally{button.disabled=false}
+}
 async function alarmEmailAiAvailability(){
  const btn=$('alarmEmailAiDraft');
  if(!btn)return;
@@ -3494,11 +3890,13 @@ async function alarmEmailAiAvailability(){
     body:{action:'ticket_charge_capabilities'}
   });
   if(error||!data?.ok)throw Error('Nao foi possivel confirmar a disponibilidade da IA.');
-  btn.disabled=data.aiAvailable!==true;
-  btn.title=data.aiAvailable===true?'Requer autorizacao explicita para enviar dados resumidos ao Gemini.':
-    'Gemini ainda nao habilitado pelo administrador. Use a previa para orientacoes operacionais sem IA externa.';
+  btn.disabled=false;
+  btn.dataset.aiMode=data.aiAvailable===true?'gemini':'rules';
+  btn.title=data.aiAvailable===true?'Com autorização, usa Gemini. Sem autorização, gera sugestão automática por regras.':
+    'Sugestão automática por regras disponível. Gemini não habilitado neste serviço.';
  }catch(e){
-  btn.disabled=true;btn.title='IA indisponivel: '+String(e.message||e);
+  btn.disabled=false;btn.dataset.aiMode='rules';
+  btn.title='A disponibilidade do Gemini não foi confirmada. A sugestão automática por regras permanece disponível.';
  }
 }
 // Gera somente rascunho, nunca libera o botao de enviar.
@@ -3506,10 +3904,6 @@ async function alarmEmailAiDraft(){
  const btn=$('alarmEmailAiDraft');
  if(alarmEmailSending||btn?.disabled)return;
  if(!alarmSelected.size){$('alarmEmailStatus').textContent='Selecione um ou mais chamados antes de gerar com IA.';return}
- if(!$('alarmEmailExternalAiConsent')?.checked){
-  $('alarmEmailStatus').textContent='Marque a autorizacao de processamento com Gemini antes de gerar sugestoes.';
-  return;
- }
  const client=window.tmEmailAdminClient;
  if(!client){$('alarmEmailStatus').textContent='Acesso autenticado necessario para utilizar a IA.';return}
  const ids=[...alarmSelected].sort((a,b)=>a.localeCompare(b));
@@ -3519,7 +3913,11 @@ async function alarmEmailAiDraft(){
  $('alarmEmailStatus').textContent='Gerando sugestao a partir dos chamados sincronizados. Nenhum e-mail sera enviado...';
  try{
   const {data,error}=await client.functions.invoke('audit-email-dispatch',{
-   body:{action:'ticket_charge_ai_draft',ticketIds:ids,tone,externalAiConsent:true}
+   body:{action:'ticket_charge_ai_draft',ticketIds:ids,tone,
+     externalAiConsent:!!$('alarmEmailExternalAiConsent')?.checked,
+     projectDailyGoalHours:Number($('rMeta')?.value)||4,projectWorkdayHours:Number($('rJor')?.value)||8,
+   projectForecastFieldId:String($('cfId')?.value||''),projectPeriodFrom:$('fStart')?.value||'',
+     projectPeriodTo:$('fEnd')?.value||''}
   });
   if(error){
    let detail=error.message||'A IA nao respondeu.';
@@ -3536,7 +3934,8 @@ async function alarmEmailAiDraft(){
   }
   $('alarmEmailMessage').value=data.message.trim();
   alarmEmailInvalidate();
-  $('alarmEmailStatus').textContent='✦ Dicas do Manager: sugestão pronta. Revise as informacoes e clique em Visualizar e-mail antes do envio.';
+  $('alarmEmailStatus').textContent=(data.source==='gemini'?'✦ Dicas do Manager (Gemini)':'✦ Sugestão automática por regras, sem IA externa')+
+    ': texto pronto. Revise as informações e clique em Visualizar e-mail antes do envio.';
  }catch(e){
   $('alarmEmailStatus').textContent='IA indisponivel: '+(e?.message||String(e))+'. O texto foi mantido; Gerar texto padrao continua disponivel.';
  }finally{if(btn)btn.disabled=false}
@@ -3547,10 +3946,14 @@ async function alarmEmailCall(action,confirmed=false){
  if(!client)throw Error('Acesso administrativo necessário. Entre novamente na Central.');
  const ids=[...alarmSelected];
  if(!ids.length||ids.length>20)throw Error('Selecione de 1 a 20 chamados.');
- const recipient=alarmRecipientEmail();
+ const recipient=alarmRecipientEmail(),cc=alarmCcRecipients(),timeLog=alarmRequestedTimeLog();
  if(!/^[^@\s]+@arquem\.com\.br$/.test(recipient))throw Error('Informe um destinatário @arquem.com.br.');
+ if(cc.length>10||cc.some(email=>email===recipient))throw Error('Confira os contatos em cópia; limite de 10, sem repetir o destinatário.');
  const {data,error}=await client.functions.invoke('audit-email-dispatch',{
-  body:{action,ticketIds:ids,recipient,message:$('alarmEmailMessage').value,includeGuidance:!!$('alarmEmailIncludeGuidance')?.checked,confirmed,requestId:alarmEmailRequestId}
+  body:{action,ticketIds:ids,recipient,cc,timeLog,registerInternalNote:!!$('alarmEmailInternalNote')?.checked,message:$('alarmEmailMessage').value,subject:$('alarmEmailSubject').value,customBody:$('alarmEmailCustomBody').checked,includeGuidance:!!$('alarmEmailIncludeGuidance')?.checked,confirmed,
+    projectDailyGoalHours:Number($('rMeta')?.value)||4,projectWorkdayHours:Number($('rJor')?.value)||8,
+   projectForecastFieldId:String($('cfId')?.value||''),projectPeriodFrom:$('fStart')?.value||'',
+    projectPeriodTo:$('fEnd')?.value||'',requestId:alarmEmailRequestId}
  });
  if(error){
   let detail=error.message||'Falha no serviço de e-mail.';
@@ -3580,9 +3983,15 @@ async function alarmEmailPreview(){
  const button=$('alarmEmailSend');button.disabled=true;
  $('alarmEmailStatus').textContent='Conferindo chamados e preparando a prévia...';
  try{
+  const signature=alarmSelectionSignature();
   const data=await alarmEmailCall('ticket_charge_preview');
+  if(signature!==alarmSelectionSignature())throw Error('O e-mail mudou durante a consulta. Gere uma nova prévia.');
   if(typeof data.html!=='string'||!data.html.includes('<html'))throw Error('O servidor não retornou a prévia HTML corporativa. Nenhum envio foi liberado.');
   $('alarmEmailPreviewSubject').textContent='Assunto: '+data.subject;
+  $('alarmEmailPreviewRecipients').textContent='Para: '+data.recipient+(data.cc?.length?' · CC: '+data.cc.join(', '):'')+
+    (data.registerInternalNote?' · Ação interna no Movidesk após aceite do e-mail':' · Sem ação interna no Movidesk')+
+    (data.timeLog?' · Horas reais: '+data.timeLog.date+' '+data.timeLog.start+'–'+data.timeLog.end:'');
+  const ccBlocked=!!data.cc?.length&&data.ccSupported!==true;
   $('alarmEmailPreviewText').textContent=data.text||'';
   $('alarmEmailPreviewFrame').srcdoc=data.html;
   const diagnosis=$('alarmEmailDiagnosisList'),diagBox=$('alarmEmailManagerDiagnosis');
@@ -3603,10 +4012,18 @@ async function alarmEmailPreview(){
   }
 
   $('alarmEmailPreviewArea').classList.remove('hide');
-  alarmEmailApproved=alarmSelectionSignature();
-  alarmEmailRequestId=crypto.randomUUID();
-  button.disabled=false;
-  $('alarmEmailStatus').textContent='Prévia pronta. Confira destinatário, chamados, texto e orientações antes de confirmar o envio.';
+  alarmEmailApproved=ccBlocked?'':signature;
+  alarmEmailRequestId=ccBlocked?'':crypto.randomUUID();
+  alarmEmailValidated=false;
+  $('alarmEmailValidate').disabled=ccBlocked;
+  $('alarmEmailValidate').textContent='Validar e registrar início';
+  $('alarmEmailValidatedAt').textContent=ccBlocked?'Bloqueado: suporte a CC não confirmado':'Validação pendente';
+  button.disabled=true;
+  const ccReason=data.ccDiagnostic?.reason;
+  const ccExplanation=ccReasonMessage[ccReason]||'O serviço Gmail não confirmou suporte a cópias.';
+  $('alarmEmailStatus').textContent=ccBlocked
+    ?'Prévia disponível, mas envio com CC bloqueado. '+ccExplanation+' Você pode verificar o serviço em Adicionar cópia (CC), ou desmarcar todas as cópias e gerar outra prévia.'
+    :'Prévia pronta. Confira destinatário, chamados, texto e orientações antes de confirmar o envio.';
  }catch(e){
   alarmEmailApproved='';
   alarmEmailMissingIds=Array.isArray(e.missingIds)?e.missingIds:[];
@@ -3615,28 +4032,65 @@ async function alarmEmailPreview(){
    (alarmEmailMissingIds.length?' Você pode desmarcar somente os números ausentes e gerar uma nova prévia.':'');
  }
 }
+async function alarmEmailValidate(){
+ const btn=$('alarmEmailValidate');
+ if(!alarmEmailApproved||alarmEmailApproved!==alarmSelectionSignature()||!alarmEmailRequestId){
+  $('alarmEmailStatus').textContent='Atualize a prévia antes de validar.';return;
+ }
+ const requestId=alarmEmailRequestId;
+ btn.disabled=true;
+ try{
+  const client=window.tmEmailAdminClient;
+  if(!client)throw Error('Faça login como administrador.');
+  const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{
+   action:'ticket_charge_validate',requestId,
+   ticketIds:[...alarmSelected],recipient:alarmRecipientEmail(),cc:alarmCcRecipients()
+  }});
+  if(requestId!==alarmEmailRequestId||alarmEmailApproved!==alarmSelectionSignature())return;
+  if(error||!data?.ok)throw Error(data?.error||error?.message||'Não foi possível registrar a validação.');
+  alarmEmailValidated=true;
+  btn.textContent='✓ Validado';
+  $('alarmEmailValidatedAt').textContent='Início: '+alarmEmailTime(data.validatedAt);
+  $('alarmEmailSend').disabled=false;
+  $('alarmEmailStatus').textContent='Validação registrada. Confira a prévia e confirme o envio.';
+ }catch(e){if(requestId!==alarmEmailRequestId)return;btn.disabled=false;$('alarmEmailStatus').textContent=String(e.message||e)}
+}
 async function alarmEmailSend(){
- if(alarmEmailSending||!alarmEmailApproved||alarmEmailApproved!==alarmSelectionSignature()){
+ if(alarmEmailSending||!alarmEmailValidated||!alarmEmailApproved||alarmEmailApproved!==alarmSelectionSignature()){
   $('alarmEmailStatus').textContent='Gere uma nova prévia após qualquer alteração.';return
  }
  const recipient=alarmRecipientEmail(),n=alarmSelected.size;
- if(!window.confirm('Enviar agora a cobrança de '+n+' chamado(s) para '+recipient+'? Este envio é real e não pode ser desfeito.'))return;
+ const cc=alarmCcRecipients();
+ try{alarmRequestedTimeLog()}catch(e){$('alarmEmailStatus').textContent=String(e.message||e);return}
+ if(!window.confirm('Enviar agora a cobrança de '+n+' chamado(s) para '+recipient+(cc.length?' com cópia para '+cc.join(', '):'')+
+  ($('alarmEmailInternalNote')?.checked?' e programar uma ação interna em cada chamado após o aceite do e-mail':' sem registrar ações internas')+
+  ($('alarmEmailLogHours')?.checked?' e o apontamento de horas reais conferidas':'')+
+  '? Este envio é real e não pode ser desfeito.'))return;
  alarmEmailSending=true;$('alarmEmailSend').disabled=true;
  $('alarmEmailStatus').textContent='Enviando mensagem corporativa...';
  try{
   const result=await alarmEmailCall('ticket_charge_send',true);
-  $('alarmEmailStatus').textContent='Solicitação enviada ao serviço Gmail para '+result.recipient+'. Confirme a entrega antes de qualquer reenvio.';
-  alarmEmailApproved='';alarmEmailRequestId='';alarmSelected.clear();
+  $('alarmEmailStatus').textContent='Solicitação enviada ao serviço Gmail para '+result.recipient+(result.cc?.length?' · CC: '+result.cc.join(', '):'')+'. Registro interno: '+(result.noteStatus||'não solicitado')+'. Confira o histórico antes de qualquer reenvio.';
+  alarmEmailApproved='';alarmEmailRequestId='';alarmEmailValidated=false;alarmSelected.clear();
   await alarmEmailHistoryLoad();renderAlerts();
  }catch(e){
   $('alarmEmailStatus').textContent='Envio não confirmado: '+(e.message||e)+'. Consulte o Gmail antes de tentar novamente.';
-  alarmEmailApproved='';alarmEmailRequestId='';
+  alarmEmailApproved='';alarmEmailRequestId='';alarmEmailValidated=false;
   await alarmEmailHistoryLoad();
  }finally{alarmEmailSending=false;$('alarmEmailSend').disabled=true}
 }
+let alarmSectorChartSignature='';
 function renderAlerts(){
   if(!$('t-alerts'))return;
   const all=alarmList(),limit=alarmThreshold(),alerted=all.filter(x=>x.idle>=limit);
+  const nav=$('navAlarmCount'),worst=all[0];
+  nav.textContent=String(alerted.length);nav.classList.toggle('hot',alerted.length>0);
+  const summary=$('executiveAlarmText');
+  if(summary)summary.textContent=alerted.length?
+    `${alerted.length} ticket(s) sem atualização há ${limit} dias ou mais em ${new Set(alerted.map(x=>x.team)).size} setor(es). Maior paralisação: #${worst.id}, ${worst.idle} dias (${worst.team}).`:
+    !TK.size?'Aguardando carregamento dos tickets do Movidesk.':
+    `Nenhum chamado acima do limite de ${limit} dias entre os ${all.length} abertos identificados.`;
+  if(ACT!=='alerts')return;
   alarmSetTeamOptions(all);
   const teams=new Map();
   all.forEach(t=>{
@@ -3658,6 +4112,7 @@ function renderAlerts(){
   const groups=[...teams.values()].sort((a,b)=>(b.worst?.idle||0)-(a.worst?.idle||0));
   $('tAlarmSector').innerHTML=groups.length?groups.map(g=>`<tr><td><b>${esc(g.team)}</b></td><td>${g.total}</td><td><b>${g.alert}</b></td><td>${alarmCellTicket(g.worst.id)}</td><td>${alarmBadge(g.worst.idle,limit)}</td><td>${alarmDateLabel(g.worst.last)}${g.worst.estimated?' <small title="Sem lastUpdate; usada data de abertura">¹</small>':''}</td></tr>`).join(''):'<tr><td colspan="6">Ainda não há chamados com informações suficientes para esse ranking.</td></tr>';
   $('tAlarmOldest').innerHTML=display.length?display.map(t=>`<tr><td class="noprint"><input aria-label="Selecionar chamado ${esc(t.id)}" type="checkbox" data-alarm-ticket="${esc(t.id)}" onchange="alarmSelectionToggle(this)" ${alarmSelected.has(t.id)?'checked':''}></td><td><b>${alarmCellTicket(t.id)}</b>${alarmEmailTicketBadge(t.id)}</td><td>${esc(t.team)}</td><td>${esc(t.client)}</td><td title="${esc(t.subject)}">${esc(t.subject)}</td><td>${esc(t.owner)}</td><td><span class="pill">${esc(t.status)}</span></td><td>${alarmDateLabel(t.created)}</td><td>${alarmDateLabel(t.last)}${t.estimated?' <span title="Sem última atualização informada; usada a abertura">¹</span>':''}</td><td>${alarmBadge(t.idle,limit)}</td><td>${t.open==null?'—':t.open+' d'}</td><td>${ticketUrl(t.id)?`<a href="${esc(ticketUrl(t.id))}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>`:'Sem portal'}</td></tr>`).join(''):'<tr><td colspan="12">Nenhum chamado corresponde aos critérios ou não há dados carregados.</td></tr>';
+  enhanceTables();
   alarmUpdateSelectedCount();
   $('alarmRowsCount').textContent=`Exibindo ${display.length} de ${list.length} chamados abertos identificados.${display.length<list.length?' A exportação Excel inclui todos.':''} O total não depende das horas apontadas.`;
   const missingLabel=hiddenUnknown?` · ${hiddenUnknown} chamado(s) sem status ou data suficiente para classificar`:'';
@@ -3668,25 +4123,17 @@ function renderAlerts(){
     (stamp?`varredura histórica ${complete?'concluída':'parcial'} em ${new Date(stamp).toLocaleString('pt-BR')}`:
       'varredura histórica completa ainda não confirmada; use o botão para buscar antigos fora do período de horas')+
     missingLabel+' · ¹ sem lastUpdate, dias estimados desde a abertura.';
-  const header=$('headerSiren'),headerText=$('headerSirenText'),nav=$('navAlarmCount');
-  const worst=all[0];
-  header.classList.toggle('hot',alerted.length>0);
-  headerText.textContent=alerted.length?
-    `${alerted.length} parado(s) ≥ ${limit}d · mais antigo #${worst.id} (${worst.idle}d)`:
-    !TK.size?'Aguardando tickets do Movidesk':all.length?`Sem alertas ≥ ${limit} dias`:'Sem chamados abertos classificados';
-  nav.textContent=String(alerted.length);nav.classList.toggle('hot',alerted.length>0);
-  const summary=$('executiveAlarmText');
-  if(summary)summary.textContent=alerted.length?
-    `${alerted.length} ticket(s) sem atualização há ${limit} dias ou mais em ${new Set(alerted.map(x=>x.team)).size} setor(es). Maior paralisação: #${worst.id}, ${worst.idle} dias (${worst.team}).`:
-    !TK.size?'Aguardando carregamento dos tickets do Movidesk.':
-    `Nenhum chamado acima do limite de ${limit} dias entre os ${all.length} abertos identificados.`;
   if(window.Chart&&$('chIdleSector')){
     const chartGroups=groups.slice(0,15);
-    mkc('chIdleSector',{type:'bar',data:{labels:chartGroups.map(g=>g.team),
+    const chartSignature=JSON.stringify([limit,chartGroups.map(g=>[g.team,g.worst.idle])]);
+    if(chartSignature!==alarmSectorChartSignature||!CH.chIdleSector){
+      alarmSectorChartSignature=chartSignature;
+      mkc('chIdleSector',{type:'bar',data:{labels:chartGroups.map(g=>g.team),
       datasets:[{label:'Maior nº de dias sem atualização',data:chartGroups.map(g=>g.worst.idle),
        backgroundColor:chartGroups.map(g=>g.worst.idle>=limit?'#d63a48':'#6c8ac5'),borderRadius:5}]},
        options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false}},
          scales:{x:{beginAtZero:true,title:{display:true,text:'Dias parados'}}}}});
+    }
   }
 }
 async function scanHistorical(force=false){
@@ -3755,18 +4202,13 @@ function showTab(t){
   revealActiveNavigation(t);
   $('t-cfg').classList.toggle('hide',t!=='cfg');
   ['live','alerts','mgmt','vip','charts','entries','pivot','proj','occ','diag','report-preview','email-admin','support-quality','production-audit','zenvia-voice','intelligence-triage','client-impact','monitoria'].forEach(k=>$('t-'+k).classList.toggle('hide',k!==t));
-  if(t==='monitoria'){
-    window.monitoriaRefreshAlerts?.();
-    const params=new URL(location.href).searchParams;
-    const recording=params.get('monitoria_voice'),kind=params.get('kind'),reviewId=params.get('review');
-    if(/^\d{1,14}$/.test(recording||'') && ['inbound','outbound'].includes(kind||'')){
-      window.monitoriaOpenRecording?.({id:recording,kind,reviewId});
-      const url=new URL(location.href);url.searchParams.delete('monitoria_voice');url.searchParams.delete('kind');url.searchParams.delete('review');
-      history.replaceState(null,'',url.pathname+url.search+url.hash);
-    }
-  } if(t==='report-preview' && window.previewInit){window.previewInit();window.executiveReportInit?.();} if(t==='support-quality')window.supportQualityInit?.(); if(t==='zenvia-voice')window.zenviaVoiceInit?.(); if(t==='production-audit')window.productionAuditInit?.(); if(t==='intelligence-triage')window.intelligenceTriageInit?.(); if(t==='proj')loadForecastSnapshots(); if(t==='client-impact')window.clientImpactInit?.(); if(t==='live'){showLiveEvents();renderLiveDaily();if(!window.managerReportEdited)generateManagerReport();liveStatus()} if(t==='alerts'){renderAlerts();alarmEmailHistoryLoad();} if(t==='charts'){if(raw.length)renderCharts(R());renderComparisons();if($('cmpSource')?.value==='direct')refreshDirectComparisons(false)}
-  $('filters').closest('.filters').classList.toggle('hide',t==='load'||t==='cfg'||t==='diag'||t==='email-admin'||t==='report-preview'||t==='support-quality'||t==='production-audit'||t==='zenvia-voice'||t==='intelligence-triage'||t==='client-impact');
-  if(raw.length&&!['load','cfg','diag','alerts','email-admin','report-preview','support-quality','production-audit','zenvia-voice','intelligence-triage','client-impact'].includes(t)&&qn(t)!==lastQ) applyFilters();
+  if(t==='monitoria')window.monitoriaRefreshAlerts?.();
+  if(t==='report-preview' && window.previewInit){window.previewInit();window.executiveReportInit?.();} if(t==='support-quality')window.supportQualityInit?.(); if(t==='zenvia-voice')window.zenviaVoiceInit?.(); if(t==='production-audit')window.productionAuditInit?.(); if(t==='intelligence-triage')window.intelligenceTriageInit?.(); if(t==='proj')loadForecastSnapshots(); if(t==='client-impact')window.clientImpactInit?.(); if(t==='live'){showLiveEvents();liveStatus()} if(t==='alerts')alarmEmailHistoryLoad();
+  $('filters').closest('.filters').classList.toggle('hide',t==='load'||t==='cfg'||t==='diag'||t==='email-admin'||t==='report-preview'||t==='support-quality'||t==='production-audit'||t==='zenvia-voice'||t==='intelligence-triage'||t==='client-impact'||t==='monitoria');
+  if(raw.length&&!['load','cfg','diag','alerts','email-admin','report-preview','support-quality','production-audit','zenvia-voice','intelligence-triage','client-impact','monitoria'].includes(t)&&qn(t)!==lastQ) applyFilters();
+  else render();
+  if(t==='charts'&&$('cmpSource')?.value==='direct')refreshDirectComparisons(false);
+  document.dispatchEvent(new CustomEvent('audit:tabchange',{detail:{tab:t}}));
 }
 $('tabs').addEventListener('click',e=>{const btn=e.target.closest('button');if(btn&&btn.dataset.t)showTab(btn.dataset.t)});
 
@@ -4181,10 +4623,19 @@ function renderPivot(){
 const CH={},PAL=['#2563eb','#16a34a','#d97706','#dc2626','#7c3aed','#0891b2','#db2777','#65a30d','#475569','#ea580c'];
 const HOUR_CHARTS=new Set(['chDay','chWeek','chCli','chAct']);
 const mkc=(id,cfg)=>{
-  if(CH[id])CH[id].destroy();
   if(!window.Chart)return;
   cfg.options=cfg.options||{};
-  if(cfg.options.animation===undefined)cfg.options.animation={duration:1200,easing:'easeOutQuart'};
+  if(HOUR_CHARTS.has(id)){cfg.options.responsive=true;cfg.options.maintainAspectRatio=false;}
+  if(id==='chCli'){
+    cfg.options.scales=cfg.options.scales||{};
+    cfg.options.scales.y=cfg.options.scales.y||{};
+    cfg.options.scales.y.ticks={...(cfg.options.scales.y.ticks||{}),callback:value=>{
+      const label=String(cfg.data.labels[value]||''),limit=($(id)?.clientWidth||0)<520?22:38;
+      return label.length>limit?label.slice(0,limit-1)+'…':label;
+    }};
+  }
+  if(id==="chAct"){cfg.options.plugins=cfg.options.plugins||{};cfg.options.plugins.legend={...(cfg.options.plugins.legend||{}),position:"bottom",labels:{boxWidth:12,padding:14}};}
+  if(cfg.options.animation===undefined)cfg.options.animation=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?false:{duration:350,easing:'easeOutQuart'};
   const hourChart=HOUR_CHARTS.has(id)||(['chMonthly','chAnnual'].includes(id)&&$('cmpMetric')?.value==='hours');
   if(hourChart){
     cfg.options.plugins=cfg.options.plugins||{};
@@ -4192,11 +4643,18 @@ const mkc=(id,cfg)=>{
     const callbacks=cfg.options.plugins.tooltip.callbacks||{};
     callbacks.label=ctx=>`${ctx.dataset?.label?ctx.dataset.label+': ':''}${H(Number(typeof ctx.parsed==='number'?ctx.parsed:(ctx.parsed?.[cfg.options.indexAxis==='y'?'x':'y']??ctx.raw))||0)}`;
     cfg.options.plugins.tooltip.callbacks=callbacks;
+    if(cfg.type!=='doughnut'){
     cfg.options.scales=cfg.options.scales||{};
     const axis=cfg.options.indexAxis==='y'?'x':'y';
     cfg.options.scales[axis]=cfg.options.scales[axis]||{};
     cfg.options.scales[axis].ticks={...(cfg.options.scales[axis].ticks||{}),callback:value=>H(Number(value))};
+    }
   }
+  const previous=CH[id];
+  if(previous&&previous.canvas===$(id)&&previous.config.type===cfg.type){
+    previous.data=cfg.data;previous.options=cfg.options;previous.update('none');return;
+  }
+  if(previous)previous.destroy();
   CH[id]=new Chart($(id),cfg);
 };
 const rangeDays=(a,b)=>{const o=[];for(let d=new Date(a+'T12:00:00'),x=new Date(b+'T12:00:00');d<=x;d.setDate(d.getDate()+1))o.push(iso(d));return o};
@@ -4566,12 +5024,13 @@ function sortTable(t,c,d){
     if(m) return +(m[3]+m[2]+m[1]);
     const q=/^#?(-?\d+(?:[.,]\d+)?)/.exec(x);return q?parseFloat(q[1].replace(',','.')):x.toLowerCase();
   };
-  rs.sort((a,b)=>{const x=val(a),y=val(b);return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR'))*d});
-  rs.forEach(r=>tb.appendChild(r));
+  const keyed=rs.map(row=>({row,key:val(row)}));
+  keyed.sort((a,b)=>{const x=a.key,y=b.key;return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'pt-BR'))*d});
+  keyed.forEach(({row})=>tb.appendChild(row));
 }
 function enhanceTables(){
   const saved=colState();
-  document.querySelectorAll('#app .tw table').forEach(t=>{
+  document.querySelectorAll('#app #t-'+ACT+' .tw table').forEach(t=>{
     const key=tkey(t);if(!key||key==='pvTable'||!t.tHead) return;
     unperm(t,ORD[key]);const ths=[...t.tHead.rows[0].cells];
     ths.forEach((h,ix)=>{if(h.dataset.n==null){h.dataset.i=ix;h.draggable=true;h.insertAdjacentHTML('beforeend','<span class="rz" title="Arraste para mudar a largura; duplo clique restaura"></span>');h.dataset.n=h.textContent;h.classList.add('sortable');h.title='Clique para ordenar; arraste o título para mover a coluna';const a=document.createElement('span');a.className='ar';h.appendChild(a);h.insertAdjacentHTML('beforeend','<button class="fb" type="button" title="Filtrar por nome" aria-label="Filtrar esta coluna">▾</button>')}});
@@ -4645,7 +5104,7 @@ function applyRowFilter(t,key){
   rows.forEach(r=>{
     if(r.cells.length!==n)return;
     const show=filters.every(({index,values})=>index>=0&&values.has(cellTxt(r.cells[index])));
-    r.style.display=show?'':'none';
+    const display=show?'':'none';if(r.style.display!==display)r.style.display=display;
     if(show)visible++;
   });
   headers.forEach(h=>{
@@ -4770,6 +5229,7 @@ const CLOUD_EXCLUDE=new Set(['md_token','md_iakey','md_cloudkey']);
 let cloudReady=false,cloudHydrating=true,cloudStateTimer=null,cloudLastPull=new Date(0).toISOString(),cloudStateUpdated='',cloudTicketSig=new Map(),cloudPullBusy=false;
 function cloudMessage(msg,cls){const e=$('cloudMsg');if(e){e.textContent=msg;e.className=cls||''}}
 // A autorização ocorre no backend, usando a sessão segura do usuário.
+const cloudPendingReads=new Map();
 async function cloudApi(action,method='GET',body=null,params={}){
   const session=await window.tmAuth.getSession();
   if(!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
@@ -4781,9 +5241,19 @@ async function cloudApi(action,method='GET',body=null,params={}){
     opt.headers['Content-Type']='application/json;charset=utf-8';
     opt.body=payload;
   }
-  const r=await fetch(u.toString(),opt);const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(j.error||('Erro HTTP '+r.status+' ao acessar o Supabase'));
-  return j;
+  const execute=async()=>{const r=await fetch(u.toString(),opt);const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||('Erro HTTP '+r.status+' ao acessar o Supabase'));
+    return j;
+  };
+  // Coalesce only concurrent identical authenticated reads. Never cache completed
+  // responses, share across sessions, or deduplicate writes.
+  if(method!=='GET'||body!==null)return execute();
+  u.searchParams.sort();
+  const key=session.access_token+'\n'+u.toString();
+  if(cloudPendingReads.has(key))return cloudPendingReads.get(key);
+  const pending=execute();cloudPendingReads.set(key,pending);
+  try{return await pending;}finally{if(cloudPendingReads.get(key)===pending)cloudPendingReads.delete(key);}
+
 }
 function cloudStateSnapshot(){const out={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('md_')&&!CLOUD_EXCLUDE.has(k))out[k]=localStorage.getItem(k)}return out}
 function cloudScheduleState(){if(!cloudReady||cloudHydrating)return;clearTimeout(cloudStateTimer);cloudStateTimer=setTimeout(()=>cloudSaveState().catch(e=>cloudMessage('Falha ao salvar configurações na nuvem: '+e.message,'err')),1200)}
@@ -4859,7 +5329,7 @@ async function cloudBootstrap(){
     cloudMessage(`Supabase conectado · ${remote.length} chamado(s) recuperado(s)${cache?.tickets?.length?` · ${cache.tickets.length} do cache local conferidos`:''}.`,'okc');
     // Nao reenviar tickets restaurados do cache durante a abertura.
     // Apenas uma sincronizacao bem-sucedida da API Movidesk autoriza gravar novas versoes.
-    await cloudSaveState();
+    try{await cloudSaveState()}catch(e){cloudMessage('Supabase conectado · chamados recuperados. Não foi possível salvar as configurações: '+e.message,'err')}
     return true;
   }catch(e){cloudReady=false;cloudHydrating=false;cloudMessage('Não foi possível conectar ao Supabase: '+e.message,'err');return false}
 }
@@ -4912,8 +5382,7 @@ try{const sv=JSON.parse(localStorage.getItem('md_rules')||'{}');RF.forEach(i=>{i
 $('autoMin').value=localStorage.getItem('md_auto')??'5';
 localStorage.removeItem('md_iakey'); localStorage.removeItem('md_iamode');
 lastToday=$('endDate').value;
-const monitoriaRecording=new URL(location.href).searchParams.get('monitoria_voice');
-showTab(/^\d{1,14}$/.test(monitoriaRecording||'')?'monitoria':'cfg');
+showTab('cfg');
 $('alarmMinDays').value=localStorage.getItem('md_alarm_days')||'7';
 showLiveEvents();
 Object.entries(MODS).forEach(([k,[t,d]])=>{
@@ -4921,23 +5390,29 @@ Object.entries(MODS).forEach(([k,[t,d]])=>{
   el.insertAdjacentHTML('afterbegin',`<div class="mh noprint"><div><h2>${t}</h2><p>${d}</p></div><form class="sb" onsubmit="doSearch('${k}');return false"><input id="q_${k}" type="search" placeholder="Buscar em ${t.toLowerCase()}" aria-label="Buscar em ${t}" oninput="clearTimeout(window._qt);window._qt=setTimeout(()=>doSearch('${k}'),350)"><button class="b" type="submit">Buscar</button><button class="s" type="button" onclick="clearSearch('${k}')">Limpar</button><span class="qc" id="qc_${k}"></span></form></div>`);
 });
 if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Chart.defaults.color='#667085'}
-(async()=>{ // recupera primeiro o banco central; o cache local entra como apoio e fonte de migração
-  const cloudOK=await cloudBootstrap();
-  if(!TK.size){
-    const c=await IDB.get('cache');
-    if(c&&c.tickets&&c.tickets.length){TK=new Map(c.tickets.map(t=>[String(t.id),t]));CF=c.cf||CF;lastSync=c.lastSync||0;lastFull=c.lastFull||0;lastSig=c.sig||'';}
+(async()=>{ // Cache-first: exibe os dados salvos antes das consultas de rede.
+  // Os dados do Movidesk e do Supabase continuam sendo atualizados em seguida.
+  const cached=await IDB.get('cache').catch(()=>null);
+  if(cached?.tickets?.length){
+    TK=new Map(cached.tickets.map(t=>[String(t.id),t]));
+    CF=cached.cf||CF;lastSync=cached.lastSync||0;lastFull=cached.lastFull||0;lastSig=cached.sig||'';
+    apiOn=true;
+    const list=[...TK.values()];
+    firstTicket=list.find(t=>(t.actions||[]).length)||list[0]||null;
+    build(list);start(`Dados locais (${TK.size} tickets)`);cacheLabel(cached.saved||Date.now());autoLabel();
+    log('Dados locais exibidos; verificando atualizações do Supabase e Movidesk.','okc');
   }
+  const cloudOK=await cloudBootstrap();
   if(TK.size){
     apiOn=true;const list=[...TK.values()];firstTicket=list.find(t=>(t.actions||[]).length)||list[0]||null;
-    build(list);start(`${cloudOK?'Supabase':'Dados locais'} (${TK.size} tickets)`);cacheLabel(Date.now());autoLabel();
-    await IDB.set('cache',{v:1,sig:lastSig,cf:CF,lastSync,lastFull,saved:Date.now(),tickets:list});
-    if(cloudOK)await cloudSaveTickets(list);
-    log(cloudOK?'Exibindo cache do Supabase até a consulta prioritária da API Movidesk finalizar.':'Dados locais disponíveis; tentando consultar a API Movidesk.','okc');
+    build(list);start(`${cloudOK?'Supabase':'Dados locais'} (${TK.size} tickets)`,!!cached?.tickets?.length);
+    cacheLabel(Date.now());autoLabel();
+    // Não reenviar os tickets restaurados durante a abertura. Somente uma
+    // sincronização confirmada da API Movidesk permite persistir mudanças.
+    if(cloudOK)log('Dados centrais atualizados; verificando alterações do Movidesk.','okc');
   }
-  // O cron no Supabase importa novos lotes mesmo com o navegador fechado.
-  // A interface consulta automaticamente os dados já importados.
   refreshDirectComparisons(false);
-  sync(true); // mantém sincronização legada do painel, sem alterar o cron direto
+  sync(true); // não altera cron, envio ou rastreamento de e-mails
 })();
 
         </script>
@@ -5042,6 +5517,80 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
           })();
         })();
         </script>
+<script id="sectorEntriesScript">
+(()=>{
+ const el=id=>document.getElementById(id);
+ const format=new Intl.NumberFormat('pt-BR');
+ const day=value=>value.split('-').reverse().join('/');
+ window.sectorEntriesInit=today=>{
+   const form=el('sectorEntriesForm');
+   const from=el('sectorEntriesFrom'),to=el('sectorEntriesTo');
+   const yesterday=new Date(today+'T12:00:00Z');
+   yesterday.setUTCDate(yesterday.getUTCDate()-1);
+   to.value=yesterday.toISOString().slice(0,10);
+   yesterday.setUTCDate(yesterday.getUTCDate()-6);
+   from.value=yesterday.toISOString().slice(0,10);
+   from.max=to.max=today;
+   form.addEventListener('submit',load);
+ };
+ async function load(event){
+   event.preventDefault();
+   const from=el('sectorEntriesFrom'),to=el('sectorEntriesTo'),button=el('sectorEntriesLoad');
+   const status=el('sectorEntriesStatus'),result=el('sectorEntriesResult');
+   if(button.disabled)return;
+   result.hidden=true;
+   if(from.value>to.value){status.textContent='A data inicial deve ser anterior ou igual à final.';return;}
+   from.disabled=to.disabled=button.disabled=true;
+   status.textContent='Consultando entradas e atividades…';
+   try{
+     const client=window.tmEmailAdminClient;
+     if(!client)throw Error('Faça login novamente para consultar o relatório.');
+     const {data,error}=await client.functions.invoke('audit-email-dispatch',{
+       body:{action:'sector_entries_report',from:from.value,to:to.value}
+     });
+     if(error){
+       const detail=await error.context?.json?.().catch(()=>null);
+       throw Error(detail?.error||'Não foi possível consultar o histórico.');
+     }
+     if(!data?.ok||!Array.isArray(data.rows))throw Error('O serviço retornou um relatório inválido.');
+     render(data);
+     status.textContent=day(data.from)+' a '+day(data.to)+(data.historyComplete?'':' · Histórico de entradas incompleto. Os números podem estar parciais.');
+     result.hidden=false;
+   }catch(error){status.textContent=error.message||'Não foi possível consultar o histórico.';}
+   finally{from.disabled=to.disabled=button.disabled=false;}
+ }
+ function render({rows,total,distinct}){
+   const kpis=el('sectorEntriesKpis'),bars=el('sectorEntriesBars'),body=el('sectorEntriesRows');
+   kpis.replaceChildren();
+   bars.replaceChildren();
+   body.replaceChildren();
+   for(const [label,value] of [['Soma por setor',total],['Chamados distintos',distinct]]){
+     const card=document.createElement('div'),heading=document.createElement('strong');
+     card.className='card';
+     heading.textContent=format.format(value);
+     card.append(heading,document.createElement('br'),label);
+     kpis.append(card);
+   }
+   const max=Math.max(1,...rows.map(row=>row.entries));
+   for(const {sector,entries,basis} of rows){
+     const row=body.insertRow();
+     row.insertCell().textContent=sector;
+     row.insertCell().textContent=basis;
+     row.insertCell().textContent=format.format(entries);
+     const bar=document.createElement('div'),label=document.createElement('div');
+     const track=document.createElement('div'),fill=document.createElement('div');
+     label.textContent=sector+' · '+format.format(entries);
+     track.style.cssText='height:10px;border-radius:5px;background:#e5edf6;overflow:hidden';
+     fill.style.cssText='height:100%;border-radius:5px;background:#226b9b';
+     fill.style.width=100*entries/max+'%';
+     track.append(fill);
+     bar.append(label,track);
+     bars.append(bar);
+   }
+   el('sectorEntriesTotal').textContent=format.format(total);
+ }
+})();
+</script>
 <script id="reportPreviewScript">
 (()=>{'use strict';
  const el=id=>document.getElementById(id); let loaded=false,latest=null,started=false,collaboratorNames=[];
@@ -5052,6 +5601,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
  window.previewInit=()=>{
    if(started)return;started=true;
    el('previewDate').value=zoneDate();
+   window.sectorEntriesInit(zoneDate());
    el('previewLoad').addEventListener('click',load);
    el('previewCopy').addEventListener('click',async()=>{
      const value=el('previewText').value;
@@ -5447,14 +5997,23 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
         const allow=x.allowed_report_types==null?'Regras atuais':x.allowed_report_types.length?x.allowed_report_types.map(k=>({general:'Geral',production_flow:'Fluxo Produção',ticket_followup:'Cobranças'}[k]||k)).join(', '):'Nenhum relatório';
         return `<tr><td>${esc(x.name)}</td><td>${esc(x.email)}<small style="display:block;color:var(--muted)">${esc(bound)}</small></td><td>${x.scope==='management'?(x.sectors?.length?'Gestão · '+esc(x.sectors.join(', ')):'Gestão · Todos'):esc(Array.isArray(x.sectors)&&x.sectors.length?x.sectors.join(', '):x.sector)}</td><td>${esc(Array.isArray(x.collaborator_names)&&x.collaborator_names.length?x.collaborator_names.join(', '):(x.collaborator_name||'Todos'))}</td><td>${esc(cadence||'—')}<small style="display:block;color:var(--muted)">${esc(allow)}</small></td><td>${x.active?'Sim':'Não'}</td><td><button type="button" class="s" data-email-edit="${esc(x.id)}">Editar</button></td></tr>`;
       }).join('')||'<tr><td colspan="7">Nenhum destinatário cadastrado.</td></tr>';
-      const logs=await client.from('audit_email_sector_dispatches').select('dispatch_key,recipient_id,report_kind,period_from,period_to,status,created_at,last_attempt_at,sent_at,attempt_count,error_message').order('created_at',{ascending:false}).limit(150);
+      const dateFrom=$('emailHistoryFrom').value,dateTo=$('emailHistoryTo').value;
+      if(dateFrom&&dateTo&&dateFrom>dateTo){say('A data inicial não pode ser maior que a final.');return;}
+      // Datas são interpretadas na zona de Brasília. O limite superior é exclusivo para incluir o dia final inteiro.
+      const dateNext=d=>{const v=new Date(d+'T12:00:00Z');v.setUTCDate(v.getUTCDate()+1);return v.toISOString().slice(0,10)};
+      const dateStart=dateFrom?dateFrom+'T00:00:00-03:00':null;
+      const dateEnd=dateTo?dateNext(dateTo)+'T00:00:00-03:00':null;
+      let logsQuery=client.from('audit_email_sector_dispatches').select('dispatch_key,recipient_id,report_kind,period_from,period_to,status,created_at,last_attempt_at,sent_at,attempt_count,error_message');
+      if(dateStart)logsQuery=logsQuery.gte('created_at',dateStart);
+      if(dateEnd)logsQuery=logsQuery.lt('created_at',dateEnd);
+      const logs=await logsQuery.order('created_at',{ascending:false}).limit(150);
             if(logs.error)throw logs.error;
       const items=logs.data||[];
       const time=v=>{if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?'—':d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})};
       const late=x=>x.status==='processing' && (Date.now()-Date.parse(x.last_attempt_at||x.created_at)>20*60000);
       const counts={sent:items.filter(x=>x.status==='sent').length,processing:items.filter(x=>x.status==='processing').length,failed:items.filter(x=>x.status==='failed').length,stalled:items.filter(late).length};
       const known=new Set(items.map(x=>String(x.recipient_id)));
-      const withoutRecord=records.filter(x=>x.active&&!known.has(String(x.id)));
+      const withoutRecord=(!dateFrom&&!dateTo)?records.filter(x=>x.active&&!known.has(String(x.id))):[];
       $('emailHistoryKpis').innerHTML=[['Enviados',counts.sent],['Em processo',counts.processing],['Falhas',counts.failed],['Aguardando conferência',withoutRecord.length],['Processo demorado',counts.stalled]].map(([label,n])=>'<div class="card"><small>'+esc(label)+'</small><h3>'+Number(n)+'</h3></div>').join('');
       const filter=$('emailHistoryFilter').value;
       const existing=items.filter(x=>!filter||x.status===filter).map(x=>{
@@ -5463,14 +6022,144 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
         const notes=x.status==='sent'?'Aceito pelo serviço de e-mail':x.status==='processing'?'Aguardando confirmação do provedor':String(x.error_message||'Não foi possível confirmar o envio');
         return '<tr><td>'+esc(time(x.created_at))+'</td><td>'+esc(records.find(r=>r.id===x.recipient_id)?.name||'Cadastro não encontrado')+'</td>'+
           '<td>'+esc(reportName)+'</td><td>'+esc(displayPeriodDate(x.period_from))+' a '+esc(displayPeriodDate(x.period_to))+'</td>'+
-          '<td>'+esc(statusLabel)+'</td><td>'+esc(time(x.sent_at))+'</td><td>'+esc(notes)+(x.attempt_count>1?' · '+Number(x.attempt_count)+' tentativas':'')+'</td></tr>';
+          '<td>'+esc(statusLabel)+'</td><td>'+esc(time(x.sent_at))+'</td><td>'+esc(notes)+(x.attempt_count>1?' · '+Number(x.attempt_count)+' tentativas':'')+(x.status==='failed'?'<br><button type="button" class="s" data-email-retry="'+esc(x.dispatch_key)+'">Revisar para reenviar</button>':'')+'</td></tr>';
       });
       const pending=(!filter||filter==='pending')?withoutRecord.map(x=>'<tr><td>—</td><td>'+esc(x.name)+'</td><td>'+esc(x.scope==='management'?'Gestão':'Setorial')+'</td><td>—</td><td>Pendente de registro</td><td>—</td><td>Nenhum envio encontrado entre os 150 registros consultados; verificar agendamento e período.</td></tr>'):[];
       $('emailDispatches').innerHTML=existing.concat(pending).join('')||'<tr><td colspan="7">Nenhum registro corresponde ao filtro.</td></tr>';
+      try{
+        let receiptQuery=client.from('audit_email_read_receipts').select('dispatch_key,source,recipient_name,recipient_email,subject,period_from,period_to,created_at,expires_at,delivered_at,first_opened_at');
+        if(dateStart)receiptQuery=receiptQuery.gte('created_at',dateStart);
+        if(dateEnd)receiptQuery=receiptQuery.lt('created_at',dateEnd);
+        const receipts=await receiptQuery.order('created_at',{ascending:false}).limit(150);
+        if(receipts.error)throw receipts.error;
+        $('emailReadReceipts').innerHTML=(receipts.data||[]).map(x=>{
+          const status=!x.delivered_at?'Envio não confirmado':x.first_opened_at?'Abertura detectada':'Sem abertura detectada';
+          const origin=x.source==='test'?'Teste manual':x.source==='ticket_charge'?'Cobrança manual':String(x.dispatch_key||'').startsWith('manual-test:')?'Relatório manual':x.source==='triage'?'Triagem automática':'Relatório automático';
+          const period=x.period_from&&x.period_to?displayPeriodDate(x.period_from)+' a '+displayPeriodDate(x.period_to):'Conforme relatório';
+          return '<tr><td>'+esc(x.recipient_name)+'<small style="display:block">'+esc(x.recipient_email)+'</small></td><td>'+esc(origin)+'</td><td>'+esc(x.subject)+'</td><td>'+esc(period)+'</td><td>'+esc(time(x.delivered_at))+'</td><td>'+esc(time(x.first_opened_at))+'</td><td>'+esc(status)+'</td></tr>';
+        }).join('')||'<tr><td colspan="7">Nenhum envio monitorado encontrado para o período. O acompanhamento de aberturas começa nos novos envios; relatórios antigos não serão reenviados.</td></tr>';
+      }catch(e){$('emailReadReceipts').innerHTML='<tr><td colspan="7">Não foi possível consultar as confirmações de leitura. Atualize novamente em instantes.</td></tr>';console.warn('Consulta de confirmações indisponível');}
       loaded=true;say('Cadastros carregados. O envio automático precisa estar ativado no Supabase.');
       try{await loadMovideskDirectory(true)}catch(err){console.warn('Diretório do Movidesk indisponível:',err)}
     }catch(e){say('Não foi possível carregar: '+e.message)}finally{loading=false}
   }
+  
+  const matrixStatus=t=>{$('emailMatrixStatus').textContent=t};
+  const matrixNorm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const keilaProductionId='a5329710-dd63-4bfd-bbd3-dc23e0efc8f0';
+  const matrixProduction=r=>String(r.id)===keilaProductionId&&
+    String(r.email||'').toLowerCase()==='inteligencia.gerencia@arquem.com.br';
+  // This specific management-scoped recipient is a Production Flow report, not
+  // a general management report. Display it in the sector table without mutating scope.
+  const matrixScope=r=>matrixProduction(r)?'production_flow':r.scope==='management'?'management':'sector';
+  const matrixCheck=(key,value,name)=>'<label><input type="checkbox" data-matrix="'+key+'" '+(value?'checked ':'')+'aria-label="'+esc(key+' de '+name)+'"></label>';
+  function matrixSectorsPicker(r){
+    const selected=Array.isArray(r.sectors)&&r.sectors.length?r.sectors:(r.sector?[r.sector]:[]);
+    const names=[...new Set([...movideskGroups.keys(),...selected])].filter(Boolean).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    if(!names.length)return '<span style="font-size:12px">Diretório indisponível. Clique em Atualizar.</span>';
+    return '<details data-matrix-sector-picker style="min-width:190px"><summary style="cursor:pointer">'+esc(selected.length?selected.join(', '):'Selecionar setores')+'</summary>'+
+      '<div style="padding:8px;max-height:210px;overflow-y:auto;display:grid;gap:5px">'+
+      names.map(name=>'<label style="display:flex;gap:7px;align-items:center"><input type="checkbox" data-matrix-sector value="'+esc(name)+'" '+(selected.includes(name)?'checked':'')+'>'+esc(name)+'</label>').join('')+
+      '</div></details>';
+  }
+  function matrixRender(){
+    const term=matrixNorm($('emailMatrixSearch').value);
+    const matches=records.filter(r=>[r.name,r.email,r.collaborator_name,(r.collaborator_names||[]).join(' '),...(r.sectors||[])].some(t=>matrixNorm(t).includes(term)));
+    const render=r=>{
+      const id=esc(r.id),old=r.allowed_report_types==null;
+      const general=old||(Array.isArray(r.allowed_report_types)&&r.allowed_report_types.includes('general'));
+      const isProduction=matrixProduction(r);
+      const isManagement=matrixScope(r)==='management'||isProduction;
+      const sectorLabels=Array.isArray(r.sectors)&&r.sectors.length?r.sectors.join(', '):r.sector;
+      return '<tr data-matrix-id="'+id+'"><td><strong>'+esc(r.name)+'</strong><small style="display:block;color:var(--muted)">'+esc(r.email)+'</small></td>'+
+        '<td>'+(isManagement?esc(sectorLabels||'Setores do cadastro (editar em Detalhes)'):matrixSectorsPicker(r))+'</td>'+
+        '<td>'+(isProduction?
+          matrixCheck('production_flow',(r.allowed_report_types||[]).includes('production_flow'),r.name)+' Fluxo da Produção':
+          matrixCheck('general',general,r.name)+' '+(isManagement?'Gerencial':'Setorial'))+'</td>'+
+        '<td>'+matrixCheck('daily_enabled',r.daily_enabled,r.name)+'</td><td>'+matrixCheck('weekly_enabled',r.weekly_enabled,r.name)+'</td>'+
+        '<td>'+matrixCheck('monthly_enabled',r.monthly_enabled,r.name)+'</td><td>'+matrixCheck('annual_enabled',r.annual_enabled,r.name)+'</td>'+
+        '<td>'+matrixCheck('active',r.active,r.name)+'</td>'+
+        '<td><button type="button" class="s" data-matrix-save="'+id+'">Salvar</button> <button type="button" class="s" data-matrix-edit="'+id+'">Detalhes</button></td></tr>';
+    };
+    const mgmt=matches.filter(r=>matrixScope(r)==='management');
+    const sector=matches.filter(r=>matrixScope(r)!=='management');
+    $('emailMatrixManagementRows').innerHTML=mgmt.map(render).join('')||'<tr><td colspan="9">Nenhum destinatário gerencial cadastrado.</td></tr>';
+    $('emailMatrixSectorRows').innerHTML=sector.map(render).join('')||'<tr><td colspan="9">Nenhum destinatário setorial cadastrado.</td></tr>';
+    matrixStatus(mgmt.length+' cadastro(s) gerenciais e '+sector.length+' setoriais/fluxo da Produção. Keila (Fluxo da Produção) aparece na tabela setorial; o cadastro gerencial dela permanece separado.');
+  }
+  $('emailMatrixOpen').addEventListener('click',async()=>{
+    const p=$('emailMatrixPanel'),open=p.classList.contains('hide');
+    p.classList.toggle('hide',!open);
+    $('emailMatrixOpen').textContent=open?'Fechar permissões':'Permissões por colaborador';
+    if(open){await reload();matrixRender();p.scrollIntoView({behavior:'smooth',block:'start'});}
+  });
+  $('emailMatrixSearch').addEventListener('input',matrixRender);
+  $('emailMatrixRefresh').addEventListener('click',async()=>{await reload();matrixRender()});
+  $('emailMatrixNew').addEventListener('click',async()=>{
+    try{
+      await verify();
+      $('emailAdminPanel').classList.remove('hide');$('emailNew').click();
+      $('emailAdminPanel').scrollIntoView({behavior:'smooth',block:'start'});
+    }catch(e){matrixStatus('Não foi possível abrir cadastro: '+(e.message||e));}
+  });
+  $('emailMatrixPanel').addEventListener('change',event=>{
+    const input=event.target.closest('[data-matrix-sector]');
+    if(!input)return;
+    const picker=input.closest('[data-matrix-sector-picker]');
+    const values=[...picker.querySelectorAll('[data-matrix-sector]:checked')].map(x=>x.value);
+    picker.querySelector('summary').textContent=values.length?values.join(', '):'Selecionar setores';
+  });
+  $('emailMatrixPanel').addEventListener('click',async e=>{
+    const edit=e.target.closest('[data-matrix-edit]');
+    if(edit){
+      $('emailAdminPanel').classList.remove('hide');
+      $('emailRecipients').querySelector('[data-email-edit="'+edit.dataset.matrixEdit+'"]')?.click();
+      return;
+    }
+    const button=e.target.closest('[data-matrix-save]');
+    if(!button)return;
+    const id=button.dataset.matrixSave,row=button.closest('[data-matrix-id]');
+    const existing=records.find(r=>String(r.id)===id);
+    if(!existing){matrixStatus('Cadastro não encontrado; atualize a matriz.');return;}
+    button.disabled=true;
+    try{
+      await verify();
+      const checked=k=>!!row.querySelector('[data-matrix="'+k+'"]:checked');
+      if(!['daily_enabled','weekly_enabled','monthly_enabled','annual_enabled'].some(checked))
+        throw Error('Marque pelo menos uma frequência.');
+      const production=matrixProduction(existing);
+      const management=existing.scope==='management';
+      const selected=management?(Array.isArray(existing.sectors)?existing.sectors:[]):
+        [...row.querySelectorAll('[data-matrix-sector]:checked')].map(x=>x.value);
+      if(!management){
+        if(!movideskGroups.size)throw Error('Diretório Movidesk não carregado. Atualize o cadastro.');
+        if(!selected.length)throw Error('Marque ao menos um setor para o relatório setorial.');
+        if(!selected.every(x=>movideskGroups.has(x)))throw Error('Setor não está no diretório atual do Movidesk.');
+      }
+      if((checked('monthly_enabled')||checked('annual_enabled'))&&!selected.length&&!management)
+        throw Error('Fechamento mensal/anual exige setores selecionados.');
+      const prev=Array.isArray(existing.allowed_report_types)?existing.allowed_report_types:['ticket_followup'];
+      // A matriz controla somente os relatórios padrão, nunca retira permissões especiais.
+      const types=prev.filter(t=>production?t!=='production_flow':t!=='general');
+      if(production){
+        if(checked('production_flow'))types.push('production_flow');
+      }else if(checked('general'))types.push('general');
+      const payload={allowed_report_types:[...new Set(types)],
+        daily_enabled:checked('daily_enabled'),weekly_enabled:checked('weekly_enabled'),
+        monthly_enabled:checked('monthly_enabled'),annual_enabled:checked('annual_enabled'),
+        active:checked('active'),updated_at:new Date().toISOString()};
+      if(!management){
+        payload.sector=selected[0];payload.sectors=selected;
+      }
+      const {data,error}=await client.from('audit_email_recipients').update(payload)
+        .eq('id',id).eq('updated_at',existing.updated_at).select('id');
+      if(error)throw error;
+      if(!data?.length)throw Error('Cadastro alterado por outro administrador. Atualize antes de salvar.');
+      matrixStatus('Permissões '+(production?'Fluxo da Produção':management?'gerenciais':'setoriais')+' de '+existing.name+' salvas. Nenhum e-mail enviado.');
+      await reload();matrixRender();
+    }catch(err){matrixStatus('Não foi possível salvar: '+(err.message||err));}
+    finally{button.disabled=false;}
+  });
   // Módulo de liberação: altera somente allowed_report_types após validação de administrador.
   const releaseSay=message=>{$('emailReleaseStatus').textContent=message};
   const flowRecipientId='a5329710-dd63-4bfd-bbd3-dc23e0efc8f0';
@@ -5541,7 +6230,41 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
   $('emailCoverageRefresh').addEventListener('click',()=>loadMovideskDirectory(true).catch(err=>{$('emailCoverageSummary').textContent='Erro ao consultar cobertura: '+(err?.message||err)}));
   $('emailNew').addEventListener('click',reset);
   $('emailReload').addEventListener('click',reload);
+  $('emailMonitoringOpen').addEventListener('click',()=>{$('emailMonitoringPanel').scrollIntoView({behavior:'smooth',block:'start'});reload()});
   $('emailHistoryRefresh').addEventListener('click',reload);
+  $('emailHistoryFrom').addEventListener('change',reload);
+  $('emailHistoryTo').addEventListener('change',reload);
+  $('emailHistoryClearDates').addEventListener('click',()=>{$('emailHistoryFrom').value='';$('emailHistoryTo').value='';reload()});
+  let retryReview=null,retryBusy=false;
+  $('emailFailedReview').addEventListener('click',()=>{$('emailHistoryFilter').value='failed';reload()});
+  $('emailRetryCancel').addEventListener('click',()=>{if(!retryBusy)$('emailRetryDialog').close()});
+  $('emailRetryDialog').addEventListener('cancel',e=>{if(retryBusy)e.preventDefault()});
+  $('emailDispatches').addEventListener('click',async e=>{
+    const button=e.target.closest('[data-email-retry]');if(!button||retryBusy)return;
+    retryBusy=true;retryReview=null;button.disabled=true;
+    $('emailRetrySend').disabled=true;$('emailRetryStatus').textContent='Recalculando e conferindo permissões...';
+    $('emailRetrySummary').textContent='';$('emailRetryPreview').srcdoc='';$('emailRetryDialog').showModal();
+    try{
+      await verify();const key=button.dataset.emailRetry;
+      const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'failed_report_review',dispatchKey:key}});
+      if(error||data?.ok!==true)throw Error(data?.error||error?.message||'Revisão indisponível');
+      retryReview={key,token:data.reviewToken};
+      $('emailRetrySummary').textContent=data.recipient+' — '+data.subject;
+      $('emailRetryPreview').srcdoc=data.html;$('emailRetryStatus').textContent=data.notice;
+      $('emailRetrySend').disabled=false;
+    }catch(ex){$('emailRetryStatus').textContent='Reenvio bloqueado: '+ex.message;}
+    finally{retryBusy=false;button.disabled=false;}
+  });
+  $('emailRetrySend').addEventListener('click',async()=>{
+    if(retryBusy||!retryReview)return;retryBusy=true;$('emailRetrySend').disabled=true;
+    try{
+      await verify();$('emailRetryStatus').textContent='Validando anexos e enviando...';
+      const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'failed_report_send',dispatchKey:retryReview.key,reviewToken:retryReview.token,confirmSend:true}});
+      if(error||data?.ok!==true)throw Error(data?.error||error?.message||'Envio não confirmado');
+      $('emailRetryStatus').textContent='Relatório aceito pelo serviço de e-mail. Confira a caixa de entrada.';
+    }catch(ex){$('emailRetryStatus').textContent='Envio não confirmado: '+ex.message+' Revise o registro antes de tentar novamente.';}
+    finally{retryReview=null;retryBusy=false;await reload();}
+  });
   $('emailHistoryFilter').addEventListener('change',reload);
   const officialDate=$('emailOfficialReferenceDate');
   if(officialDate){
@@ -5767,7 +6490,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
  }
  function paintVoice(v,error){
    const m=v?.support?.configured?v.support.metrics:null;
-   el('sqVoiceKpis').innerHTML=m?[['Ligações do Suporte',m.total],['Atendidas',m.answered],['Não atendidas',m.unanswered],['TMA real',sec(m.tmaSeconds)],['TME da fila',sec(v.queue?.tmeSeconds)]].map(([label,value])=>'<div class="card"><div class="subtle">'+escape(label)+'</div><h3>'+escape(value??'—')+'</h3></div>').join(''):'';
+   el('sqVoiceKpis').innerHTML=m?[['Ligações do Suporte',m.total],['Atendidas',m.answered],['Não atendidas',m.unanswered],['TMA real'+(m.tmaMissingSamples?' · parcial ('+m.tmaSamples+'/'+m.answered+' chamadas)':''),sec(m.tmaSeconds)],['TME da fila'+(v.queue?.tmeSeconds!=null&&v.queue?.missingWaitSamples>0?' · parcial ('+v.queue.waitSampleCount+'/'+v.queue.calls+' chamadas)':''),sec(v.queue?.tmeSeconds)]].map(([label,value])=>'<div class="card"><div class="subtle">'+escape(label)+'</div><h3>'+escape(value??'—')+'</h3></div>').join(''):'';
    el('sqVoiceStatus').textContent=error?'Voz indisponível: '+error:(m?'Dados reais da Zenvia no mesmo período selecionado. Contagem e TMA restritos aos ramais homologados do Suporte; TME referente à fila configurada.':'Ramais do Suporte ainda não homologados.');
  }
  const table=(id,rows)=>{el(id).querySelector('tbody').innerHTML=rows.join('')||'<tr><td colspan="8">Nenhum registro para o período.</td></tr>'};
@@ -6216,11 +6939,11 @@ window.clientImpactInit=()=>{
    const rows=[
     ['Recebidas · conta Zenvia',x.inbound],['Efetuadas · conta Zenvia',x.outbound],['Total de ligações · conta Zenvia',x.total],
     ['Atendidas',x.answered],['Não atendidas',x.unanswered],['Em andamento',x.inProgress],['Não classificadas',x.unclassified],
-    ['TMA real',fmtSeconds(x.tmaSeconds)],['Tempo total falado',fmtSeconds(x.talkSeconds)],
-    ['TME da fila',fmtSeconds(x.tmeSeconds)],
+    ['TMA real'+(x.tmaMissingSamples?' · parcial ('+x.tmaSamples+'/'+x.answered+' chamadas)':''),fmtSeconds(x.tmaSeconds)],['Tempo falado '+(x.talkCoverageComplete?'total':'identificado · parcial'),fmtSeconds(x.tmaSamples>0?x.talkSeconds:null)],
+    ['TME da fila'+(x.queue?.tmeSeconds!=null&&x.queue?.missingWaitSamples>0?' · parcial ('+x.queue.waitSampleCount+'/'+x.queue.calls+' chamadas)':''),fmtSeconds(x.tmeSeconds)],
     ['Suporte · ligações por ramais homologados',supportK?.total??'Não homologado'],
     ['Suporte · atendidas',supportK?.answered??'Não homologado'],
-    ['Suporte · TMA',supportK?fmtSeconds(supportK.tmaSeconds):'Não homologado']
+    ['Suporte · TMA'+(supportK?.tmaMissingSamples?' · parcial ('+supportK.tmaSamples+'/'+supportK.answered+' chamadas)':''),supportK?fmtSeconds(supportK.tmaSeconds):'Não homologado']
    ];
    for(const [label,value] of rows){const box=document.createElement('div');box.className='card';
     const text=document.createElement('div');text.className='subtle';text.textContent=label;
@@ -6229,7 +6952,7 @@ window.clientImpactInit=()=>{
    renderRows('zvDays',d.byDay||[],['date','total','answered','unanswered','inProgress','unclassified']);
    renderRows('zvExtensions',d.byExtension||[],['name','total','answered','unanswered','inProgress','unclassified']);
    const queue=d.queue||{};
-   el('zvStatus').textContent='Fonte: API Zenvia Voice · '+start+' a '+end+' · '+(x.total||0)+' chamadas na conta. '+(support.configured?'Recorte do Suporte: ramais homologados.':'Recorte do Suporte pendente: configurar ramais homologados no servidor. ')+(queue.configured?'Fila configurada: '+(queue.calls??0)+' chamadas; '+(queue.waitSampleCount??0)+' amostras válidas de espera.':'TME pendente: configure o ID da fila de Suporte no servidor.');
+   el('zvStatus').textContent=(x.tmaMissingSamples?'⚠ '+x.tmaMissingSamples+' ligação(ões) atendida(s) sem duração falada: TMA e tempo identificado são PARCIAIS. ':'')+'Fonte: API Zenvia Voice · '+start+' a '+end+' · '+(x.total||0)+' chamadas na conta. '+(support.configured?'Recorte do Suporte: ramais homologados.':'Recorte do Suporte pendente: configurar ramais homologados no servidor. ')+(queue.configured?'Fila configurada: '+(queue.calls??0)+' chamadas; '+(queue.waitSampleCount??0)+' amostras válidas de espera.':'TME pendente: configure o ID da fila de Suporte no servidor.');
   }catch(e){reset();el('zvStatus').textContent='Métricas indisponíveis: '+e.message;}
   finally{loading=false;button.disabled=false;}
  }
@@ -6311,10 +7034,231 @@ window.clientImpactInit=()=>{
   }
   finally{button.disabled=false;}
  }
+
+ let reconcileDataset=null;
+ let reconcileDirectory={sectors:[],employees:[]};
+ function fillReconciliationPeople(){
+  const rows=reconcileDirectory.employees;
+  const sector=el('zvReconcileSector'),employee=el('zvReconcileEmployee');
+  const oldSector=sector.value,oldEmployee=employee.value;
+  const sectors=reconcileDirectory.sectors;
+  sector.replaceChildren(new Option('Todos os setores',''));
+  for(const name of sectors)sector.add(new Option(name,name));
+  sector.value=sectors.includes(oldSector)?oldSector:'';
+  const employees=[...new Set(rows.filter(r=>!sector.value||r.teams.includes(sector.value))
+   .map(r=>r.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  employee.replaceChildren(new Option('Todos os funcionários',''));
+  for(const name of employees)employee.add(new Option(name,name));
+  employee.value=employees.includes(oldEmployee)?oldEmployee:'';
+}
+async function loadReconciliationPeople(){
+  const button=el('zvReconcilePeopleRefresh'),status=el('zvReconcilePeopleStatus');
+  button.disabled=true;status.textContent='Carregando setores e funcionários do Movidesk...';
+  try{
+   const session=await window.tmAuth?.getSession?.();
+   if(!session?.access_token)throw Error('Faça login novamente');
+   const response=await fetch('/api/voice-reconciliation?action=directory',{
+    headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});
+   const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'Cadastro indisponível');
+   if(!Array.isArray(data.sectors)||!Array.isArray(data.employees))throw Error('Cadastro inválido');
+   reconcileDirectory=data;fillReconciliationPeople();showReconciliation();
+   status.textContent=data.sectors.length+' setores e '+data.employees.length+' funcionários ativos carregados do Movidesk.';
+   if(!data.employees.length)status.textContent='Nenhum agente ativo encontrado no cadastro do Movidesk.';
+  }catch(e){status.textContent='Cadastro indisponível: '+e.message;}
+  finally{button.disabled=false;}
+ }
+function recordingPage(r){return r.recordingState==='informada'&&/^[1-9]\d{0,14}$/.test(String(r.callId||''))?'https://central-auditoria-iota.vercel.app/?uraRecording='+encodeURIComponent(r.callId):'';}
+ function appendRecordingCell(tr,r){const td=document.createElement('td'),href=recordingPage(r);if(href){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Ouvir gravação';td.appendChild(a);}else td.textContent='Não informada';tr.appendChild(td);}
+ function showMonthlyReconciliation(){
+  const root=el('zvMonthlyRows');root.replaceChildren();el('zvMonthlyCsv').disabled=!reconcileDataset;
+  if(!reconcileDataset)return;
+  for(const g of UraPeriods.monthly(reconcileDataset)){const tr=document.createElement('tr');for(const v of [UraPeriods.label(g.month),g.total,g.confirmed,g.possible,g.ambiguous,g.unlinked,g.recorded,g.canceled])addCell(tr,v);root.appendChild(tr);}
+ }
+ function downloadMonthlyReconciliation(){
+  if(!reconcileDataset)return;
+  const lines=[['ARQUEM SISTEMAS / Central de Auditoria'],['Conciliação URA por mês',reconcileDataset.from,reconcileDataset.to],['Mês','Ligações','Vínculos confirmados','Possíveis','Ambíguas','Sem vínculo','Com gravação','Canceladas/abandonadas'],
+   ...UraPeriods.monthly(reconcileDataset).map(g=>[UraPeriods.label(g.month),g.total,g.confirmed,g.possible,g.ambiguous,g.unlinked,g.recorded,g.canceled])];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(row=>row.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='ura-resumo-mensal-'+reconcileDataset.from+'-'+reconcileDataset.to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
+function buildUnlinkedReport(data){
+  const records=data?.records||[];
+  const missing=records.filter(r=>r.reconciliation==='sem_vinculo_identificado').sort((a,b)=>String(a.startedAt).localeCompare(String(b.startedAt)));
+  const day=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):'Não informado';
+  const timeFormatter=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
+  const at=value=>{const t=Date.parse(value||'');return Number.isFinite(t)
+   ?timeFormatter.format(t):'Não informado';};
+  const labels={atendida:'Atendida',nao_atendida:'Não atendida',abandonada_ou_cancelada:'Abandonada/cancelada',em_andamento:'Em andamento',indeterminada:'Indeterminada'};
+  const recordingLabels={informada:'Gravação informada',nao_informada:'Sem referência de gravação',desconhecida:'Não informado pela API'};
+  const duration=v=>v===null||v===undefined||!Number.isFinite(v)?'Não informado':Math.floor(v/3600).toString().padStart(2,'0')+':'+Math.floor(v%3600/60).toString().padStart(2,'0')+':'+(v%60).toString().padStart(2,'0');
+  return {total:records.length,count:missing.length,records:missing,
+   evidence:[['Com gravação informada',missing.filter(r=>r.recordingState==='informada').length],
+    ['Sem referência de gravação',missing.filter(r=>r.recordingState==='nao_informada').length],
+    ['Gravação não informada pela API',missing.filter(r=>!['informada','nao_informada'].includes(r.recordingState)).length],
+    ['Canceladas/abandonadas',missing.filter(r=>r.status==='abandonada_ou_cancelada').length],
+    ['Atendidas (não comprova fim da URA)',missing.filter(r=>r.status==='atendida').length],
+    ['Não atendidas',missing.filter(r=>r.status==='nao_atendida').length],
+    ['Conclusão da URA não comprovada',missing.length]],
+   summary:'Das '+records.length+' ligações consultadas, '+missing.length+' ficaram sem vínculo identificado com chamado do Movidesk.',
+   period:'Período: '+day(data?.from)+' a '+day(data?.to),
+   headers:['Nº','Data e horário (Brasília)','ID Zenvia','Telefone mascarado','Situação da ligação','Gravação','Duração total','Tempo falado','Ramal informado','Conclusão da URA','Resultado do cruzamento','Mês','Link da gravação (acesso autenticado)'],
+   rows:missing.map((r,i)=>[i+1,at(r.startedAt),r.callId||'Não informado',r.phoneMasked||'Indisponível',labels[r.status]||'Indeterminada',
+    recordingLabels[r.recordingState]||recordingLabels.desconhecida,duration(r.durationSeconds),duration(r.talkSeconds),
+    r.extensionReported===true?'Sim':r.extensionReported===false?'Não':'Não informado','Não comprovada pela API','Sem vínculo identificado',UraPeriods.label(UraPeriods.month(r)),recordingPage(r)])};
+ }
+ function showUnlinkedReport(){
+  const card=el('zvUnlinkedReport'),root=el('zvUnlinkedRows');root.replaceChildren();el('zvUnlinkedEvidence').replaceChildren();
+  card.style.display=reconcileDataset?'':'none';el('zvUnlinkedCsv').disabled=!reconcileDataset;
+  el('zvUnlinkedXlsx').disabled=!reconcileDataset;
+  if(!reconcileDataset)return;
+  const report=buildUnlinkedReport(reconcileDataset);
+  el('zvUnlinkedSummary').textContent=report.summary;
+  el('zvUnlinkedPeriod').textContent=report.period;
+  for(const [label,value] of report.evidence){const box=document.createElement('div');box.className='kpi';const title=document.createElement('div');title.textContent=label;const strong=document.createElement('strong');strong.textContent=String(value);box.append(title,strong);el('zvUnlinkedEvidence').appendChild(box);}
+  for(const row of report.rows){const tr=document.createElement('tr');for(const v of row.slice(0,-1))addCell(tr,v);const td=document.createElement('td');if(row.at(-1)){const a=document.createElement('a');a.href=row.at(-1);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Ouvir gravação';td.appendChild(a);}else td.textContent='Não informada';tr.appendChild(td);root.appendChild(tr);}
+  if(!report.count){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=report.headers.length;td.textContent='Nenhuma ligação sem vínculo identificado neste período.';tr.appendChild(td);root.appendChild(tr);}
+ }
+ function downloadUnlinkedReport(){
+  if(!reconcileDataset)return;
+  const report=buildUnlinkedReport(reconcileDataset);
+  const q=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+  const lines=[['ARQUEM SISTEMAS / Central de Auditoria'],['Ligações da URA sem vínculo identificado'],[report.period],
+   [report.summary],...report.evidence,['Gravação e cancelamento são independentes. Atendimento, duração e ramal não comprovam conclusão da URA.'],['Sem vínculo não comprova ausência de chamado. Lista completa do período, sem filtros de setor ou funcionário.'],report.headers,...report.rows];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(row=>row.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='ura-sem-vinculo-'+reconcileDataset.from+'-'+reconcileDataset.to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
+ function buildUnlinkedWorkbook(data,X){
+  const report=buildUnlinkedReport(data),wb=X.utils.book_new();
+  wb.Props={Title:'Ligações URA sem vínculo — por mês e situação',Author:'ARQUEM SISTEMAS',Company:'ARQUEM SISTEMAS'};
+  const header=['Mês',...report.headers.slice(0,11),'Link da gravação'];
+  const prefix=title=>[['ARQUEM SISTEMAS / Central de Auditoria'],[title],[report.period],[report.summary],['Somente ligações sem vínculo identificado. Atendimento não comprova conclusão da URA.'],[]];
+  function append(name,title,headers,rows){
+   const matrix=[...prefix(title),headers,...rows],ws=X.utils.aoa_to_sheet(matrix);
+   ws['!cols']=headers.map((h,i)=>({wch:i===2?24:Math.min(36,Math.max(14,h.length+3))}));
+   ws['!merges']=[0,1,2,3,4].map(r=>({s:{r,c:0},e:{r,c:headers.length-1}}));
+   ws['!autofilter']={ref:X.utils.encode_range({s:{r:6,c:0},e:{r:Math.max(6,matrix.length-1),c:headers.length-1}})};
+   for(let i=7;i<matrix.length;i++){const value=matrix[i].at(-1);if(typeof value==='string'&&value.startsWith('https://central-auditoria-iota.vercel.app/?uraRecording=')){const cell=ws[X.utils.encode_cell({r:i,c:headers.length-1})];cell.l={Target:value,Tooltip:'Ouvir gravação — acesso administrativo na Central'};cell.v='Ouvir gravação';}}
+   X.utils.book_append_sheet(wb,ws,name);
+  }
+  const allMissing={...data,records:report.records};
+  const monthly=UraPeriods.monthly(allMissing).map(g=>{
+   const rows=report.records.filter(r=>UraPeriods.month(r)===g.month);
+   return [UraPeriods.label(g.month),rows.length,rows.filter(r=>r.status==='atendida').length,rows.filter(r=>r.status==='nao_atendida').length,rows.filter(r=>r.status==='abandonada_ou_cancelada').length,rows.filter(r=>r.recordingState==='informada').length,rows.filter(r=>!['atendida','nao_atendida','abandonada_ou_cancelada'].includes(r.status)).length];
+  });
+  append('Resumo mensal','Resumo mensal — ligações sem vínculo',['Mês','Sem vínculo','Atendidas','Não atendidas','Canceladas/abandonadas','Com gravação','Outras situações'],monthly);
+  const reviewMonthly=UraPeriods.monthly(data).map(g=>{
+   const rows=data.records.filter(r=>UraPeriods.month(r)===g.month);
+   const ids=rows.filter(r=>r.reconciliation==='vinculado').length;
+   const rec=rows.filter(r=>r.reconciliation==='vinculado_gravacao').length;
+   const pending=rows.filter(r=>!['vinculado','vinculado_gravacao'].includes(r.reconciliation));
+   return [UraPeriods.label(g.month),rows.length,ids,rec,rows.length?ids/rows.length:null,pending.length,
+    pending.filter(r=>r.status==='atendida').length,pending.filter(r=>r.recordingState==='informada').length,
+    pending.filter(r=>r.status==='abandonada_ou_cancelada').length];
+  });
+  const evidenceHeaders=['Mês','Total','ID confirmado','Por gravação','Taxa por ID','Revisão pendente','Pendentes atendidas','Pendentes com gravação','Pendentes canceladas/abandonadas'];
+  const evidenceMatrix=[['ARQUEM SISTEMAS / Central de Auditoria'],['Evidências de conciliação — todas as ligações'],[report.period],['Gravação é evidência adicional; telefone e horário são hipóteses.'],['Pendências por situação e gravação podem se sobrepor. Dados sem vínculo não comprovam ausência de chamado.'],[],evidenceHeaders,...reviewMonthly];
+  const evidenceSheet=X.utils.aoa_to_sheet(evidenceMatrix);
+  evidenceSheet['!cols']=evidenceHeaders.map(h=>({wch:Math.min(36,Math.max(15,h.length+2))}));
+  evidenceSheet['!merges']=[0,1,2,3,4].map(r=>({s:{r,c:0},e:{r,c:evidenceHeaders.length-1}}));
+  for(let r=7;r<evidenceMatrix.length;r++){const cell=evidenceSheet[X.utils.encode_cell({r,c:4})];if(cell)cell.z='0.0%';}
+  evidenceSheet['!autofilter']={ref:X.utils.encode_range({s:{r:6,c:0},e:{r:Math.max(6,evidenceMatrix.length-1),c:evidenceHeaders.length-1}})};
+  X.utils.book_append_sheet(wb,evidenceSheet,'Evidências por mês');
+
+  const groups=[['Atendidas','Ligações atendidas sem vínculo',r=>r.status==='atendida'],['Não atendidas e canceladas','Não atendidas, canceladas e abandonadas sem vínculo',r=>['nao_atendida','abandonada_ou_cancelada'].includes(r.status)]];
+  if(report.records.some(r=>!['atendida','nao_atendida','abandonada_ou_cancelada'].includes(r.status)))groups.push(['Outras situações','Outras situações sem vínculo',r=>!['atendida','nao_atendida','abandonada_ou_cancelada'].includes(r.status)]);
+  for(const [name,title,accept] of groups){const rows=report.rows.filter((row,i)=>accept(report.records[i])).map(row=>[row[11],...row.slice(0,11),row[12]]);append(name,title+' — ordenadas por mês',header,rows);}
+  return wb;
+ }
+ function downloadUnlinkedWorkbook(){
+  if(!reconcileDataset)return;
+  if(!window.XLSX){alert('A biblioteca de Excel não carregou. Atualize a página e tente novamente.');return;}
+  XLSX.writeFile(buildUnlinkedWorkbook(reconcileDataset,XLSX),'ura-sem-vinculo-por-mes-'+reconcileDataset.from+'-'+reconcileDataset.to+'.xlsx');
+ }
+function showReconciliation(){
+  const root=el('zvReconcileRows');root.replaceChildren();
+  const data=reconcileDataset;if(!data)return;
+  const names={vinculado:'Confirmado por ID',vinculado_gravacao:'Vínculo por gravação Zenvia',possivel_vinculo:'Possível vínculo (telefone e horário)',sem_vinculo_identificado:'Sem vínculo identificado',ambiguo:'Ambíguo',ticket_ja_utilizado:'Chamado já vinculado a outra ligação',dados_insuficientes:'Dados insuficientes',atendida:'Atendida',nao_atendida:'Não atendida',abandonada_ou_cancelada:'Abandonada/cancelada',em_andamento:'Em andamento',indeterminada:'Indeterminada',id:'ID explícito',gravacao:'Referência da gravação',telefone_horario_evento:'Telefone + horário da ação'};
+  const filter=el('zvReconcileFilter').value;
+  const sector=el('zvReconcileSector').value,employee=el('zvReconcileEmployee').value;
+  const rows=(data.records||[]).filter(r=>(filter==='all'||r.reconciliation===filter)&&(!sector||r.sector===sector)&&(!employee||r.employee===employee));
+  for(const r of rows){
+   const tr=document.createElement('tr');
+   for(const v of [r.startedAt,r.callId,r.phoneMasked,names[r.status]||r.status,names[r.reconciliation]||r.reconciliation,r.ticketId,r.sector||'Não identificado',r.employee||'Não identificado',(r.movideskTelephonyOrigins||[]).join(', ')||'—',r.deltaSeconds,names[r.matchMethod]||r.matchMethod])addCell(tr,v??'—');
+   addCell(tr,UraPeriods.label(UraPeriods.month(r)));appendRecordingCell(tr,r);root.appendChild(tr);
+  }
+  el('zvReconcileStatus').textContent=rows.length+' ligação(ões) exibidas de '+data.records.length+' no período '+data.from.split('-').reverse().join('/')+' a '+data.to.split('-').reverse().join('/')+'. '+data.metadata.ticketsExamined+' leituras de chamados em '+data.metadata.batches+' consulta(s) mensais; um chamado pode ser examinado em mais de um mês. Indicadores gerais não seguem os filtros da tabela. Telefone e horário são hipóteses; ausência de vínculo não prova ausência de chamado. Nenhuma alteração realizada.';
+ }
+ async function runReconciliation(){
+  const btn=el('zvReconcile');btn.disabled=true;reconcileDataset=null;
+  showUnlinkedReport();
+  showMonthlyReconciliation();
+  el('zvReconcileCsv').disabled=true;el('zvReconcileRows').replaceChildren();el('zvReconcileKpis').replaceChildren();
+  el('zvReconcileStatus').textContent='Consultando as APIs...';
+  try{
+   const start=el('zvReconcileStart').value,end=el('zvReconcileEnd').value;
+   const periods=UraPeriods.windows(start,end);
+   const session=await window.tmAuth?.getSession?.();
+   if(!session?.access_token)throw Error('É necessário entrar na Central.');
+   const parts=[];
+   for(const [index,period] of periods.entries()){
+    if(start!==el('zvReconcileStart').value||end!==el('zvReconcileEnd').value)throw Error('Período alterado durante a consulta.');
+    el('zvReconcileStatus').textContent='Consultando '+UraPeriods.label(period.month)+' — mês '+(index+1)+' de '+periods.length+'...';
+    const part=await UraPeriods.retryMonth(async()=>{
+     const currentSession=await window.tmAuth?.getSession?.();
+     if(!currentSession?.access_token)throw Error('É necessário entrar na Central.');
+     const resp=await fetch('/api/voice-reconciliation?'+new URLSearchParams({start:period.start,end:period.end}),{headers:{Authorization:'Bearer '+currentSession.access_token},cache:'no-store'});
+     const result=await resp.json().catch(()=>({}));
+     if(!resp.ok||!result.ok){const error=Error(UraPeriods.label(period.month)+': '+(result.error||'As APIs não retornaram dados válidos.')+' Nenhum relatório parcial foi apresentado como completo.');
+      error.retryable=resp.status===504||resp.status===429||(resp.status===502&&/chamados sincronizados/.test(result.error||''));throw error;}
+     return result;
+    },attempt=>{el('zvReconcileStatus').textContent='Repetindo '+UraPeriods.label(period.month)+' — tentativa '+attempt+' de 3; meses anteriores preservados.';});
+    parts.push(part);
+   }
+   const data=UraPeriods.combine(parts,start,end);
+   if(start!==el('zvReconcileStart').value||end!==el('zvReconcileEnd').value)throw Error('Período alterado durante a consulta.');
+   reconcileDataset=data;
+   fillReconciliationPeople();
+   const metrics=[['Entradas nos DIDs da URA',data.stats.total],['Confirmadas por ID',data.stats.vinculado],['Por gravação',data.stats.vinculado_gravacao],['Possíveis (não comprovadas)',data.stats.possivel_vinculo],['Sem vínculo',data.stats.sem_vinculo_identificado],['Ambíguas',data.stats.ambiguo],['Reutilização de chamado',data.stats.ticket_ja_utilizado],['Insuficientes',data.stats.dados_insuficientes],['Abandonadas/canceladas',data.stats.abandonada_ou_cancelada]];
+   const confirmedIds=data.records.filter(r=>r.reconciliation==='vinculado').length;
+   const pending=data.records.filter(r=>!['vinculado','vinculado_gravacao'].includes(r.reconciliation));
+   metrics.push(['Taxa confirmada por ID',data.records.length?(100*confirmedIds/data.records.length).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'Não aplicável'],
+    ['Pendentes de revisão',pending.length],
+    ['Pendentes atendidas',pending.filter(r=>r.status==='atendida').length],
+    ['Pendentes com gravação informada',pending.filter(r=>r.recordingState==='informada').length],
+    ['Pendentes canceladas/abandonadas',pending.filter(r=>r.status==='abandonada_ou_cancelada').length]);
+   for(const [label,value] of metrics){const box=document.createElement('div');box.className='kpi';const title=document.createElement('div');title.textContent=label;const strong=document.createElement('strong');strong.textContent=String(value||0);box.append(title,strong);el('zvReconcileKpis').appendChild(box);}
+   el('zvReconcileCsv').disabled=!data.records?.length;showReconciliation();showUnlinkedReport();showMonthlyReconciliation();
+  }catch(e){el('zvReconcileStatus').textContent='Conciliação indisponível: '+e.message;}
+  finally{btn.disabled=false;}
+ }
+ function downloadReconciliation(){
+  if(!reconcileDataset)return;
+  const columns=['startedAt','callId','phoneMasked','status','reconciliation','ticketId','sector','employee','movideskTelephonyOrigins','deltaSeconds','matchMethod','month','recordingLink'];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const filter=el('zvReconcileFilter').value;
+  const sector=el('zvReconcileSector').value,employee=el('zvReconcileEmployee').value;
+  const data=reconcileDataset.records.filter(r=>(filter==='all'||r.reconciliation===filter)&&(!sector||r.sector===sector)&&(!employee||r.employee===employee));
+  const lines=[columns.join(';'),...data.map(r=>columns.map(k=>q(k==='month'?UraPeriods.label(UraPeriods.month(r)):k==='recordingLink'?recordingPage(r):r[k])).join(';'))];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='conciliacao-voz-'+reconcileDataset.from+'-'+reconcileDataset.to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
  window.zenviaVoiceInit=()=>{
   if(initialized)return;initialized=true;
   const today=dateToday();el('zvEnd').value=today;el('zvStart').value=today.slice(0,7)+'-01';
+  // Métricas mantêm o período mensal; a conciliação permite até 31 dias e inicia com os últimos 7 dias.
+  el('zvReconcileEnd').value=today;
+  el('zvReconcileStart').value=new Date(Date.parse(today+'T12:00:00Z')-6*86400000).toISOString().slice(0,10);
   el('zvRefresh').addEventListener('click',load);
+  el('zvReconcile').addEventListener('click',runReconciliation);
+  el('zvReconcilePeopleRefresh').addEventListener('click',loadReconciliationPeople);
+  loadReconciliationPeople();
+  el('zvReconcileFilter').addEventListener('change',showReconciliation);
+  el('zvReconcileSector').addEventListener('change',()=>{fillReconciliationPeople();showReconciliation();});
+  el('zvReconcileEmployee').addEventListener('change',showReconciliation);
+  el('zvReconcileCsv').addEventListener('click',downloadReconciliation);
+  el('zvUnlinkedCsv').addEventListener('click',downloadUnlinkedReport);
+  el('zvUnlinkedXlsx').addEventListener('click',downloadUnlinkedWorkbook);
+  el('zvMonthlyCsv').addEventListener('click',downloadMonthlyReconciliation);
   el('zvCheck').addEventListener('click',diagnose);
   el('zvReportPreview').addEventListener('click',async()=>{
    const button=el('zvReportPreview');button.disabled=true;el('zvReportStatus').textContent='Preparando prévia sem envio...';
@@ -6344,5 +7288,6 @@ window.clientImpactInit=()=>{
 
 <script src="/production-flow.js"></script>
 <script src="/email-delivery-control.js"></script>
+<script src="/email-report-catalog.js"></script>
 </body>
 </html>

@@ -12,18 +12,38 @@ on:
       - 'apps-script/ci-clasp-dopost-contract.mjs'
       - 'apps-script/ci-clasp-dopost-voice-guard-dryrun.mjs'
       - 'apps-script/ci-clasp-voice-guard-order.mjs'
+      - 'apps-script/ci-clasp-cc-live-audit.mjs'
+      - 'apps-script/ci-clasp-inventory-triage.mjs'
+      - 'apps-script/ci-clasp-pr103-overlay-dry-run.mjs'
+      - 'apps-script/ci-clasp-cc-promotion-guard.mjs'
+      - 'apps-script/ci-clasp-cc-candidate-dry-run.mjs'
       - '.github/workflows/appsscript-clasp-controlled.yml'
   workflow_dispatch:
     inputs:
       operation:
         required: true
         type: choice
-        options: [audit, publish]
+        options: [audit, publish, publish_cc_candidate, activate_cc]
         default: audit
       expected_remote_sha256:
         required: false
         type: string
       approved_source_sha256:
+        required: false
+        type: string
+      cc_deployment_id:
+        required: false
+        type: string
+      cc_expected_current_version:
+        required: false
+        type: string
+      cc_approved_new_version:
+        required: false
+        type: string
+      cc_release_commit:
+        required: false
+        type: string
+      cc_approved_version_sha256:
         required: false
         type: string
 permissions:
@@ -60,7 +80,8 @@ jobs:
           cd "$RUNNER_TEMP/remote-script"
           printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
           clasp pull
-          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-guard.mjs" audit "$PWD" "$GITHUB_STEP_SUMMARY"
+          npm install --prefix "$RUNNER_TEMP/audit-parser" --no-save --silent acorn@8.15.0
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-guard.mjs" audit "$PWD" "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/audit-parser"
       - name: Checkout PR68 as data only (never execute its code)
         uses: actions/checkout@v4
         with:
@@ -122,6 +143,120 @@ jobs:
           node apps-script/ci-clasp-voice-guard-order.mjs \
             "$RUNNER_TEMP/voice-safe-final-test-only" \
             "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/js-parser"
+  cc-readonly-audit:
+    if: ${{ github.event_name == 'push' || inputs.operation == 'audit' }}
+    # Runs independently of reconciliation, which may fail closed on unreviewed
+    # remote inventory changes. Never executes doPost or sends messages.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Authenticate without logging tokens
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "${CLASPRC_JSON:-}" || { echo "::error::Configure CLASPRC_JSON"; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Fetch live HEAD and deployed versions without modifying the script
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/remote-script" "$RUNNER_TEMP/cc-versions/head" "$RUNNER_TEMP/cc-versions/versions"
+          cd "$RUNNER_TEMP/remote-script"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp pull > /dev/null
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-inventory-triage.mjs" \
+            "$RUNNER_TEMP/remote-script" "$GITHUB_STEP_SUMMARY"
+          cp -a "$RUNNER_TEMP/remote-script/." "$RUNNER_TEMP/cc-versions/head/"
+          clasp list-deployments > "$RUNNER_TEMP/cc-deployments.txt"
+          vers=$(node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-live-audit.mjs" versions "$RUNNER_TEMP/cc-deployments.txt")
+          for v in $vers; do
+            [[ "$v" =~ ^[0-9]+$ ]] || exit 1
+            mkdir -p "$RUNNER_TEMP/cc-versions/versions/v$v"
+            (
+              cd "$RUNNER_TEMP/cc-versions/versions/v$v"
+              printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+              clasp pull --versionNumber "$v" > /dev/null
+            )
+          done
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-live-audit.mjs" report \
+            "$RUNNER_TEMP/cc-deployments.txt" "$RUNNER_TEMP/cc-versions" "$GITHUB_STEP_SUMMARY"
+          # NOTE: this job detects contract presence only. CC remains blocked
+          # unless the authenticated Edge Function's live /exec probe passes.
+  pr103-dryrun:
+    # Independent rehearsal; never uses clasp push, versions or mail sends.
+    if: ${{ github.event_name == 'push' || inputs.operation == 'audit' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Authenticate without logging tokens
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "${CLASPRC_JSON:-}" || { echo "::error::Configure CLASPRC_JSON"; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Parse and rehearse PR103 consolidation in temporary files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/remote-script" "$RUNNER_TEMP/js-parser"
+          npm install --prefix "$RUNNER_TEMP/js-parser" --no-save --silent acorn@8.15.0
+          cd "$RUNNER_TEMP/remote-script"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp pull > /dev/null
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-pr103-overlay-dry-run.mjs" \
+            "$RUNNER_TEMP/remote-script" "$RUNNER_TEMP/pr103-dryrun" \
+            "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/js-parser"
+          # The reviewed source is NEVER uploaded or used for publishing.
+  cc-candidate-dryrun:
+    if: ${{ github.event_name == 'push' || inputs.operation == 'audit' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Authenticate without printing credentials
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "${CLASPRC_JSON:-}" || { echo "::error::Configure CLASPRC_JSON"; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Generate temporary candidate from live HEAD without publishing
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cc-candidate/remote" "$RUNNER_TEMP/parser"
+          npm install --prefix "$RUNNER_TEMP/parser" --no-save --silent acorn@8.15.0
+          cd "$RUNNER_TEMP/cc-candidate/remote"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp pull > /dev/null
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-candidate-dry-run.mjs" \
+            "$PWD" "$RUNNER_TEMP/cc-candidate/preview" "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/parser"
+          # No artifact upload, no push, no deployment, no email
   zenvia-isolated-tests:
     if: ${{ github.event_name == 'push' || inputs.operation == 'audit' }}
     runs-on: ubuntu-latest
@@ -148,6 +283,80 @@ jobs:
             tests/zenvia-email-attachments.test.mjs \
             tests/zenvia-keila-preservation.test.mjs \
             tests/appsscript-zenvia-sample-label-dates.test.mjs
+  publish-cc-candidate:
+    # Create a numbered, INACTIVE version from the exact audited remote snapshot.
+    # Does not change existing /exec deployments or send emails.
+    if: ${{ inputs.operation == 'publish_cc_candidate' && github.ref_name == 'main' }}
+    runs-on: ubuntu-latest
+    environment: apps-script-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check explicit release approval and fingerprints
+        env:
+          RELEASE_ENABLED: ${{ vars.APPS_SCRIPT_RELEASE_ENABLED }}
+          APPROVED_COMMIT: ${{ inputs.cc_release_commit }}
+          EXPECTED_REMOTE: ${{ inputs.expected_remote_sha256 }}
+          APPROVED_SOURCE: ${{ inputs.approved_source_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$RELEASE_ENABLED" = 'true' || { echo "::error::Production release disabled"; exit 1; }
+          test "$APPROVED_COMMIT" = "$GITHUB_SHA" || { echo "::error::Reviewed commit mismatch"; exit 1; }
+          [[ "$EXPECTED_REMOTE" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Missing audited remote SHA-256"; exit 1; }
+          [[ "$APPROVED_SOURCE" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Missing approved candidate SHA-256"; exit 1; }
+          test "$EXPECTED_REMOTE" != "$APPROVED_SOURCE" || { echo "::error::CC candidate must differ from remote"; exit 1; }
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Authenticate securely
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "${CLASPRC_JSON:-}" || exit 1
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Recreate candidate and compare exact audited source
+        env:
+          EXPECTED_REMOTE: ${{ inputs.expected_remote_sha256 }}
+          APPROVED_SOURCE: ${{ inputs.approved_source_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cc-release/remote" "$RUNNER_TEMP/cc-release/parser"
+          npm install --prefix "$RUNNER_TEMP/cc-release/parser" --no-save --silent acorn@8.15.0
+          cd "$RUNNER_TEMP/cc-release/remote"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp pull > /dev/null
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-candidate-dry-run.mjs" \
+            "$PWD" "$RUNNER_TEMP/cc-release/candidate" "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/cc-release/parser"
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-guard.mjs" verify \
+            "$PWD" "$RUNNER_TEMP/cc-release/candidate" "$EXPECTED_REMOTE" "$APPROVED_SOURCE" "$RUNNER_TEMP/cc-release/parser"
+          node --check "$RUNNER_TEMP/cc-release/candidate/Código.js"
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-promotion-guard.mjs" sha256 \
+            "$RUNNER_TEMP/cc-release/candidate" "$APPROVED_SOURCE"
+      - name: Recheck remote and create version only (no deployment update)
+        env:
+          EXPECTED_REMOTE: ${{ inputs.expected_remote_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cc-release/recheck"
+          (
+            cd "$RUNNER_TEMP/cc-release/recheck"
+            printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+            clasp pull > /dev/null
+          )
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-guard.mjs" compare \
+            "$RUNNER_TEMP/cc-release/recheck" "$EXPECTED_REMOTE"
+          cd "$RUNNER_TEMP/cc-release/candidate"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp push --force
+          clasp create-version "Arquem CC candidate - reviewed SHA"
+          echo "CC candidate code pushed and numbered version created; /exec unchanged, NO EMAIL SENT." >> "$GITHUB_STEP_SUMMARY"
+          echo "Before activate_cc, verify version number, deployment ID and approved SHA-256." >> "$GITHUB_STEP_SUMMARY"
   publish:
     if: ${{ inputs.operation == 'publish' && github.ref_name == 'main' }}
     runs-on: ubuntu-latest
@@ -191,7 +400,8 @@ jobs:
           cd "$RUNNER_TEMP/remote-script"
           printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
           clasp pull
-          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-guard.mjs" verify "$PWD" "$GITHUB_WORKSPACE/apps-script/deploy-source" "$EXPECTED_REMOTE" "$APPROVED_SOURCE"
+          npm install --prefix "$RUNNER_TEMP/release-parser" --no-save --silent acorn@8.15.0
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-guard.mjs" verify "$PWD" "$GITHUB_WORKSPACE/apps-script/deploy-source" "$EXPECTED_REMOTE" "$APPROVED_SOURCE" "$RUNNER_TEMP/release-parser"
       - name: Publish ONLY after environment approval and exact hash match
         env:
           EXPECTED_REMOTE: ${{ inputs.expected_remote_sha256 }}
@@ -206,3 +416,83 @@ jobs:
           clasp push --force
           clasp create-version "Arquem manual approved release"
           echo "Code and version created. Existing /exec deployment NOT updated; visually homologate PDF/XLSX first." >> "$GITHUB_STEP_SUMMARY"
+  activate-cc:
+    # Explicit manual promotion, separate from code push and version creation.
+    # The existing deployment ID is retained, so the /exec URL stays unchanged.
+    if: ${{ inputs.operation == 'activate_cc' && github.ref_name == 'main' }}
+    runs-on: ubuntu-latest
+    environment: apps-script-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require reviewed release and exact commit
+        env:
+          RELEASE_ENABLED: ${{ vars.APPS_SCRIPT_RELEASE_ENABLED }}
+          APPROVED_COMMIT: ${{ inputs.cc_release_commit }}
+          TARGET_ID: ${{ inputs.cc_deployment_id }}
+          OLD_VERSION: ${{ inputs.cc_expected_current_version }}
+          NEW_VERSION: ${{ inputs.cc_approved_new_version }}
+          VERSION_SHA: ${{ inputs.cc_approved_version_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$RELEASE_ENABLED" = 'true' || { echo "::error::Production release disabled"; exit 1; }
+          test "$APPROVED_COMMIT" = "$GITHUB_SHA" || { echo "::error::Reviewed commit mismatch"; exit 1; }
+          [[ "$TARGET_ID" =~ ^AKfy[A-Za-z0-9_-]{12,}$ ]] || { echo "::error::Invalid target deployment"; exit 1; }
+          [[ "$OLD_VERSION" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$NEW_VERSION" =~ ^[1-9][0-9]*$ ]] || exit 1
+          test "$NEW_VERSION" -gt "$OLD_VERSION" || { echo "::error::New version must advance"; exit 1; }
+          [[ "$VERSION_SHA" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Missing approved version SHA-256"; exit 1; }
+      - run: npm install --global @google/clasp@3.4.1
+      - name: Authenticate without logging tokens
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "${CLASPRC_JSON:-}" || { echo "::error::Configure CLASPRC_JSON"; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Verify deployed version and candidate CC contract without sending
+        env:
+          TARGET_ID: ${{ inputs.cc_deployment_id }}
+          OLD_VERSION: ${{ inputs.cc_expected_current_version }}
+          NEW_VERSION: ${{ inputs.cc_approved_new_version }}
+          VERSION_SHA: ${{ inputs.cc_approved_version_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cc-promotion"
+          cd "$RUNNER_TEMP/cc-promotion"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp list-deployments > "$RUNNER_TEMP/cc-deployments-before.txt"
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-promotion-guard.mjs" deployment \
+            "$RUNNER_TEMP/cc-deployments-before.txt" "$TARGET_ID" "$OLD_VERSION"
+          mkdir -p "$RUNNER_TEMP/cc-promotion/new-version"
+          cd "$RUNNER_TEMP/cc-promotion/new-version"
+          printf '{"scriptId":"%s"}\n' "$SCRIPT_ID" > .clasp.json
+          clasp pull --versionNumber "$NEW_VERSION" > /dev/null
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-promotion-guard.mjs" candidate \
+            "$PWD" "$GITHUB_STEP_SUMMARY" "$NEW_VERSION"
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-promotion-guard.mjs" sha256 \
+            "$PWD" "$VERSION_SHA"
+      - name: Update ONLY the reviewed existing deployment ID
+        env:
+          TARGET_ID: ${{ inputs.cc_deployment_id }}
+          OLD_VERSION: ${{ inputs.cc_expected_current_version }}
+          NEW_VERSION: ${{ inputs.cc_approved_new_version }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cc-promotion"
+          clasp list-deployments > "$RUNNER_TEMP/cc-deployments-recheck.txt"
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-promotion-guard.mjs" deployment \
+            "$RUNNER_TEMP/cc-deployments-recheck.txt" "$TARGET_ID" "$OLD_VERSION"
+          clasp update-deployment "$TARGET_ID" --versionNumber "$NEW_VERSION" \
+            --description "Central Auditoria CC - reviewed version"
+          clasp list-deployments > "$RUNNER_TEMP/cc-deployments-after.txt"
+          node "$GITHUB_WORKSPACE/apps-script/ci-clasp-cc-promotion-guard.mjs" deployment \
+            "$RUNNER_TEMP/cc-deployments-after.txt" "$TARGET_ID" "$NEW_VERSION"
+          echo "Existing /exec deployment was promoted. Check authenticated ticket_charge_cc_health; no email test sent." >> "$GITHUB_STEP_SUMMARY"

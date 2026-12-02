@@ -2,10 +2,11 @@ import monitoriaReviews from '../lib/monitoria-reviews-handler.js';
 import monitoriaCandidates from '../lib/monitoria-candidates-handler.js';
 import monitoriaMovidesk from '../lib/monitoria-movidesk-handler.js';
 import monitoriaZenvia from '../lib/monitoria-zenvia-handler.js';
-import diagnostico from '../lib/diagnostico-env-handler.js';
-
 
 const MAX_BODY_TICKETS = 5;
+const MAX_TICKET_BYTES = 250000;
+// Shared settings include the existing intelligence history, not ticket batches.
+const MAX_STATE_BYTES = 1000000;
 const stateId = 'shared';
 
 const urlBase = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
@@ -41,7 +42,7 @@ async function authenticate(req) {
   return user && user.id ? user : null;
 }
 
-async function db(path, { method = 'GET', body, prefer } = {}) {
+async function db(path, { method = 'GET', body, prefer, maxBytes = MAX_TICKET_BYTES, diagnostics } = {}) {
   const headers = {
     apikey: adminKey,
     Authorization: `Bearer ${adminKey}`,
@@ -54,14 +55,34 @@ async function db(path, { method = 'GET', body, prefer } = {}) {
 
   if (prefer) headers.Prefer = prefer;
 
-  const serialized = body === undefined ? undefined : JSON.stringify(body);
+  // JSON.stringify escapes isolated UTF-16 surrogates, but PostgREST rejects
+  // those escapes with PGRST102. Normalize only outgoing string values.
+  // Do not rewrite keys: replacing a key could collide with another field.
+  let normalizedUnicodeStrings = 0;
+  const serialized = body === undefined ? undefined : JSON.stringify(body, (key, value) => {
+    if (!key.isWellFormed()) {
+      throw Object.assign(new Error('Nome de campo contém caractere incompleto; dados locais preservados'), { status: 400 });
+    }
+    if (typeof value !== 'string') return value;
+    const normalized = value.toWellFormed();
+    if (normalized !== value) normalizedUnicodeStrings++;
+    return normalized;
+  });
   if (body !== undefined && (!serialized || !serialized.trim())) {
     throw Object.assign(new Error('JSON de sincronização não serializável'), { status: 400 });
   }
   const bodyBytes = serialized === undefined ? 0 : Buffer.byteLength(serialized, 'utf8');
-  if (bodyBytes > 250000) {
-    throw Object.assign(new Error('Lote de sincronização excede o limite do servidor; tente lotes menores'), { status: 413 });
+  if (bodyBytes > maxBytes) {
+    const message = path.startsWith('tm_state?')
+      ? 'Configurações compartilhadas excedem 1 MB; dados locais preservados'
+      : 'Lote de sincronização excede o limite do servidor; tente lotes menores';
+    throw Object.assign(new Error(message), { status: 413 });
   }
+  if (diagnostics) diagnostics.normalizedUnicodeStrings = normalizedUnicodeStrings;
+  if (normalizedUnicodeStrings) console.warn('ticket-manager Unicode normalized', {
+    operation: path.split('?')[0],
+    normalizedUnicodeStrings
+  });
   const r = await fetch(`${urlBase}/rest/v1/${path}`, {
     method,
     headers,
@@ -84,6 +105,7 @@ async function db(path, { method = 'GET', body, prefer } = {}) {
       operation: path.split('?')[0],
       method,
       upstreamStatus: r.status,
+      upstreamCode: /^[A-Z0-9_]{1,16}$/.test(result?.code || '') ? result.code : null,
       requestBytes: bodyBytes,
       contentType: r.headers.get('content-type')?.split(';')[0] || 'unknown',
       responseIsJson: raw ? (() => { try { JSON.parse(raw); return true; } catch { return false; } })() : false
@@ -116,14 +138,11 @@ function parseBody(req) {
 }
 
 export default async function handler(req, res) {
-  // Reuse this single Vercel function for the temporary monitoria module.
-  // Each service enforces its own login and permissions. Never route mail actions here.
-  const monitoria = typeof req.query.monitoria === 'string' ? req.query.monitoria : '';
-  if (monitoria === 'reviews') return monitoriaReviews(req, res);
-  if (monitoria === 'candidates') return monitoriaCandidates(req, res);
-  if (monitoria === 'movidesk') return monitoriaMovidesk(req, res);
-  if (monitoria === 'zenvia') return monitoriaZenvia(req, res);
-  if (monitoria === 'diagnostico') return diagnostico(req, res);
+  const monitoria=typeof req.query.monitoria==='string'?req.query.monitoria:'';
+  if(monitoria==='reviews')return monitoriaReviews(req,res);
+  if(monitoria==='candidates')return monitoriaCandidates(req,res);
+  if(monitoria==='movidesk')return monitoriaMovidesk(req,res);
+  if(monitoria==='zenvia')return monitoriaZenvia(req,res);
   res.setHeader('Allow', 'GET, POST');
 
   if (!['GET', 'POST'].includes(req.method)) {
@@ -242,6 +261,7 @@ export default async function handler(req, res) {
         if (
           !id ||
           id.length > 100 ||
+          !id.isWellFormed() ||
           !t ||
           typeof t !== 'object' ||
           Array.isArray(t)
@@ -259,15 +279,18 @@ export default async function handler(req, res) {
         };
       });
 
+      const diagnostics = {};
       await db('tm_tickets?on_conflict=id', {
         method: 'POST',
         body: tickets,
-        prefer: 'resolution=merge-duplicates,return=minimal'
+        prefer: 'resolution=merge-duplicates,return=minimal',
+        diagnostics
       });
 
       return reply(res, 200, {
         ok: true,
-        count: tickets.length
+        count: tickets.length,
+        normalizedUnicodeStrings: diagnostics.normalizedUnicodeStrings
       });
     }
 
@@ -297,17 +320,20 @@ export default async function handler(req, res) {
         }
       }
 
+      const diagnostics = {};
       await db('tm_state?on_conflict=id', {
         method: 'POST',
+        maxBytes: MAX_STATE_BYTES,
         body: [{
           id: stateId,
           state: safe,
           updated_at: new Date().toISOString()
         }],
-        prefer: 'resolution=merge-duplicates,return=minimal'
+        prefer: 'resolution=merge-duplicates,return=minimal',
+        diagnostics
       });
 
-      return reply(res, 200, { ok: true });
+      return reply(res, 200, { ok: true, normalizedUnicodeStrings: diagnostics.normalizedUnicodeStrings });
     }
 
     return reply(res, 400, {

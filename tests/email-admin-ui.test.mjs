@@ -48,7 +48,7 @@ test('ranking mostra situação de e-mail e relatório com exportação',()=>{
  assert.match(html,/id="alarmEmailHistoryRows"/);
  assert.match(html,/id="alarmEmailHistoryFilter"/);
  assert.match(source,/ticket_charge_history/);
- assert.match(source,/alarmEmailRequestId=crypto\.randomUUID\(\)/);
+ assert.match(source,/alarmEmailRequestId=ccBlocked\?'':crypto\.randomUUID\(\)/);
  assert.match(source,/requestId:alarmEmailRequestId/);
  assert.match(source,/✉ E-mail enviado/);
  assert.match(source,/✉ Verificar envio/);
@@ -62,7 +62,7 @@ test('cobrança informa chamados não sincronizados e bloqueia envio antes da pr
  assert.match(source,/alarmEmailMissingIds/);
  assert.match(source,/e\.missingIds/);
  assert.match(source,/function alarmRemoveMissingTickets\(\)/);
- assert.match(source,/alarmEmailApproved=alarmSelectionSignature\(\)/);
+ assert.match(source,/alarmEmailApproved=ccBlocked\?'':signature/);
 });
 
 test('prévia da cobrança usa o mesmo HTML enviado, com isolamento e texto opcional',()=>{
@@ -93,4 +93,30 @@ test('módulo de liberação usa autorização de administrador e preserva demai
  assert.match(source,/original===null\?\['ticket_followup'\]:original/);
  assert.match(source,/\.eq\('active',true\)/);
  assert.match(source,/Nenhum e-mail enviado/);
+});
+
+test('histórico de envios e aberturas filtra por intervalo de datas inclusivo em Brasília',()=>{
+  const source=extract('emailAdminIntegratedScript');
+  assert.doesNotThrow(()=>new Function(source));
+  for(const id of ['emailHistoryFrom','emailHistoryTo','emailHistoryClearDates']) assert.match(html,new RegExp('id="'+id+'"'));
+  assert.match(source,/dateFrom>dateTo/);
+  assert.match(source,/dateNext\(dateTo\)/);
+  assert.match(source,/logsQuery\.gte\('created_at',dateStart\)/);
+  assert.match(source,/logsQuery\.lt\('created_at',dateEnd\)/);
+  assert.match(source,/receiptQuery\.gte\('created_at',dateStart\)/);
+  assert.match(source,/receiptQuery\.lt\('created_at',dateEnd\)/);
+  assert.match(source,/emailHistoryClearDates'\)\.addEventListener\('click'/);
+});
+
+test('monitoramento de e-mails tem acesso visível, datas e somente status de abertura',()=>{
+ const source=extract('emailAdminIntegratedScript');
+ assert.doesNotThrow(()=>new Function(source));
+ assert.match(html,/id="emailMonitoringOpen"/);
+ assert.match(html,/id="emailMonitoringPanel"/);
+ assert.match(html,/id="emailHistoryFrom"/);
+ assert.match(html,/id="emailHistoryTo"/);
+ assert.match(source,/emailMonitoringPanel'\)\.scrollIntoView/);
+ assert.match(html,/Aberturas detectadas<\/h3>/);
+ assert.doesNotMatch(html,/<th>Confirmado em<\/th>/);
+ assert.match(source,/x\.first_opened_at\?'Abertura detectada':'Sem abertura detectada'/);
 });

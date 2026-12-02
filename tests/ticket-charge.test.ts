@@ -34,7 +34,7 @@ Deno.test('escapes untrusted client and subject text',()=>{
 });
 Deno.test('uses edited introduction but preserves canonical ticket table',()=>{
  const a=composeTicketCharge(base,'direcao@arquem.com.br','Mensagem revisada');
- assert(a.text.startsWith('Mensagem revisada'),'editing ignored');
+ assert(a.text.includes('Olá, equipe!')&&a.text.includes('Contexto complementar para esta verificação:\nMensagem revisada'),'humanized wrapper or editing ignored');
  assert(a.text.includes('Chamado #77533'),'canonical ticket details missing');
 });
 
@@ -54,4 +54,26 @@ Deno.test('HTML body escapes injected markup without losing paragraph separators
  assert(!result.html.includes('<script>'),'unsafe script persisted');
  assert(result.html.includes('&lt;script&gt;'),'HTML entity escaping missing');
  assert(result.html.includes('\nAguardo retorno.'),'line breaks lost');
+});
+
+Deno.test('shows ticket number, opened days and real last appointment without inventing hours',()=>{
+ const source=[{ticket_id:'99221',payload:{status:'Em andamento',createdDate:'2026-10-01T12:00:00Z',subject:'Verificar integração'},
+  last_real_appointment:{date:'2026-11-17',minutes:45}}];
+ const output=composeTicketCharge(source,'direcao@arquem.com.br');
+ assert(output.tickets[0].daysOpen!==null&&output.tickets[0].daysOpen>=0,'missing real open days');
+ assert(output.text.includes('Chamado #99221'),'missing ticket number');
+ assert(output.text.includes('2026-11-17 · 45 min'),'real last appointment not displayed');
+ assert(output.html.includes('Último apontamento real'),'html appointment column absent');
+ const noLog=composeTicketCharge([{ticket_id:'99222',payload:{status:'Em andamento'}}],'direcao@arquem.com.br');
+ assert(noLog.text.includes('Não localizado na base sincronizada'),'missing-record fallback incorrect');
+});
+
+Deno.test('custom subject and main message appear in the corporate preview',()=>{
+ const draft=composeTicketCharge(base,'direcao@arquem.com.br','Olá! Podemos ajudar com <prioridade>?',{subject:'Revisão dos chamados',customBody:true});
+ assert(draft.subject==='Revisão dos chamados','custom subject missing');
+ assert(draft.text.startsWith('Olá! Podemos ajudar com <prioridade>?'),'custom message missing');
+ assert(!draft.text.includes('Contexto complementar'),'default introduction was prepended');
+ assert(draft.html.includes('&lt;prioridade&gt;'),'custom HTML was not escaped');
+ assert(draft.html.includes('77533'),'ticket table missing');
+ assert(composeTicketCharge(base,'direcao@arquem.com.br','Observação').text.includes('Contexto complementar'),'default mode changed');
 });
