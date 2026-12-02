@@ -3,7 +3,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const $=id=>document.getElementById(id);
  const section=(title)=>{const s=document.createElement('section');s.className='mon-unified-card';const h=document.createElement('h3');h.textContent=title;s.append(h);return s;};
  const style=document.createElement('style');style.textContent=`
- #t-monitoria{max-width:1500px}.mon-unified-card{background:var(--card,#fff);border:1px solid #d6e0ec;border-radius:10px;padding:18px;margin:14px 0;min-width:0}
+ #t-monitoria{max-width:1500px}#t-monitoria>.mh{display:block}#t-monitoria>.mh h2{margin:6px 0 12px}.mon-unified-card{background:var(--card,#fff);border:1px solid #d6e0ec;border-radius:10px;padding:18px;margin:14px 0;min-width:0}
  .mon-unified-card>h3{margin:0 0 14px;color:inherit;font-size:17px}
  .mon-unified-grid{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
  #monUnifiedSource textarea{min-height:110px!important;max-height:260px}
@@ -12,7 +12,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  #monUnifiedForm .ms-table td,#monUnifiedForm .ms-table th{white-space:normal!important;overflow-wrap:anywhere}
  #monUnifiedForm .ms-table td:nth-child(2){width:36%}
  #monUnifiedForm .ms-score{top:135px}
- #monUnifiedSave{position:sticky;bottom:0;z-index:4;box-shadow:0 -3px 12px #1c355018}
+ #monUnifiedSave{position:static}
  #monUnifiedSave button{padding:10px 16px}
  #monUnifiedReports .card{max-width:none!important;border:0;box-shadow:none;padding:8px 0}
  @media(max-width:700px){.mon-unified-card{padding:12px}#monUnifiedForm .ms-score{top:70px}#monUnifiedSave{position:static}}
@@ -43,6 +43,8 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const actions=document.createElement('div');actions.className='mon-unified-grid';
  actions.append($('monSave'),$('monExportOfficialExcel'),$('monExportReview'));
  save.append(saveConsent,actions,$('monStatus'));
+ if($('monPackageCollaborator'))$('monPackageCollaborator').parentElement.hidden=true;
+ $('monCollaborator').addEventListener('input',()=>{if($('monPackageCollaborator'))$('monPackageCollaborator').value=$('monCollaborator').value;});
  const reports=section('5. Relatórios do colaborador');reports.id='monUnifiedReports';reports.append(...reportCards);
  const stale=[...root.children].filter(n=>n!==header&&n!==style);
  const archive=document.createElement('div');archive.hidden=true;archive.id='monLegacyControls';
