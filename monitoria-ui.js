@@ -17,7 +17,7 @@
    const res=await fetch(url,{headers:{Authorization:'Bearer '+session.access_token},
       credentials:'same-origin',cache:'no-store'});
    if(binary){
-     if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(d.error||'Áudio indisponível');}
+     if(!res.ok){const d=await res.json().catch(()=>({}));throw Error((d.error||'Áudio indisponível')+(/^[a-z0-9.-]{1,253}$/.test(d.recordingHost||'')?' — servidor: '+d.recordingHost:''));}
      return await res.blob();
    }
    const body=await res.json().catch(()=>({}));
