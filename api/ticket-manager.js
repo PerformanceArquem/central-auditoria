@@ -1,3 +1,7 @@
+import monitoriaReviews from '../lib/monitoria-reviews-handler.js';
+import monitoriaCandidates from '../lib/monitoria-candidates-handler.js';
+import monitoriaMovidesk from '../lib/monitoria-movidesk-handler.js';
+import monitoriaZenvia from '../lib/monitoria-zenvia-handler.js';
 
 const MAX_BODY_TICKETS = 5;
 const MAX_TICKET_BYTES = 250000;
@@ -134,6 +138,11 @@ function parseBody(req) {
 }
 
 export default async function handler(req, res) {
+  const monitoria=typeof req.query.monitoria==='string'?req.query.monitoria:'';
+  if(monitoria==='reviews')return monitoriaReviews(req,res);
+  if(monitoria==='candidates')return monitoriaCandidates(req,res);
+  if(monitoria==='movidesk')return monitoriaMovidesk(req,res);
+  if(monitoria==='zenvia')return monitoriaZenvia(req,res);
   res.setHeader('Allow', 'GET, POST');
 
   if (!['GET', 'POST'].includes(req.method)) {
