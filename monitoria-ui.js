@@ -699,6 +699,30 @@
    $('monSaveRoute').addEventListener('click',saveRoute);
    $('monReloadRoutes').addEventListener('click',loadRoutes);
    $('monExportChat').addEventListener('click',()=>download('chat_monitoria.txt',$('monTranscript').value,'text/plain;charset=utf-8'));
+   const pdfButton=document.createElement('button');pdfButton.type='button';pdfButton.className='s';pdfButton.textContent='Baixar evidência do chat em PDF';
+   $('monExportChat').after(pdfButton);
+   pdfButton.onclick=()=>{
+    try{
+     if(channel!=='chat'||sourceEvidenceKind!=='movidesk_ticket_actions_unverified')throw Error('Carregue primeiro as interações do chamado Movidesk.');
+     const ticket=$('monSourceId').value.trim(),transcript=$('monTranscript').value.trim();
+     if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
+     if(!window.jspdf?.jsPDF)throw Error('Biblioteca PDF indisponível');
+     const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight(),margin=16;
+     let y=0;
+     const header=()=>{doc.setFillColor(20,44,75);doc.rect(0,0,w,27,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text('ARQUEM | Monitoria de Qualidade',margin,12);doc.setFontSize(10);doc.text('Extrato de interações do Movidesk',margin,20);doc.setTextColor(35,45,60);y=36;};
+     const paragraph=(value,size=10,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);for(const line of doc.splitTextToSize(String(value),w-2*margin)){if(y>h-19){doc.addPage();header();doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);}doc.text(line,margin,y);y+=5;}y+=2;};
+     header();paragraph('Chamado #'+ticket,14,true);
+     paragraph('Colaborador informado: '+($('monCollaborator').value.trim()||'Não identificado'));
+     paragraph('Monitoria: '+(lastSavedReview?.id||'Ainda não registrada'));
+     paragraph('Exportado em: '+new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}));
+     paragraph('Atenção: início, fim e integridade do chat NÃO confirmados. Extrato de interações recuperadas, não necessariamente conversa completa.',10,true);
+     paragraph($('monChatEvidenceDetails').textContent||'');
+     paragraph('Interações',12,true);for(const line of transcript.split('\n'))paragraph(line);
+     const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(90);doc.text('Uso interno autorizado | Chamado '+ticket+' | '+i+'/'+pages,margin,h-9);}
+     doc.save('Arquem_chat_'+ticket+'.pdf');status('PDF do extrato gerado. Confira a cobertura das interações.');
+    }catch(e){status('PDF do chat: '+String(e.message||e));}
+   };
+
    $('monExportReview').addEventListener('click',()=>{if(lastAnalysis)download('avaliacao_monitoria.json',JSON.stringify(lastAnalysis,null,2),'application/json')});
    $('monExportOfficialExcel')?.addEventListener('click',async()=>{
      try{
