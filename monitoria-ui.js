@@ -447,24 +447,26 @@
    add('Notas por Atendimento',[['Data da monitoria','Colaborador','Setor','Canal','ID atendimento','Monitor responsável','Tipo gravação','Fonte evidência','Cobertura reconhecida','Nota IA','Nota aprovada','Status','Crítica suspeita','Crítica confirmada','Versão normas','Observação Qualidade','Alerta interno','Gestor vinculado','Hora alerta','Ciência do gestor','Feedback gestor'],
     ...selected.map(r=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,r.reviewer_name,r.recording_kind||'',r.evidence_scope||'',r.evidence_acknowledged?'Sim':'Não',r.score_suggested,r.score_approved??'',r.review_status,r.critical_suspected?'Sim':'Não',r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente',r.ruleset_version,r.reviewer_notes||'',r.audit_monitoria_alerts?.status||'',r.audit_monitoria_alerts?.manager_user_id||'',r.audit_monitoria_alerts?.created_at||'',r.audit_monitoria_alerts?.acknowledged_at||'',r.audit_monitoria_alerts?.manager_feedback||''])]);
    // Export only authenticated navigation links, never provider signatures or media URLs.
-   const evidenceRows=[['Colaborador','Data da monitoria','Canal','ID atendimento','Status','Evidência vinculada']];
+   const evidenceRows=[['Colaborador','Data da monitoria','Canal','ID atendimento','Status','Evidência vinculada','Chamado original']];
    const evidenceLinks=[];
    for(const r of selected){
-    let target='';
+    let target='',original='';
     if(r.channel==='voice'&&/^\d{1,14}$/.test(String(r.source_id))&&['inbound','outbound'].includes(r.recording_kind)&&/^[0-9a-f-]{36}$/i.test(String(r.id))){
      const u=new URL('https://central-auditoria-iota.vercel.app/');
      u.search=new URLSearchParams({monitoria_voice:String(r.source_id),kind:r.recording_kind,review:String(r.id)}).toString();
      target=u.href;
     }else if(r.channel==='chat'&&/^\d{1,12}$/.test(String(r.source_id))){
-     target='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(r.source_id);
+     original='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(r.source_id);
+     if(/^[0-9a-f-]{36}$/i.test(String(r.id))){const u=new URL('https://central-auditoria-iota.vercel.app/');u.search=new URLSearchParams({monitoria_pdf:String(r.id)}).toString();target=u.href;}
     }
-    evidenceRows.push([r.collaborator_name,r.monitored_at,r.channel,r.source_id,r.review_status,target?(r.channel==='voice'?'Ouvir gravação vinculada':'Consultar chamado original'):'Evidência sem link confirmado']);
-    if(target)evidenceLinks.push({row:evidenceRows.length-1,target});
+    evidenceRows.push([r.collaborator_name,r.monitored_at,r.channel,r.source_id,r.review_status,target?(r.channel==='voice'?'Ouvir gravação vinculada':'Consultar PDF vinculado (se armazenado)'):'Evidência sem link confirmado',original?'Consultar Movidesk':'']);
+    if(target)evidenceLinks.push({row:evidenceRows.length-1,col:5,target});
+    if(original)evidenceLinks.push({row:evidenceRows.length-1,col:6,target:original});
    }
    add('Evidências vinculadas',evidenceRows);
    const evidenceSheet=wb.Sheets['Evidências vinculadas'];
    for(const item of evidenceLinks){
-    const cell=evidenceSheet[XLSX.utils.encode_cell({r:item.row,c:5})];
+    const cell=evidenceSheet[XLSX.utils.encode_cell({r:item.row,c:item.col})];
     if(cell)cell.l={Target:item.target,Tooltip:'Acesso sujeito às permissões do sistema'};
    }
    add('Critérios',[['Data da monitoria','ID atendimento','Colaborador','Monitor responsável','Canal','Código','Decisão','Desconto','Evidência','Justificativa'],
@@ -664,6 +666,13 @@
  function init(){
    if(!$('monTranscript'))return;
    const recordingParams=new URL(location.href).searchParams;
+   const linkedPdf=recordingParams.get('monitoria_pdf');
+   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedPdf||'')){
+     const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';
+     $('monSupportCandidates').before(button);
+     button.onclick=async()=>{button.disabled=true;try{const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Faça login na Central.');const res=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:linkedPdf}),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(35000)});if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.error||'PDF indisponível');}const blob=await res.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('PDF inválido');const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_monitoria_'+linkedPdf+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('PDF vinculado recuperado.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
+     window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
+   }
    const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
    if(/^\d{1,14}$/.test(linkedId||'')&&['inbound','outbound'].includes(linkedKind||'')){
      const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='s';
