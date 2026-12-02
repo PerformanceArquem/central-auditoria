@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../monitoria-packages.js',import.meta.url),'utf8');
-const code=source.replace(/\}\)\(\);\s*$/,'globalThis.__testPeriods={periods,emailHtml,audioLink,finalReportPDF,groupRows};})();');
+const code=source.replace(/\}\)\(\);\s*$/,'globalThis.__testPeriods={periods,emailHtml,audioLink,finalReportPDF,groupRows,channelRows};})();');
 const sandbox={
  location:{origin:'https://central-auditoria-iota.vercel.app'},
  document:{readyState:'loading',addEventListener(){}},
  window:{},URL,Date,Number,String,Math,Array,Map,Set,encodeURIComponent,
 };
 vm.runInNewContext(code,sandbox,{timeout:3000});
-const {periods,emailHtml,audioLink,finalReportPDF,groupRows}=sandbox.__testPeriods;
+const {periods,emailHtml,audioLink,finalReportPDF,groupRows,channelRows}=sandbox.__testPeriods;
 test('semanal é segunda a domingo, incluindo virada do ano',()=>{
  const x=periods('weekly','2026-01-01');
  assert.equal(x.from,'2025-12-29');assert.equal(x.to,'2026-01-04');
@@ -93,4 +93,9 @@ test('multi collaborator report groups keep individual evidence and names separa
  const groups=groupRows([a,b,{...a,source_id:'333'}]);assert.equal(groups.size,2);assert.equal(groups.get('Agente A').length,2);assert.equal(groups.get('Agente B').length,1);
  const html=emailHtml(groups.get('Agente A'),periods('monthly','2026-12-02'));assert.match(html,/111/);assert.match(html,/333/);assert.ok(!html.includes('Agente B'));assert.ok(!html.includes('222'));
  assert.match(source,/await writeIndividual\(folder,rows,rangeSnapshot\)/);
+});
+
+test('channel filter separates chat and voice without losing multiple collaborators',()=>{
+ const rows=[{collaborator_name:'A',channel:'chat'},{collaborator_name:'B',channel:'chat'},{collaborator_name:'A',channel:'voice'}];
+ assert.equal(channelRows(rows,'all').length,3);assert.equal(groupRows(channelRows(rows,'chat')).size,2);assert.equal(channelRows(rows,'voice').length,1);assert.equal(groupRows(channelRows(rows,'voice')).size,1);
 });
