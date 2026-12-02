@@ -733,18 +733,16 @@
    $('monExportOfficialExcel')?.addEventListener('click',async()=>{
      try{
        if(!lastAnalysis)throw Error('Primeiro avalie o atendimento');
+       const values=metadata();
        const filename=await window.monitoriaOfficialExcel?.({
          analysis:lastAnalysis,
          channel,
-         collaborator:$('monCollaborator').value.trim(),
-         reviewer:$('monReviewer').value.trim(),
-         sourceId:$('monSourceId').value.trim(),
-         monitoredAt:$('monMonitoredAt').value,
+         ...values,
          transcript:$('monTranscript').value
        });
        if(!filename)throw Error('Exportador do modelo oficial não carregado');
        status('Planilha '+filename+' gerada com nota provisória, descontos, fatores críticos e atendimento para revisão da Qualidade.');
-     }catch(e){status('Exportação do formulário: '+String(e.message||e))}
+     }catch(e){status('Exportação do formulário: '+String(e.message||e));window.alert(String(e.message||e))}
    });
    $('monResults').textContent='Avaliação manual pela Qualidade.';
    Promise.all([selectionReady,import('./monitoria-unified-layout.js')]).then(([, {arrangeMonitoria}])=>{
