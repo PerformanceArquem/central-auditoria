@@ -415,7 +415,8 @@
    try{
     const data=await reviewsApi({kind:'reviews',from,to});
     if(queryVersion!==reportQueryVersion)return;
-    reports=data.reviews||[];
+    const selectedChannel=$('monReportChannel').value;
+    reports=(data.reviews||[]).filter(r=>selectedChannel==='all'||r.channel===selectedChannel);
     $('monReportSummary').textContent=reports.length+' monitorias no período · '+reports.filter(r=>r.review_status==='approved').length+' aprovadas · '+reports.filter(r=>r.review_status==='provisional').length+' provisórias'+(data.partial?' · cobertura limitada a 1.000 registros; reduza o período':'');
     $('monExcel').disabled=!reports.length||data.partial;
     const table=$('monReviewList');table.replaceChildren();
@@ -722,6 +723,7 @@
 
    $('monSave').addEventListener('click',async()=>{try{await saveReview()}catch(e){status('Registro: '+String(e.message||e))}});
    $('monReportReload').addEventListener('click',refreshReports);
+   $('monReportChannel').addEventListener('change',refreshReports);
    $('monExcel').addEventListener('click',exportExcel);
    $('monRefreshAlerts').addEventListener('click',refreshAlerts);
    $('monSaveRoute').addEventListener('click',saveRoute);
