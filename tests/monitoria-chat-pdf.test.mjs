@@ -4,7 +4,7 @@ import handler from '../lib/monitoria-reviews-handler.js';
 const id='12345678-1234-4234-8234-123456789abc';
 const pdf=Buffer.from('%PDF-1.4\nmock');
 function response(){return {code:0,headers:{},setHeader(k,v){this.headers[k]=v},status(c){this.code=c;return this},json(v){this.body=v;return this},send(v){this.body=v;return this}}}
-async function invoke({role='admin',method='POST',reviewChannel='chat',reviewId=id,body={pdfBase64:pdf.toString('base64')},bucketPublic=false,duplicate=false}={}){
+async function invoke({role='admin',method='POST',reviewChannel='chat',reviewId=id,body={sourceId:'12345',pdfBase64:pdf.toString('base64')},bucketPublic=false,duplicate=false}={}){
  const originalFetch=globalThis.fetch, oldUrl=process.env.SUPABASE_URL, oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
  process.env.SUPABASE_URL='https://test.example';process.env.SUPABASE_SERVICE_ROLE_KEY='mock-service';
  const calls=[];globalThis.fetch=async(input,opts={})=>{
@@ -22,6 +22,8 @@ async function invoke({role='admin',method='POST',reviewChannel='chat',reviewId=
 }
 test('chat PDF upload is private and write-once',async()=>{const {res,calls}=await invoke();assert.equal(res.code,201);assert.equal(calls.at(-1).headers['x-upsert'],'false');});
 test('manager cannot access private PDF',async()=>{const {res,calls}=await invoke({role:'manager',method:'GET'});assert.equal(res.code,403);assert.equal(calls.length,2);});
-test('wrong review channel and invalid PDF are rejected',async()=>{assert.equal((await invoke({reviewChannel:'voice'})).res.code,404);assert.equal((await invoke({body:{pdfBase64:'YWJj'}})).res.code,400);});
+test('wrong review channel and invalid PDF are rejected',async()=>{assert.equal((await invoke({reviewChannel:'voice'})).res.code,404);assert.equal((await invoke({body:{sourceId:'12345',pdfBase64:'YWJj'}})).res.code,400);});
 test('public bucket and duplicate are rejected',async()=>{assert.equal((await invoke({bucketPublic:true})).res.code,503);assert.equal((await invoke({duplicate:true})).res.code,409);});
 test('private download returns PDF as attachment',async()=>{const {res}=await invoke({method:'GET'});assert.equal(res.code,200);assert.equal(res.headers['Content-Type'],'application/pdf');assert.match(res.headers['Content-Disposition'],/^attachment/);assert.deepEqual(res.body,pdf);});
+
+test('rejects mismatched ticket before upload',async()=>{const {res,calls}=await invoke({body:{sourceId:'99999',pdfBase64:pdf.toString('base64')}});assert.equal(res.code,409);assert.equal(calls.some(x=>x.path.startsWith('/storage/')),false);});
