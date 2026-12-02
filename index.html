@@ -1108,6 +1108,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
               <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
                 <label>De <input id="monReportFrom" type="date"></label>
                 <label>Até <input id="monReportTo" type="date"></label>
+                <label>Canal <select id="monReportChannel"><option value="all">Chat e ligação</option><option value="chat">Somente chat</option><option value="voice">Somente ligação</option></select></label>
                 <label>Notas a exportar
                   <select id="monReportStatus"><option value="approved">Somente aprovadas pela Qualidade</option><option value="all">Todas, incluindo provisórias</option></select>
                 </label>
@@ -1122,6 +1123,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
               <p class="subtle">Relatório gerencial por colaborador e período semanal, mensal ou anual. Inclui identificação completa, notas, critérios, descontos, evidências, justificativas, fatores zeradores, ficha individual Excel e relatório PDF. Avaliações provisórias são identificadas separadamente; evidências vinculadas exigem acesso autorizado. <strong>Nenhum e-mail será enviado nesta etapa.</strong></p>
               <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
                 <input id="monPackageCollaborator" type="hidden"><div style="flex:1 1 310px;min-width:0"><strong>Colaboradores</strong><div style="display:flex;gap:8px;flex-wrap:wrap;margin:7px 0"><button id="monPackageLoadPeople" type="button" class="s">Carregar colaboradores</button><button id="monPackageSelectAll" type="button" class="s" disabled>Selecionar todos</button><button id="monPackageClearPeople" type="button" class="s" disabled>Limpar</button></div><div id="monPackagePeople" role="group" aria-label="Seleção de colaboradores" style="max-height:220px;overflow:auto;border:1px solid #dce5f0;border-radius:8px;padding:8px">Carregue os colaboradores do período.</div><small id="monPackageSelectedCount" class="subtle">0 selecionados</small></div>
+                <label>Canal <select id="monPackageChannel"><option value="all">Chat e ligação</option><option value="chat">Somente chat</option><option value="voice">Somente ligação</option></select></label>
                 <label>Tipo <select id="monPackagePeriod"><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
                 <label>Data de referência <input type="date" id="monPackageAnchor"></label>
                 <button id="monPackagePreviewButton" type="button" class="s">Gerar prévia de e-mail</button>
