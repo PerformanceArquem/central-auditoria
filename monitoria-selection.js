@@ -9,7 +9,7 @@ export function mountSelection(anchor,openSample){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());to.value=today;from.value=today.slice(0,7)+'-01';
  const empty=el('option','Selecione o colaborador');empty.value='';person.append(empty);
  const button=(text,action)=>{const b=el('button',text);b.type='button';b.className='s';b.onclick=action;fields.append(b);return b;};
- const status=el('p','Escolha o período. Sorteie por colaborador ou escolha uma gravação manualmente, sem exigir ramal. Para voz, consulte até 31 dias por vez.');
+ const status=el('p','Selecione o período e o colaborador ou busque ligações por data.');
  status.setAttribute('role','status');const results=el('div');
  box.append(fields,status,results);anchor.before(box);anchor.hidden=true;
  let generation=0;
@@ -23,7 +23,7 @@ export function mountSelection(anchor,openSample){
   const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||('Consulta indisponível (HTTP '+r.status+'). Confira a sessão.'));return d;
  }
 
- const registry=el('details');registry.open=false;registry.append(el('summary','Gerenciar vínculos de ramais (opcional)'));
+ const registry=el('details');registry.open=false;registry.append(el('summary','Configurações de ramais'));
  const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
  const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
  const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
@@ -50,54 +50,50 @@ export function mountSelection(anchor,openSample){
  registry.append(registryStatus,refresh,extension,save,linkRows);box.append(registry);
  const period=()=>{if(!from.value||!to.value||from.value>to.value)throw Error('Selecione um período válido');return {from:from.value,to:to.value};};
  function show(label,sample,channel,name){
-  const row=el('div');row.style.cssText='padding:10px;margin:8px 0;border:1px solid #d4dfed;background:white;border-radius:8px';
-  row.append(el('strong',label));
-  if(sample){
-   row.append(el('p',(channel==='voice'?'Ligação #'+sample.id+' · '+sample.started+' · '+sample.direction+' · '+sample.durationSeconds+' segundos'+(sample.recordingAvailable?' · Gravação informada':' · Gravação não informada'):'Chamado #'+sample.ticketId+' · '+sample.date)));
-   const open=el('button',channel==='voice'?'Ouvir e monitorar ligação':'Abrir chat e monitorar');open.type='button';open.className='s';
-   const feedback=el('p');feedback.setAttribute('role','status');
-   let player=null;
-   if(channel==='voice'){
-    player=el('audio');player.controls=true;player.preload='none';player.style.cssText='display:block;width:100%;max-width:640px;margin:10px 0';player.setAttribute('aria-label','Player da ligação '+sample.id);
-    feedback.textContent='Use o botão Play para carregar e reproduzir a gravação.';
-   }
-   open.onclick=async()=>{
-    const g=generation;
-    try{
-     open.disabled=true;feedback.textContent=channel==='voice'?'Carregando gravação…':'Carregando chat…';
-     if(player){activePlayback?.();activePlayback=()=>{player.pause();player.removeAttribute('src');player.load();};}
-     const audioUrl=await openSample({channel,name,sample});
-     if(g!==generation||!row.isConnected)return;
-     if(player){
-      if(typeof audioUrl!=='string'||!audioUrl.startsWith('blob:'))throw Error('A gravação não foi carregada.');
-      player.src=audioUrl;player.load();
-      feedback.textContent='Gravação carregada. Use os controles acima para ouvir, pausar e avançar.';
-      player.onerror=()=>{feedback.textContent='Não foi possível reproduzir este formato de áudio.';};
-     }else feedback.textContent='Chat carregado.';
-     status.textContent='Atendimento carregado. Confira as evidências e preencha a ficha. Nenhuma monitoria foi registrada.';
-    }catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';status.textContent=feedback.textContent;}finally{open.disabled=false;}
-   };
-   if(player){
-    const play=el('button','▶ Play');play.type='button';play.className='s';play.setAttribute('aria-label','Reproduzir gravação '+sample.id);
-    play.onclick=async()=>{if(play.disabled)return;if(player.src&&!player.error){if(player.paused){try{await player.play();}catch(e){feedback.textContent=e.message;}}else player.pause();return;}play.disabled=true;try{await open.onclick();if(player.getAttribute('src'))await player.play();}catch(e){feedback.textContent=e.message;}finally{play.disabled=false;}};
-    player.addEventListener('play',()=>{play.textContent='⏸ Pausar';});
-    player.addEventListener('pause',()=>{play.textContent='▶ Play';});
-    row.append(play,player);
-   }else row.append(open);
-   row.append(feedback);
-  }else row.append(el('p','Nenhum atendimento elegível encontrado. Confira período, vínculos e monitorias anteriores.'));
-  results.append(row);
+  const row=el('div');row.className='mon-selection-result';row.style.cssText='padding:10px;margin:6px 0;border:1px solid #d4dfed;border-radius:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center';
+  const title=el('strong',label);row.append(title);
+  if(!sample){row.append(el('span','Nenhum atendimento elegível.'));results.append(row);return;}
+  const detail=el('span',channel==='voice'?'#'+sample.id+' · '+sample.direction+' · '+sample.durationSeconds+' s · '+sample.started:'#'+sample.ticketId+' · '+sample.date);detail.style.flex='1 1 220px';row.append(detail);
+  const open=el('button',channel==='voice'?'▶ Play':'Abrir chat');open.type='button';open.className='s';
+  const feedback=el('div');feedback.setAttribute('role','status');feedback.style.cssText='font-size:12px;flex-basis:100%';feedback.hidden=true;
+  const player=channel==='voice'?el('audio'):null;
+  if(player){player.controls=true;player.preload='metadata';player.hidden=true;player.style.cssText='width:100%;max-width:620px';player.setAttribute('aria-label','Gravação '+sample.id);}
+  let version=0,external=null;
+  const clear=()=>{version++;if(player){player.pause();player.removeAttribute('src');player.load();player.hidden=true;}external?.remove();external=null;open.hidden=false;open.disabled=false;feedback.hidden=true;};
+  open.onclick=async()=>{
+   const g=generation;activePlayback?.();activePlayback=clear;const v=++version;
+   open.disabled=true;feedback.hidden=false;feedback.textContent=player?'Carregando gravação…':'Carregando chat…';
+   try{
+    const media=await openSample({channel,name,sample});
+    if(g!==generation||v!==version||!row.isConnected)return;
+    if(player){
+     if(media?.viewerUrl){
+      const u=new URL(media.viewerUrl);if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço de reprodução inválido.');
+      external=el('a','▶ Abrir player da Zenvia');external.href=u.href;external.target='_blank';external.rel='noopener noreferrer';external.referrerPolicy='no-referrer';external.className='s';open.after(external);open.hidden=true;feedback.textContent='Gravação disponível no player oficial da Zenvia.';
+     }else{
+      if(typeof media?.audioUrl!=='string'||!media.audioUrl.startsWith('blob:'))throw Error('A gravação não foi carregada.');
+      player.src=media.audioUrl;player.hidden=false;open.hidden=true;
+      player.onerror=()=>{if(v!==version)return;feedback.hidden=false;feedback.textContent='Não foi possível decodificar o áudio. Tente carregar novamente.';open.hidden=false;player.hidden=true;};
+      player.load();
+      try{await player.play();if(v===version)feedback.hidden=true;}catch(e){if(v===version){feedback.hidden=false;feedback.textContent='Gravação carregada. Pressione Play no controle de áudio.';}}
+     }
+    }else feedback.textContent='Chat carregado.';
+    status.textContent='Atendimento selecionado. Confira e preencha a ficha.';
+   }catch(e){if(v===version&&g===generation){feedback.hidden=false;feedback.textContent=e.message||'Falha ao carregar atendimento.';open.hidden=false;}}
+   finally{if(v===version)open.disabled=false;}
+  };
+  row.append(open);if(player)row.append(player);row.append(feedback);results.append(row);
  }
  button('Atualizar colaboradores',async()=>{
-  const g=++generation;status.textContent='Consultando colaboradores…';results.replaceChildren();
+  const g=++generation;activePlayback?.();activePlayback=null;status.textContent='Consultando colaboradores…';results.replaceChildren();
   try{const d=await api('candidates',period());if(g!==generation)return;
    person.replaceChildren(empty);sync();
    for(const p of d.people){const o=el('option',p.name);o.value=p.name;person.append(o);}
    status.textContent=d.people.length+' colaboradores encontrados.'+(d.partial?' Consulta parcial: limite de registros atingido. Reduza o período.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Sortear chat e ligação',async()=>{
-  const g=++generation;results.replaceChildren();const name=person.value;
+ button('Sortear atendimento',async()=>{
+  const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();const name=person.value;
   if(!name){status.textContent='Selecione o colaborador.';return;}
   status.textContent='Conferindo vínculos e excluindo atendimentos já monitorados…';
   try{
@@ -115,8 +111,8 @@ export function mountSelection(anchor,openSample){
     (both.some(x=>x.status==='fulfilled'&&x.value.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Escolher gravação por data',async()=>{
-  const g=++generation;results.replaceChildren();status.textContent='Localizando ligações…';
+ button('Buscar ligações por data',async()=>{
+  const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
    const d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true'});
    if(g!==generation)return;
