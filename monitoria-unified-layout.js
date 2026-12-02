@@ -63,11 +63,15 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const status=$('monStatus');status.setAttribute('aria-live','polite');selection.append(status);
  if(packageInput)packageInput.parentElement.hidden=false;
  collaboratorInput.addEventListener('input',()=>{if(packageInput)packageInput.value=collaboratorInput.value;});
- const reports=disclosure('Histórico, relatórios e alertas',...(oldTools?[...oldTools.querySelectorAll(':scope > .card')]:reportCards));reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
+ const historyCard=reportCards.find(n=>n.contains($('monReportReload')));
+ const history=section('Histórico de monitorias registradas');history.id='monUnifiedHistory';
+ if(historyCard){const title=historyCard.querySelector('h3');if(title)title.hidden=true;history.append(historyCard);}
+ const reports=disclosure('Relatórios gerenciais e alertas',...(oldTools?[...oldTools.querySelectorAll(':scope > .card')]:reportCards).filter(n=>n!==historyCard));reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
+ const historyShortcut=document.createElement('button');historyShortcut.type='button';historyShortcut.className='s';historyShortcut.textContent='Ver monitorias registradas';historyShortcut.onclick=()=>{history.scrollIntoView({behavior:'smooth',block:'start'});$('monReportReload').click();};selection.prepend(historyShortcut);
  const stale=[...root.children].filter(n=>n!==header&&n!==style);
  const archive=document.createElement('div');archive.hidden=true;archive.id='monLegacyControls';
- for(const n of stale){if(n!==selection&&n!==source&&n!==form&&n!==save&&n!==reports)archive.append(n);}
- root.append(selection,source,form,save,reports,archive);
+ for(const n of stale){if(n!==selection&&n!==source&&n!==form&&n!==save&&n!==reports&&n!==history)archive.append(n);}
+ root.append(selection,source,form,save,history,reports,archive);
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
  const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};

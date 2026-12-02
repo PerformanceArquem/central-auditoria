@@ -406,13 +406,17 @@
     await loadRoutes();await refreshAlerts();
    }catch(e){status('Configuração do gestor: '+String(e.message||e))}
  }
+ let reportQueryVersion=0;
  async function refreshReports(){
+   const queryVersion=++reportQueryVersion;
    const from=$('monReportFrom').value,to=$('monReportTo').value;
-   status('Consultando monitorias registradas…');
+   $('monReportSummary').textContent='Consultando monitorias registradas…';
+   $('monExcel').disabled=true;
    try{
     const data=await reviewsApi({kind:'reviews',from,to});
+    if(queryVersion!==reportQueryVersion)return;
     reports=data.reviews||[];
-    $('monReportSummary').textContent=reports.length+' monitorias no período'+(data.partial?' · cobertura limitada a 1.000 registros; reduza o período':'');
+    $('monReportSummary').textContent=reports.length+' monitorias no período · '+reports.filter(r=>r.review_status==='approved').length+' aprovadas · '+reports.filter(r=>r.review_status==='provisional').length+' provisórias'+(data.partial?' · cobertura limitada a 1.000 registros; reduza o período':'');
     $('monExcel').disabled=!reports.length||data.partial;
     const table=$('monReviewList');table.replaceChildren();
     for(const a of reports.slice(0,60)){
@@ -471,7 +475,7 @@
      table.appendChild(line);
     }
     status('Relatórios atualizados. Notas provisórias e aprovadas permanecem identificadas.');
-   }catch(e){status('Relatórios: '+String(e.message||e));}
+   }catch(e){if(queryVersion!==reportQueryVersion)return;$('monReportSummary').textContent='Não foi possível consultar as monitorias: '+String(e.message||e)+'. Tente Consultar monitorias novamente.';status('Relatórios: '+String(e.message||e));}
  }
  function exportExcel(){
    if(!window.XLSX){status('Biblioteca Excel indisponível');return}
@@ -693,7 +697,7 @@
    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
    $('monFrom').value=today;$('monTo').value=today;
    $('monMonitoredAt').value=today;
-   $('monReportTo').value=today;$('monReportFrom').value=today.slice(0,7)+'-01';
+   $('monReportTo').value=today;$('monReportFrom').value=today.slice(0,7)+'-01';$('monReportStatus').value='all';
    window.monitoriaRefreshAlerts=refreshAlerts;
    setInterval(()=>{if(!document.hidden&&window.tmAuth)refreshAlerts()},15000);
    refreshAlerts();
@@ -749,6 +753,8 @@
    Promise.all([selectionReady,import('./monitoria-unified-layout.js')]).then(([, {arrangeMonitoria}])=>{
      if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
+     document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')refreshReports();});
+     const tab=$('t-monitoria');if(tab&&!tab.classList.contains('hide')&&!tab.hidden)refreshReports();
    }).catch(e=>status('Organização da tela: '+e.message));
 
  }
