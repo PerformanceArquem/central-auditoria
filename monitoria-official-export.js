@@ -130,21 +130,22 @@
    setTimeout(()=>URL.revokeObjectURL(url),60000);
  }
 
- async function makeExcel({analysis,channel,collaborator,reviewer,sourceId,monitoredAt,transcript}){
+ async function makeExcel({analysis,channel,collaborator,reviewer,sourceId,monitoredAt,sector='Suporte',transcript,download=true,approvedScore=null,reviewerNotes=''}){
   if(!window.XLSX)throw Error('Biblioteca Excel não carregada');
-  if(!analysis||!Array.isArray(analysis.criteria))throw Error('Faça a avaliação com Gemini antes de exportar');
+  if(!analysis||!Array.isArray(analysis.criteria))throw Error('Preencha a ficha manual antes de exportar');
+  if(![collaborator,reviewer,sourceId,monitoredAt].every(v=>String(v||'').trim()))throw Error('Preencha agente avaliado, avaliador, ticket/ligação e data antes de exportar.');
   const wb=XLSX.utils.book_new();
   const rows=Array.from({length:58},()=>Array(12).fill(''));
   const at=(r,c,v)=>rows[r-1][c-1]=safe(v??'');
   at(1,1,'FORMULÁRIO DE MONITORIA DE ATENDIMENTO – SUPORTE');
-  at(2,1,'Todos os atendimentos iniciam com nota 100. Descontos dependem de evidências; esta avaliação da IA é provisória.');
+  at(2,1,'Todos os atendimentos iniciam com nota 100. Avaliação manual pela Qualidade; descontos dependem de evidências.');
   at(4,1,'Agente Avaliado:');at(4,2,collaborator||'');
   at(5,1,'Avaliador:');at(5,2,reviewer||'');
   at(6,1,'Número do Ticket:');at(6,2,sourceId||'');
-  at(7,1,'Data do Atendimento:');at(7,2,monitoredAt||'');
+  at(7,1,'Data da monitoria:');at(7,2,monitoredAt);at(4,4,'Setor:');at(4,5,sector);at(5,4,'Canal:');at(5,5,channel==='voice'?'Telefonia':'Chat');
   at(9,1,'🚨 FATORES ZERADORES (FALHAS CRÍTICAS)');
   at(10,1,'Suspeitas não são faltas confirmadas. Qualidade valida evidência e decide zeramento.');
-  const headers=['Código','Critério','Descrição / O que avaliar','Chat','Parcial','Telefonia','Parcial','Observações','Situação IA','Desconto IA','Evidência','Justificativa / verificação'];
+  const headers=['Código','Critério','Descrição / O que avaliar','Chat','Parcial','Telefonia','Parcial','Observações','Avaliação','Desconto','Evidência','Justificativa / verificação'];
   const head=r=>headers.forEach((x,i)=>at(r,i+1,x));
   head(11);head(20);head(29);head(39);head(47);
   const byCritical=new Map((analysis.critical||[]).map(x=>[x.code,x]));
@@ -152,9 +153,9 @@
    const row=13+i,found=byCritical.get(rule.code);
    at(row,1,rule.code);at(row,2,rule.name);at(row,3,rule.description);
    at(row,4,100);at(row,5,'N/A');at(row,6,100);at(row,7,'N/A');
-   at(row,9,found?.suspected?'Suspeita crítica — conferir':'Não comprovada');
-   at(row,11,found?.evidence||'Não comprovada');
-   at(row,12,'Requer revisão da Qualidade; sem aplicação automática de penalidade definitiva');
+   at(row,9,found?.suspected?'Sim — falha sinalizada':found?.reviewed===true?'Não':'Pendente / não informado');
+   at(row,8,found?.reason||'');at(row,11,found?.evidence||'');
+   at(row,12,found?.reason||'');
   });
   const blocks=[
    [18,19,'BLOCO 1: Recepção e Identificação (Peso: 15%)','Foco: cliente atendido e identificado corretamente (SUP 001 e SUP 002)'],
@@ -169,7 +170,7 @@
    at(r,1,rule.code);at(r,2,rule.name);at(r,3,rule.description);
    at(r,4,num(rule.chat.points));at(r,5,num(rule.chat.partial));
    at(r,6,num(rule.voice.points));at(r,7,num(rule.voice.partial));
-   at(r,9,decision?.decision||'não verificado');at(r,10,Number(decision?.deducted||0));
+   at(r,8,decision?.reason||'');at(r,9,({conforme:'Conforme',parcial:'Parcial',nao_conforme:'Não conforme',nao_verificavel:'Pendente',nao_aplicavel:'Não aplicável'})[decision?.decision]||'Não aplicável');at(r,10,Number(decision?.deducted||0));
    at(r,11,decision?.evidence||'Não comprovada');at(r,12,decision?.reason||'Conferência manual necessária');
   });
   for(const [row,block] of [[25,1],[35,2],[43,3],[53,4]]){
@@ -179,31 +180,31 @@
    at(row,6,subset.reduce((s,x)=>s+(x.voice.points||0),0));
    at(row,10,subset.reduce((s,x)=>s+Number(decisions.get(x.id)?.deducted||0),0));
   }
-  at(55,1,'NOTA SUGERIDA (NÃO FINAL)');at(55,2,Number(analysis.scoreSuggestion));
+  at(55,1,'NOTA DA AVALIAÇÃO');at(55,2,Number(analysis.scoreSuggestion));at(55,4,'Nota aprovada:');at(55,5,approvedScore??'Pendente');
   at(56,1,'COBERTURA DAS EVIDÊNCIAS');at(56,2,(analysis.verifiedCriteria||0)+' de '+(analysis.totalCriteria||13)+' critérios verificáveis');
-  at(57,1,'SITUAÇÃO');at(57,2,analysis.incomplete?'Avaliação incompleta; não aprovar sem conferência':'Pendente de aprovação humana');
+  at(57,1,'SITUAÇÃO');at(57,2,approvedScore!==null?'Aprovada':analysis.incomplete?'Avaliação incompleta':'Pendente de validação da Qualidade');at(57,4,'Parecer:');at(57,5,reviewerNotes);
   at(58,1,'MODELO');at(58,2,analysis.version||'');
   const ws=XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols']=[{wch:12},{wch:35},{wch:77},{wch:12},{wch:12},{wch:12},{wch:12},{wch:45},{wch:27},{wch:15},{wch:70},{wch:80}];
+  ws['!cols']=[{wch:25},{wch:35},{wch:77},{wch:12},{wch:12},{wch:12},{wch:12},{wch:45},{wch:27},{wch:15},{wch:70},{wch:80}];
   ws['!rows']=rows.map((_,i)=>({hpt:[0,8,17,26,36,44].includes(i)?30:22}));
   ws['!merges']=[
-   ...[1,2,9,10,18,19,27,28,37,38,45,46].map(r=>({s:{r:r-1,c:0},e:{r:r-1,c:11}}))
+   ...[1,2,9,10,18,19,27,28,37,38,45,46].map(r=>({s:{r:r-1,c:0},e:{r:r-1,c:11}})),...[4,5,6,7].map(r=>({s:{r:r-1,c:1},e:{r:r-1,c:2}}))
   ];
   ws['!freeze']={xSplit:3,ySplit:11,topLeftCell:'D12',activePane:'bottomRight',state:'frozen'};
   XLSX.utils.book_append_sheet(wb,ws,'Monitoria');
   const compare=[
-   ['COMPARAÇÃO | ATENDIMENTO × ANÁLISE DA IA'],
+   ['DETALHAMENTO DA AVALIAÇÃO MANUAL'],
    ['Ticket/Ligação',safe(sourceId||''),'Canal',channel,'Agente',safe(collaborator||''),'Avaliador',safe(reviewer||'')],
    ['Nota provisória',Number(analysis.scoreSuggestion),'Cobertura',String(analysis.verifiedCriteria||0)+'/'+String(analysis.totalCriteria||13),'Avaliação incompleta',analysis.incomplete?'Sim':'Não'],
    [],
-   ['Código','Critério','Status IA','Desconto','Trecho comprovado no atendimento','Justificativa da IA','Conferência da Qualidade']
+   ['Código','Critério','Avaliação','Desconto','Trecho comprovado no atendimento','Justificativa','Conferência da Qualidade']
   ];
   RUBRIC.forEach(rule=>{const item=decisions.get(rule.id)||{};compare.push([rule.code,rule.name,safe(item.decision||'não verificado'),Number(item.deducted||0),safe(item.evidence||''),safe(item.reason||''),'Pendente'])});
-  compare.push([],['FATORES CRÍTICOS Z1–Z4'],['Código','Fator','Suspeita IA','Evidência','Validação da Qualidade']);
-  CRITICAL.forEach(rule=>{const item=byCritical.get(rule.code)||{};compare.push([rule.code,rule.name,item.suspected?'Suspeito':'Não confirmado',safe(item.evidence||''),'Pendente'])});
+  compare.push([],['FATORES CRÍTICOS Z1–Z4'],['Código','Fator','Falha sinalizada','Evidência','Validação da Qualidade']);
+  CRITICAL.forEach(rule=>{const item=byCritical.get(rule.code)||{};compare.push([rule.code,rule.name,item.suspected?'Sim':item.reviewed===true?'Não':'Pendente / não informado',safe(item.evidence||''),safe(item.reason||'')])});
   const ws2=XLSX.utils.aoa_to_sheet(compare);
   ws2['!cols']=[{wch:14},{wch:42},{wch:24},{wch:18},{wch:74},{wch:75},{wch:31}];
-  XLSX.utils.book_append_sheet(wb,ws2,'Comparativo IA');
+  XLSX.utils.book_append_sheet(wb,ws2,'Detalhamento');
   const evidenceLines=String(transcript||'').split(/\r?\n/);
   const ws3=XLSX.utils.aoa_to_sheet([
    ['ATENDIMENTO ORIGINAL — TEXTO FORNECIDO PARA AVALIAÇÃO'],
@@ -212,10 +213,10 @@
   ]);
   ws3['!cols']=[{wch:10},{wch:116}];
   XLSX.utils.book_append_sheet(wb,ws3,'Atendimento');
-  const filename='Monitoria_Arquem_Formulario_IA_'+String(sourceId||'avaliacao').replace(/[^\w-]+/g,'_').slice(0,50)+'.xlsx';
+  const filename='Monitoria_Arquem_Formulario_'+String(sourceId||'avaliacao').replace(/[^\w-]+/g,'_').slice(0,50)+'.xlsx';
   const blob=await polishWorkbook(wb);
-  downloadFormatted(blob,filename);
-  return filename;
+  if(download){downloadFormatted(blob,filename);return filename;}
+  return {blob,filename};
  }
  window.monitoriaOfficialExcel=makeExcel;
 })();
