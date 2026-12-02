@@ -25,6 +25,7 @@
    return body;
  }
  async function openProtectedRecording({id,kind,reviewId}){
+   document.dispatchEvent(new Event('monitoria-evidence-reset'));
    if(!/^\d{1,14}$/.test(String(id))||!['outbound','inbound'].includes(kind))
       throw Error('Referência inválida de gravação');
    const media=await api({action:'audio',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
@@ -40,6 +41,7 @@
    try{await openProtectedRecording(args)}catch(e){status('Gravação: '+String(e.message||e))}
  };
  function resetSelectedEvidence(){
+   document.dispatchEvent(new Event('monitoria-evidence-reset'));
    evidenceGeneration++;
    if(localAudioUrl){URL.revokeObjectURL(localAudioUrl);localAudioUrl='';}
    selectedAudio=null;
@@ -188,6 +190,7 @@
    if(acknowledge)acknowledge.checked=false;
  }
  async function loadChat(expectedGeneration=evidenceGeneration){
+   document.dispatchEvent(new Event('monitoria-evidence-reset'));
    const ticketId=$('monTicketId').value.trim();
    const button=$('monLoadChat'),near=$('monChatLoadStatus');
    if(button){button.disabled=true;button.textContent='Carregando…'}
@@ -252,11 +255,13 @@
  async function saveReview(){
    if(!lastAnalysis)throw Error('Avalie o atendimento primeiro');
    const values=metadata();
+   if(lastAnalysis.channel!==channel)throw Error('O canal mudou. Inicie outra avaliação.');
+   if(lastAnalysis.critical.some(c=>c.suspected&&!String(c.evidence||'').trim()))throw Error('Registre a evidência de cada falha crítica sinalizada.');
    if(!$('monSaveConsent').checked)throw Error('Autorize o registro da monitoria e de possíveis alertas internos');
    reviewRequestId=reviewRequestId||crypto.randomUUID();
    const result=await reviewsApi(null,{
       action:'submit',requestId:reviewRequestId,consent:true,channel,...values,analysis:lastAnalysis,
-      evidenceScope:channel==='chat'?sourceEvidenceKind:'voice_transcript',
+      evidenceScope:lastAnalysis.source==='manual'?'manual':channel==='chat'?sourceEvidenceKind:'voice_transcript',
       evidenceAcknowledged:sourceEvidenceKind==='movidesk_ticket_actions_unverified'?$('monChatCoverageAck').checked:true
    });
    lastSavedReview=result.review?.id;
@@ -410,7 +415,7 @@
    const critical=Array.isArray(analysis.critical)?analysis.critical:[];
    const unverified=criteria.filter(r=>r.decision==='nao_verificavel');
    const title=document.createElement('h3');
-   title.textContent='IA × Atendimento · '+analysis.scoreSuggestion+'/100 ('+(analysis.incomplete?'provisória, incompleta':'sujeita à aprovação')+')';
+   title.textContent=(analysis.source==='manual'?'Avaliação manual · ':'IA × Atendimento · ')+analysis.scoreSuggestion+'/100 ('+(analysis.incomplete?'provisória, incompleta':'sujeita à aprovação')+')';
    result.appendChild(title);
    const overview=document.createElement('p');overview.className='subtle';
    overview.textContent='Modelo oficial do Excel · '+criteria.length+'/'+analysis.totalCriteria+' critérios analisados · '+
@@ -557,6 +562,35 @@
  }
  function init(){
    if(!$('monTranscript'))return;
+   const manualArea=document.createElement('section');manualArea.hidden=true;
+   const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Avaliar manualmente (voz ou chat)';
+   $('monRun').after(manualButton,manualArea);
+   manualButton.onclick=async()=>{
+     try{
+       metadata();
+       const session=await window.tmAuth?.getSession?.();
+       if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
+       const {mountManual}=await import('./monitoria-manual.js');
+       manualArea.hidden=false;
+       mountManual(manualArea,channel,analysis=>{
+         lastAnalysis=analysis;lastSavedReview=null;reviewRequestId=null;
+         render(analysis);$('monSave').disabled=false;
+         status('Ficha manual atualizada: '+analysis.scoreSuggestion+'/100. Registre para revisão da Qualidade.');
+       });
+     }catch(e){status('Monitoria manual: '+String(e.message||e));}
+   };
+   const clearManual=()=>{
+     manualArea.hidden=true;manualArea.replaceChildren();lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
+     $('monSave').disabled=true;$('monExportReview').disabled=true;
+     if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
+     $('monResults').replaceChildren();
+   };
+   document.addEventListener('monitoria-evidence-reset',clearManual);
+   for(const id of ['monChannel','monSourceId','monCollaborator','monSector','monMonitoredAt','monReviewer']){
+     $(id)?.addEventListener('change',clearManual);
+   }
+   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();});
+
    $('monChannel').addEventListener('change',e=>{
       channel=e.target.value==='voice'?'voice':'chat';
       status(channel==='voice'?'Consulte uma ligação na Zenvia e forneça a transcrição para análise.':'Consulte o chamado Movidesk ou cole o histórico do chat.');
@@ -597,7 +631,7 @@
    $('monExportReview').addEventListener('click',()=>{if(lastAnalysis)download('avaliacao_monitoria.json',JSON.stringify(lastAnalysis,null,2),'application/json')});
    $('monExportOfficialExcel')?.addEventListener('click',async()=>{
      try{
-       if(!lastAnalysis)throw Error('Primeiro avalie com Gemini');
+       if(!lastAnalysis)throw Error('Primeiro avalie o atendimento');
        const filename=await window.monitoriaOfficialExcel?.({
          analysis:lastAnalysis,
          channel,
