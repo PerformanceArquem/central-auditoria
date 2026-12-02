@@ -506,3 +506,13 @@ test('recording page waits for Supabase client before requesting a session',asyn
  const r=run([call(901,'2026-11-20T10:00:00-03:00','41999990000'),call(902,'2026-11-20T11:00:00-03:00','41999990000')],[t]);
  assert.equal(r.auditEvidence.confirmedByIdentifier,1);assert.equal(r.auditEvidence.requiresReview,1);assert.equal(r.auditEvidence.identifierRate,.5);assert.equal(r.auditEvidence.pendingEvidence.reduce((n,x)=>n+x.count,0),1);
  });
+
+test('Movidesk recording links with trailing slash match exact provider recording ID',()=>{
+ const t=ticket(1500,'2026-11-20T08:00:00-03:00','41988887777');
+ t.payload.actions[0].htmlDescription='<a href="https://voice-app.zenvia.com/rec/?id=123456789&amp;cid=765432&amp;x=synthetic-signature">Recado</a>';
+ const c={...call(1501,'2026-11-20T10:00:00-03:00',null),url_gravacao:'https://api.evoline.com.br/rec/?id=123456789'};
+ const r=run([c],[t]);
+ assert.equal(r.stats.vinculado_gravacao,1);
+ assert.equal(r.records[0].ticketId,'1500');
+ assert.ok(!JSON.stringify(r).includes('synthetic-signature'));
+});
