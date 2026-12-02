@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../monitoria-packages.js',import.meta.url),'utf8');
-const code=source.replace(' let previewRows=[],previewPeriod=null;',' globalThis.__testPeriods={periods,emailHtml,audioLink,finalReportPDF};\n let previewRows=[],previewPeriod=null;');
+const code=source.replace(/\}\)\(\);\s*$/,'globalThis.__testPeriods={periods,emailHtml,audioLink,finalReportPDF,groupRows};})();');
 const sandbox={
  location:{origin:'https://central-auditoria-iota.vercel.app'},
  document:{readyState:'loading',addEventListener(){}},
  window:{},URL,Date,Number,String,Math,Array,Map,Set,encodeURIComponent,
 };
 vm.runInNewContext(code,sandbox,{timeout:3000});
-const {periods,emailHtml,audioLink,finalReportPDF}=sandbox.__testPeriods;
+const {periods,emailHtml,audioLink,finalReportPDF,groupRows}=sandbox.__testPeriods;
 test('semanal é segunda a domingo, incluindo virada do ano',()=>{
  const x=periods('weekly','2026-01-01');
  assert.equal(x.from,'2025-12-29');assert.equal(x.to,'2026-01-04');
@@ -86,4 +86,11 @@ test('pacote sempre possui relatório final em PDF e manifesto de integridade',(
  assert.match(source,/MANIFESTO_MONITORIA\.json/);
  assert.match(source,/chatFullHistoryValidated:false/);
  assert.match(source,/emailsSent:false/);
+});
+
+test('multi collaborator report groups keep individual evidence and names separate',()=>{
+ const a={collaborator_name:'Agente A',source_id:'111',review_status:'approved',score_approved:90},b={collaborator_name:'Agente B',source_id:'222',review_status:'approved',score_approved:80};
+ const groups=groupRows([a,b,{...a,source_id:'333'}]);assert.equal(groups.size,2);assert.equal(groups.get('Agente A').length,2);assert.equal(groups.get('Agente B').length,1);
+ const html=emailHtml(groups.get('Agente A'),periods('monthly','2026-12-02'));assert.match(html,/111/);assert.match(html,/333/);assert.ok(!html.includes('Agente B'));assert.ok(!html.includes('222'));
+ assert.match(source,/await writeIndividual\(folder,rows,rangeSnapshot\)/);
 });
