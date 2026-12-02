@@ -563,20 +563,23 @@
  function init(){
    if(!$('monTranscript'))return;
    const manualArea=document.createElement('section');manualArea.hidden=true;
-   const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Avaliar manualmente (voz ou chat)';
-   $('monRun').after(manualButton,manualArea);
+   const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Abrir ficha manual — modelo da planilha';
+   $('monRun').after(manualArea);
+   $('monSupportCandidates').before(manualButton);
+   manualButton.style.cssText='display:block;margin:14px 0;padding:14px 20px;background:#2457d6;color:white;border:0;border-radius:8px;font-weight:700';
    manualButton.onclick=async()=>{
      try{
-       metadata();
        const session=await window.tmAuth?.getSession?.();
        if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
        const {mountManual}=await import('./monitoria-manual.js');
+       $('monReviewWorkspace').open=true;
        manualArea.hidden=false;
        mountManual(manualArea,channel,analysis=>{
          lastAnalysis=analysis;lastSavedReview=null;reviewRequestId=null;
          $('monComparison').style.display='none'; $('monExportReview').disabled=false; if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false; $('monSave').disabled=false;
          status('Ficha manual atualizada: '+Number(analysis.scoreSuggestion).toLocaleString('pt-BR')+'/100. Registre para revisão da Qualidade.');
        });
+       manualArea.scrollIntoView({behavior:'smooth',block:'start'});
      }catch(e){status('Monitoria manual: '+String(e.message||e));}
    };
    const clearManual=()=>{
@@ -586,10 +589,10 @@
      $('monResults').replaceChildren();
    };
    document.addEventListener('monitoria-evidence-reset',clearManual);
-   for(const id of ['monChannel','monSourceId','monCollaborator','monSector','monMonitoredAt','monReviewer']){
+   for(const id of ['monChannel']){
      $(id)?.addEventListener('change',clearManual);
    }
-   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').hidden=false;});
+   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').style.display='grid';});
 
    $('monChannel').addEventListener('change',e=>{
       channel=e.target.value==='voice'?'voice':'chat';
