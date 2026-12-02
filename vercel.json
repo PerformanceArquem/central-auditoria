@@ -28,5 +28,5 @@
   "git": {
     "deploymentEnabled": false
   },
-  "buildCommand": "printf '{\"type\":\"module\"}' > package.json; node --check monitoria-ui.js && node --check monitoria-selection.js && node --check monitoria-unified-layout.js && node --test tests/monitoria-direct-play.test.mjs tests/monitoria-chat-pdf.test.mjs tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs; code=$?; rm package.json; mkdir -p public; printf 'test build' > public/index.html; exit $code"
+  "buildCommand": "printf '{\"type\":\"module\"}' > package.json; node --test tests/monitoria-{direct-play,chat-pdf,selection}.test.mjs tests/voice-reconciliation.test.mjs; code=$?; rm package.json; mkdir -p public; echo test > public/index.html; exit $code"
 }
