@@ -18,6 +18,7 @@
       credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
    if(binary){
      if(!res.ok){const d=await res.json().catch(()=>({}));throw Error((d.error||'Áudio indisponível')+(/^[a-z0-9.-]{1,253}$/.test(d.recordingHost||'')?' — servidor: '+d.recordingHost:''));}
+     if((res.headers.get('content-type')||'').includes('application/json')){const d=await res.json();if(d.ok&&d.mode==='provider_viewer'&&d.viewerUrl)return d;throw Error('Gravação indisponível.');}
      const media=await res.blob();
      if(!media.size||!/^audio\//i.test(media.type))throw Error('A resposta não contém áudio reproduzível.');
      return media;
@@ -26,20 +27,40 @@
    if(!res.ok||body.ok!==true)throw Error(body.error||'Consulta indisponível');
    return body;
  }
- async function openProtectedRecording({id,kind,reviewId}){
+ function providerLink(container,viewerUrl){
+   const u=new URL(viewerUrl);
+   if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço da gravação não autorizado.');
+   const link=document.createElement('a');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.textContent='Abrir player da Zenvia';link.className='s';container.append(link);return link;
+ }
+ async function openProtectedRecording({id,kind,reviewId,inline=false}){
    document.dispatchEvent(new Event('monitoria-evidence-reset'));
+   const generation=evidenceGeneration;
    if(!/^\d{1,14}$/.test(String(id))||!['outbound','inbound'].includes(kind))
       throw Error('Referência inválida de gravação');
    const media=await api({action:'audio',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
+   if(generation!==evidenceGeneration)throw Error('Atendimento alterado durante a consulta.');
    if(localAudioUrl)URL.revokeObjectURL(localAudioUrl);
-   selectedAudio=media;localAudioUrl=URL.createObjectURL(media);
-   const player=$('monAudioPlayer');player.src=localAudioUrl;player.hidden=false;player.controls=true;
-   player.onerror=()=>status('O navegador não conseguiu decodificar esta gravação.');
-   player.load();
-   const link=$('monDownloadAudio');link.href=localAudioUrl;link.download='ligacao-'+id+'.mp3';link.hidden=false;
+   localAudioUrl='';selectedAudio=null;
+   const player=$('monAudioPlayer'),link=$('monDownloadAudio'),row=player.parentElement;
+   row.querySelector('[data-provider-viewer]')?.remove();
+   player.pause();player.removeAttribute('src');player.hidden=true;link.hidden=true;link.removeAttribute('href');row.hidden=inline;
    $('monChannel').value='voice';channel='voice';
    $('monSourceId').value=id;$('monRecordingKind').value=kind;
-   status('Gravação carregada com acesso autenticado. Clique em reproduzir para ouvir. Transcrição com Gemini opcional.');
+   let result;
+   if(media?.mode==='provider_viewer'){
+    const external=providerLink(row,media.viewerUrl);external.dataset.providerViewer='true';
+    result={viewerUrl:external.href};
+    status('A Zenvia forneceu um player próprio. Abra a gravação pelo link autorizado.');
+   }else{
+    selectedAudio=media;localAudioUrl=URL.createObjectURL(media);
+    if(!inline){player.src=localAudioUrl;player.hidden=false;player.controls=true;player.load();}
+    player.onerror=()=>status('O navegador não conseguiu decodificar esta gravação.');
+    link.href=localAudioUrl;link.download='ligacao-'+id;link.hidden=inline;
+    result={audioUrl:localAudioUrl};
+    status('Gravação carregada. Use o player para ouvir.');
+   }
+   document.dispatchEvent(new Event('monitoria-workspace-update'));
+   return result;
  }
  window.monitoriaOpenRecording=async(args)=>{
    try{await openProtectedRecording(args)}catch(e){status('Gravação: '+String(e.message||e))}
@@ -50,7 +71,7 @@
    if(localAudioUrl){URL.revokeObjectURL(localAudioUrl);localAudioUrl='';}
    selectedAudio=null;
    const player=$('monAudioPlayer');
-   if(player){player.pause();player.removeAttribute('src');player.hidden=true;}
+   if(player){player.pause();player.removeAttribute('src');player.hidden=true;player.parentElement.querySelector('[data-provider-viewer]')?.remove();}
    const link=$('monDownloadAudio');if(link){link.hidden=true;link.removeAttribute('href');}
    $('monSourceId').value='';
    $('monTranscript').value='';
@@ -397,6 +418,7 @@
       let url='';
       listen.onclick=async()=>{listen.disabled=true;info.textContent='Carregando gravação vinculada…';try{
        const media=await api({action:'audio',kind:a.recording_kind,id:a.source_id,reviewId:a.id},{binary:true});
+       if(media?.mode==='provider_viewer'){line.querySelector('[data-provider-viewer]')?.remove();const l=providerLink(line,media.viewerUrl);l.dataset.providerViewer='true';info.textContent='Reproduza no player oficial da Zenvia.';return;}
        if(!line.isConnected)return;
        if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(media);player.src=url;player.hidden=false;player.load();info.textContent='Gravação da monitoria carregada.';
        player.onemptied=()=>{};player.onerror=()=>{info.textContent='Formato de áudio não reproduzível.';};
@@ -689,14 +711,15 @@
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
      $('monReviewWorkspace').open=true;
      if($('monPackageCollaborator'))$('monPackageCollaborator').value=name||'';
+     let recording=null;
      if(next==='chat'){
        $('monTicketId').value=sample.ticketId;
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
-     }else await openProtectedRecording({id:sample.id,kind:sample.kind});
+     }else recording=await openProtectedRecording({id:sample.id,kind:sample.kind,inline:true});
      document.dispatchEvent(new Event('monitoria-workspace-update'));
      if(next==='chat')$('monUnifiedTranscript')?.setAttribute('open','');
      manualButton.click();
-     if(next==='voice')return localAudioUrl;
+     if(next==='voice')return recording;
      $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
    })).catch(e=>status('Seleção de atendimentos: '+e.message));
 
