@@ -452,12 +452,12 @@
    for(const r of selected){
     let target='',original='';
     if(r.channel==='voice'&&/^\d{1,14}$/.test(String(r.source_id))&&['inbound','outbound'].includes(r.recording_kind)&&/^[0-9a-f-]{36}$/i.test(String(r.id))){
-     const u=new URL('https://central-auditoria-iota.vercel.app/');
+     const u=new URL('/',window.location.origin);
      u.search=new URLSearchParams({monitoria_voice:String(r.source_id),kind:r.recording_kind,review:String(r.id)}).toString();
      target=u.href;
     }else if(r.channel==='chat'&&/^\d{1,12}$/.test(String(r.source_id))){
      original='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(r.source_id);
-     if(/^[0-9a-f-]{36}$/i.test(String(r.id))){const u=new URL('https://central-auditoria-iota.vercel.app/');u.search=new URLSearchParams({monitoria_pdf:String(r.id)}).toString();target=u.href;}
+     if(/^[0-9a-f-]{36}$/i.test(String(r.id))){const u=new URL('/',window.location.origin);u.search=new URLSearchParams({monitoria_pdf:String(r.id)}).toString();target=u.href;}
     }
     evidenceRows.push([r.collaborator_name,r.monitored_at,r.channel,r.source_id,r.review_status,target?(r.channel==='voice'?'Ouvir gravação vinculada':'Consultar PDF vinculado (se armazenado)'):'Evidência sem link confirmado',original?'Consultar Movidesk':'']);
     if(target)evidenceLinks.push({row:evidenceRows.length-1,col:5,target});
