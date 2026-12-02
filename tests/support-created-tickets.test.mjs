@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';import handler from '../lib/support-created-tickets-handler.js';
+const prior={fetch:globalThis.fetch,url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const [k,v] of [['SUPABASE_URL',prior.url],['SUPABASE_SERVICE_ROLE_KEY',prior.key]])v===undefined?delete process.env[k]:process.env[k]=v;});
+const response=()=>({statusCode:200,setHeader(){},status(c){this.statusCode=c;return this},json(b){this.body=b;return this}});
+function setup(role='admin'){
+ process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='secret-unit';
+ const seen=[];globalThis.fetch=async url=>{const u=new URL(url);seen.push(u);return {ok:true,json:async()=>u.pathname==='/auth/v1/user'?{id:'u'}:u.pathname.endsWith('/audit_users')?[{role,is_active:true}]:[{ticket_id:'96577',created_at_source:'2026-08-04T12:26:33.933Z',subject:'Teste',status:'Fechado',owner:{businessName:'Pessoa'},team:'Suporte',service:'Suporte',clients:[]}]};};return seen;
+}
+const req=()=>({method:'GET',headers:{authorization:'Bearer unit'},query:{from:'2026-08-04',to:'2026-08-04'}});
+test('consulta usa data de criação e limites do dia em Brasília',async()=>{const seen=setup(),r=response();await handler(req(),r);assert.equal(r.statusCode,200);assert.equal(r.body.rows[0].id,'96577');const u=seen.find(x=>x.pathname.endsWith('/audit_direct_tickets'));assert.equal(u.searchParams.get('created_at_source'),'gte.2026-08-04T03:00:00.000Z');assert.equal(u.searchParams.get('and'),'(created_at_source.lt.2026-08-05T03:00:00.000Z)');assert.equal(u.searchParams.get('or'),'(payload->>ownerTeam.eq.Suporte,payload->>serviceFirstLevel.eq.Suporte)');assert.ok(!seen.some(x=>x.pathname.includes('appointments')));assert.ok(!JSON.stringify(r.body).includes('secret-unit'));});
+test('sem sessão não consulta dados',async()=>{const seen=setup(),r=response(),q=req();q.headers={};await handler(q,r);assert.equal(r.statusCode,401);assert.equal(seen.length,0);});
+test('não administrador não consulta a lista',async()=>{const seen=setup('viewer'),r=response();await handler(req(),r);assert.equal(r.statusCode,403);assert.equal(seen.some(x=>x.pathname.endsWith('/audit_direct_tickets')),false);});
+test('data inválida não chega à consulta de chamados',async()=>{const seen=setup(),r=response(),q=req();q.query.from='2026-02-30';await handler(q,r);assert.equal(r.statusCode,400);assert.equal(seen.some(x=>x.pathname.endsWith('/audit_direct_tickets')),false);});
