@@ -35,12 +35,12 @@
    const u=new URL(providerRecordingUrl(viewerUrl));
    const link=document.createElement('a');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.textContent='Abrir player da Zenvia';link.className='s';container.append(link);return link;
  }
- async function openProtectedRecording({id,kind,reviewId,inline=false}){
+ async function openProtectedRecording({id,kind,reviewId,inline=false,preparedMedia=null}){
    document.dispatchEvent(new Event('monitoria-evidence-reset'));
    const generation=evidenceGeneration;
    if(!/^\d{1,14}$/.test(String(id))||!['outbound','inbound'].includes(kind))
       throw Error('Referência inválida de gravação');
-   const media=await api({action:'audio',playback:'direct',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
+   const media=preparedMedia||await api({action:'audio',playback:'direct',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
    if(generation!==evidenceGeneration)throw Error('Atendimento alterado durante a consulta.');
    if(localAudioUrl)URL.revokeObjectURL(localAudioUrl);
    localAudioUrl='';selectedAudio=null;selectedRecording={id,kind,reviewId};
@@ -627,77 +627,6 @@
    return String(error?.message||'Não foi possível comunicar com a IA')+
      '. Confirme a configuração e disponibilidade da função monitoria-ai no Supabase.';
  }
- async function transcribe(){
-   if(!$('monConsent')?.checked){status('Autorize o processamento do áudio pelo Gemini antes de transcrever.');return}
-   if(!selectedAudio&&selectedRecording){
-    const chosen=selectedRecording,g=evidenceGeneration;try{status('Obtendo arquivo para transcrição…');const media=await api({action:'audio',kind:chosen.kind,id:chosen.id,...(chosen.reviewId?{reviewId:chosen.reviewId}:{})},{binary:true});if(g!==evidenceGeneration||chosen!==selectedRecording)return;if(!(media instanceof Blob))throw Error('O fornecedor não disponibilizou arquivo de áudio para transcrição.');selectedAudio=media;}catch(e){status('Transcrição: '+String(e.message||e));return;}
-   }
-   if(!selectedAudio){status('Selecione uma gravação para transcrever.');return}
-   if(selectedAudio.size>3*1024*1024){status('Transcrição direta limitada a 3 MB. Divida ou compacte o áudio antes de enviar.');return}
-   const mimeType=selectedAudio.type||'audio/mpeg';
-   if(!['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/mp4','audio/m4a'].includes(mimeType)){
-     status('Formato não suportado para transcrição. Converta para MP3, WAV, OGG, M4A ou WebM.');return
-   }
-   const button=$('monTranscribe');button.disabled=true;
-   status('Transcrevendo áudio com Gemini. Revise o texto antes de avaliar.');
-   try{
-     const client=window.tmEmailAdminClient;
-     const session=await window.tmAuth?.getSession?.();
-     if(!client?.functions||!session?.access_token)throw Error('Faça login como administrador autorizado.');
-     const audioBase64=await new Promise((resolve,reject)=>{
-       const r=new FileReader();
-       r.onload=()=>resolve(String(r.result||'').split(',')[1]||'');
-       r.onerror=()=>reject(Error('Não foi possível ler o áudio'));
-       r.readAsDataURL(selectedAudio);
-     });
-     const {data,error}=await client.functions.invoke('monitoria-ai',{
-       body:{action:'transcribe',consent:true,mimeType,audioBase64}
-     });
-     if(error||!data?.ok)throw Error(error?await geminiFailure(error,data):data?.error||'Transcrição indisponível');
-     $('monTranscript').value=data.transcript||'';
-     $('monChannel').value='voice';channel='voice';
-     lastAnalysis=null;$('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
-     status('Transcrição sugerida. Confira palavras, falantes e horários antes de solicitar a avaliação.');
-   }catch(e){status('Transcrição: '+String(e.message||e));}
-   finally{button.disabled=false;}
- }
- async function analyse(){
-   if(!($('monConsent')?.checked)){status('Autorize explicitamente o processamento da conversa pelo Gemini.');return}
-   if(!($('monSaveConsent')?.checked)){status('Para garantir o alerta imediato ao gestor em caso crítico, autorize o registro da monitoria antes da análise.');return}
-   if(!$('monSourceId').value.trim()){
-     $('monReviewWorkspace').open=true;
-     status(channel==='voice'
-       ?'Nenhuma ligação selecionada. Clique em Localizar voz, escolha uma chamada da Zenvia e abra a gravação; o ID será preenchido automaticamente.'
-       :'Nenhum chamado selecionado. Clique em Conferir chat ou informe um chamado Movidesk e abra a conversa.');
-     return;
-   }
-   try{metadata()}catch(e){status(e.message);return}
-   if(sourceEvidenceKind==='movidesk_ticket_actions_unverified'&&!$('monChatCoverageAck').checked){
-     const box=$('monChatCoverageConfirm');
-     if(box){box.hidden=false;box.scrollIntoView({behavior:'smooth',block:'center'});}
-     $('monChatCoverageAck').focus();
-     status('Marque a confirmação de conferência do extrato, logo acima da autorização do Gemini.');
-     return;
-   }
-   const transcript=$('monTranscript').value.trim();
-   if(transcript.length<60){status('Informe uma transcrição completa ou consulte as interações do chamado.');return}
-   const button=$('monRun');button.disabled=true;status('Conferindo sessão e solicitando avaliação ao Gemini…');
-   try{
-     const client=window.tmEmailAdminClient;
-     const session=await window.tmAuth?.getSession?.();
-     if(!client?.functions||!session?.access_token)throw Error('Faça login com um usuário administrador autorizado.');
-     const {data,error}=await client.functions.invoke('monitoria-ai',{body:{channel,transcript,consent:true}});
-     if(error)throw Error(await geminiFailure(error,data));
-     if(!data?.ok||!data.analysis)throw Error(data?.error||'Análise não disponibilizada');
-     lastAnalysis=data.analysis;lastSavedReview=null;reviewRequestId=null;render(lastAnalysis);
-     $('monSave').disabled=false;
-     if(lastAnalysis.criticalFlag){
-       try{await saveReview()}
-       catch(e){status('URGENTE: possível falha crítica identificada, mas o alerta NÃO foi registrado: '+String(e.message||e));}
-     }else status('Avaliação sugerida pronta. Registre-a para entrar nos relatórios e revisão da Qualidade.');
-   }catch(e){status('Falha na análise: '+String(e.message||e));}
-   finally{button.disabled=false}
- }
  function init(){
    if(!$('monTranscript'))return;
    const recordingParams=new URL(location.href).searchParams;
@@ -716,7 +645,7 @@
      linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monUnifiedAudio')?.scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
-   const selectionReady=import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample})=>{
+   const selectionReady=import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
      resetSelectedEvidence();
      channel=next;$('monChannel').value=next;
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
@@ -726,7 +655,7 @@
      if(next==='chat'){
        $('monTicketId').value=sample.ticketId;
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
-     }else recording=await openProtectedRecording({id:sample.id,kind:sample.kind,inline:true});
+     }else recording=await openProtectedRecording({id:sample.id,kind:sample.kind,inline:true,preparedMedia});
      document.dispatchEvent(new Event('monitoria-workspace-update'));
      if(next==='chat')$('monUnifiedTranscript')?.setAttribute('open','');
      manualButton.click();
@@ -736,7 +665,7 @@
 
    const manualArea=document.createElement('section');manualArea.hidden=true;
    const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Abrir ficha manual — modelo da planilha';
-   $('monRun').after(manualArea);
+   $('monSave').before(manualArea);
    $('monSupportCandidates').before(manualButton);
    manualButton.style.cssText='display:block;margin:14px 0;padding:14px 20px;background:#2457d6;color:white;border:0;border-radius:8px;font-weight:700';
    manualButton.onclick=async()=>{
@@ -765,7 +694,7 @@
    for(const id of ['monChannel']){
      $(id)?.addEventListener('change',clearManual);
    }
-   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').style.display='grid';});
+
 
    $('monChannel').addEventListener('change',e=>{
       channel=e.target.value==='voice'?'voice':'chat';
@@ -793,10 +722,10 @@
    });
    $('monSearchCalls')?.addEventListener('click',listCalls);
    $('monLoadChat')?.addEventListener('click',()=>loadChat());
-   $('monTranscribe')?.addEventListener('click',transcribe);
+
    $('monTranscript')?.addEventListener('input',()=>refreshEvidenceViewer());
    $('monEvidenceSync')?.addEventListener('click',()=>refreshEvidenceViewer());
-   $('monRun').addEventListener('click',analyse);
+
    $('monSave').addEventListener('click',async()=>{try{await saveReview()}catch(e){status('Registro: '+String(e.message||e))}});
    $('monReportReload').addEventListener('click',refreshReports);
    $('monExcel').addEventListener('click',exportExcel);
@@ -828,7 +757,7 @@
        status('Planilha '+filename+' gerada com nota provisória, descontos, fatores críticos e atendimento para revisão da Qualidade.');
      }catch(e){status('Exportação do formulário: '+String(e.message||e))}
    });
-   $('monResults').textContent='Selecione um canal e informe a conversa para iniciar.';
+   $('monResults').textContent='Avaliação manual pela Qualidade.';
    Promise.all([selectionReady,import('./monitoria-unified-layout.js')]).then(([, {arrangeMonitoria}])=>{
      if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
