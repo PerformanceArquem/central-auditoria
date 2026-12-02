@@ -574,13 +574,13 @@
        manualArea.hidden=false;
        mountManual(manualArea,channel,analysis=>{
          lastAnalysis=analysis;lastSavedReview=null;reviewRequestId=null;
-         render(analysis);$('monSave').disabled=false;
-         status('Ficha manual atualizada: '+analysis.scoreSuggestion+'/100. Registre para revisão da Qualidade.');
+         $('monComparison').style.display='none'; $('monExportReview').disabled=false; if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false; $('monSave').disabled=false;
+         status('Ficha manual atualizada: '+Number(analysis.scoreSuggestion).toLocaleString('pt-BR')+'/100. Registre para revisão da Qualidade.');
        });
      }catch(e){status('Monitoria manual: '+String(e.message||e));}
    };
    const clearManual=()=>{
-     manualArea.hidden=true;manualArea.replaceChildren();lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
+     manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').style.display='grid';lastAnalysis=null;lastSavedReview=null;reviewRequestId=null;
      $('monSave').disabled=true;$('monExportReview').disabled=true;
      if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
      $('monResults').replaceChildren();
@@ -589,7 +589,7 @@
    for(const id of ['monChannel','monSourceId','monCollaborator','monSector','monMonitoredAt','monReviewer']){
      $(id)?.addEventListener('change',clearManual);
    }
-   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();});
+   $('monRun').addEventListener('click',()=>{manualArea.hidden=true;manualArea.replaceChildren();$('monComparison').hidden=false;});
 
    $('monChannel').addEventListener('change',e=>{
       channel=e.target.value==='voice'?'voice':'chat';
