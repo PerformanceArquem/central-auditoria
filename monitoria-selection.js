@@ -6,6 +6,7 @@ export function mountSelection(anchor,openSample){
  const fields=el('div');fields.style.cssText='display:flex;gap:12px;flex-wrap:wrap;align-items:end';
  const input=(label,type)=>{const l=el('label',label),i=el(type==='select'?'select':'input');if(type!=='select')i.type=type;i.setAttribute('aria-label',label);i.style.cssText='display:block;padding:9px;border:1px solid #bacbe0;border-radius:6px';l.append(i);fields.append(l);return i;};
  const from=input('Atendimentos de','date'),to=input('Atendimentos até','date'),person=input('Colaborador para monitoria','select');
+ const channel=input('Canal de atendimento','select');for(const [value,label] of [['all','Chat e ligação'],['chat','Somente chat'],['voice','Somente ligação']]){const option=el('option',label);option.value=value;channel.append(option);}
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());to.value=today;from.value=today.slice(0,7)+'-01';
  const empty=el('option','Selecione o colaborador');empty.value='';person.append(empty);
  const button=(text,action)=>{const b=el('button',text);b.type='button';b.className='s';b.onclick=action;fields.append(b);return b;};
@@ -15,7 +16,7 @@ export function mountSelection(anchor,openSample){
  let generation=0;
  let activePlayback=null;
  const invalidate=()=>{generation++;activePlayback?.();activePlayback=null;results.replaceChildren();};
- [from,to,person].forEach(i=>i.onchange=invalidate);
+ [from,to,person,channel].forEach(i=>i.onchange=invalidate);
  person.addEventListener('change',()=>{const n=document.getElementById('monCollaborator');if(n)n.value=person.value;const p=document.getElementById('monPackageCollaborator');if(p)p.value=person.value;});
  async function api(kind,params,body){
   const s=await window.tmAuth?.getSession?.();if(!s?.access_token)throw Error('Entre com a conta da Qualidade');
@@ -121,21 +122,21 @@ export function mountSelection(anchor,openSample){
   if(!name){status.textContent='Selecione o colaborador.';return;}
   status.textContent='Conferindo vínculos e excluindo atendimentos já monitorados…';
   try{
-   const p=period(),both=await Promise.allSettled([api('candidates',{...p,collaborator:name}),api('zenvia',{...p,action:'calls',collaborator:name,limit:'100'})]);
+   const p=period(),chosen=channel.value,both=await Promise.allSettled([chosen==='voice'?Promise.resolve(null):api('candidates',{...p,collaborator:name}),chosen==='chat'?Promise.resolve(null):api('zenvia',{...p,action:'calls',collaborator:name,limit:'100'})]);
    if(g!==generation)return;
    const chat=both[0],voice=both[1];
-   if(chat.status==='fulfilled'){show('Chat sorteado',chat.value.people.find(x=>x.name===name)?.chatCandidate,'chat',name);}
-   else show('Chat: '+chat.reason.message,null,'chat',name);
-   if(voice.status==='fulfilled'){
+   if(chosen!=='voice'&&chat.status==='fulfilled'){show('Chat sorteado',chat.value.people.find(x=>x.name===name)?.chatCandidate,'chat',name);}
+   else if(chosen!=='voice')show('Chat: '+chat.reason.message,null,'chat',name);
+   if(chosen!=='chat'&&voice.status==='fulfilled'){
     const calls=voice.value.calls||[],n=calls.length?crypto.getRandomValues(new Uint32Array(1))[0]%calls.length:0;
     show('Ligação sorteada',calls[n]||null,'voice',name);
     if(voice.value.reason)results.append(el('p',voice.value.reason));
-   }else show('Voz: '+voice.reason.message,null,'voice',name);
+   }else if(chosen!=='chat')show('Voz: '+voice.reason.message,null,'voice',name);
    status.textContent='Sorteio concluído na amostra consultada. Gravação e integridade do chat precisam ser conferidas.'+
-    (both.some(x=>x.status==='fulfilled'&&x.value.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
+    (both.some(x=>x.status==='fulfilled'&&x.value?.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Buscar ligações por data',async()=>{
+ const voiceSearch=button('Buscar ligações por data',async()=>{
   const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
    const d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true'});
@@ -145,4 +146,5 @@ export function mountSelection(anchor,openSample){
    if(d.reason)status.textContent+=' '+d.reason;
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
+ channel.addEventListener('change',()=>{panel.hidden=channel.value==='chat';voiceSearch.hidden=channel.value==='chat';registry.hidden=channel.value==='chat';});
 }
