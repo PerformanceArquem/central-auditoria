@@ -18,11 +18,11 @@ export function mountSelection(anchor,openSample){
  person.addEventListener('change',()=>{const n=document.getElementById('monCollaborator');if(n)n.value=person.value;const p=document.getElementById('monPackageCollaborator');if(p)p.value=person.value;});
  async function api(kind,params,body){
   const s=await window.tmAuth?.getSession?.();if(!s?.access_token)throw Error('Entre com a conta da Qualidade');
-  const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),headers:{Authorization:'Bearer '+s.access_token,...(body?{'Content-Type':'application/json'}:{})},credentials:'same-origin',cache:'no-store'});
-  const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Consulta indisponível');return d;
+  const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),headers:{Authorization:'Bearer '+s.access_token,...(body?{'Content-Type':'application/json'}:{})},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
+  const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||('Consulta indisponível (HTTP '+r.status+'). Confira a sessão.'));return d;
  }
 
- const registry=el('details');registry.append(el('summary','Gerenciar vínculos de ramais'));
+ const registry=el('details');registry.open=true;registry.append(el('summary','Gerenciar vínculos de ramais'));
  const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
  const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
  const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
@@ -41,9 +41,9 @@ export function mountSelection(anchor,openSample){
    if(link.active){const b=el('button','Desativar');b.type='button';b.onclick=async()=>{if(busy||!window.confirm('Desativar este vínculo?'))return;await runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:link.extension_id,active:false});invalidate();await loadRegistry();});};row.append(b);}
    linkRows.append(row);
   }
-  loaded=true;registryStatus.textContent=registryData.links.length+' vínculos cadastrados. Confirme a identidade antes de associar um ramal.';
+  loaded=true;registryStatus.textContent=directory.extensions.length+' ramais encontrados; '+registryData.links.length+' vínculos cadastrados. Confirme a identidade antes de associar um ramal.';
  }
- async function runRegistry(task){if(busy)return;busy=true;sync();try{await task();}catch(e){registryStatus.textContent=e.message;}finally{busy=false;sync();}}
+ async function runRegistry(task){if(busy)return;busy=true;sync();registryStatus.textContent='Consultando Zenvia e Supabase…';try{await task();}catch(e){registryStatus.textContent=e.name==='TimeoutError'?'Tempo limite atingido. Tente carregar novamente.':(e.message||'Falha na consulta');}finally{busy=false;sync();}}
  refresh.onclick=()=>runRegistry(loadRegistry);
  save.onclick=()=>{const name=person.value,id=extension.value;if(!loaded||!name||!id||!window.confirm('Confirmar ramal '+id+' para '+name+'?'))return;return runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:id,collaborator:name,active:true,confirmed:true});invalidate();await loadRegistry();registryStatus.textContent='Vínculo salvo. '+registryStatus.textContent;});};
  registry.append(registryStatus,refresh,extension,save,linkRows);box.append(registry);
