@@ -581,6 +581,7 @@
        $('monTicketId').value=sample.ticketId;
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
      }else await openProtectedRecording({id:sample.id,kind:sample.kind});
+     manualButton.click();
      $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
    })).catch(e=>status('Seleção de atendimentos: '+e.message));
 
@@ -601,7 +602,7 @@
          $('monComparison').style.display='none'; $('monExportReview').disabled=false; if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false; $('monSave').disabled=false;
          status('Ficha manual atualizada: '+Number(analysis.scoreSuggestion).toLocaleString('pt-BR')+'/100. Registre para revisão da Qualidade.');
        });
-       manualArea.scrollIntoView({behavior:'smooth',block:'start'});
+       
      }catch(e){status('Monitoria manual: '+String(e.message||e));}
    };
    const clearManual=()=>{
@@ -671,6 +672,14 @@
      }catch(e){status('Exportação do formulário: '+String(e.message||e))}
    });
    $('monResults').textContent='Selecione um canal e informe a conversa para iniciar.';
+   import('./monitoria-unified-layout.js').then(({arrangeMonitoria})=>{
+     arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
+     const ensureForm=()=>{if(manualArea.hidden)manualButton.click();};
+     document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')ensureForm();});
+     $('monChannel').addEventListener('change',ensureForm);
+     if(document.body.dataset.t==='monitoria')ensureForm();
+   }).catch(e=>status('Organização da tela: '+e.message));
+
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
  else init();

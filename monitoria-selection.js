@@ -1,8 +1,8 @@
 
 export function mountSelection(anchor,openSample){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
- const box=el('section');box.style.cssText='padding:16px;margin:12px 0;border:1px solid #cad8ea;border-radius:10px;background:#f6f9fd;color:#193554';
- box.append(el('h3','Selecionar colaborador e atendimentos'));
+ const box=el('section');box.id='monSelectionControls';box.style.cssText='padding:0;margin:0;border:0;color:inherit';
+ 
  const fields=el('div');fields.style.cssText='display:flex;gap:12px;flex-wrap:wrap;align-items:end';
  const input=(label,type)=>{const l=el('label',label),i=el(type==='select'?'select':'input');if(type!=='select')i.type=type;i.setAttribute('aria-label',label);i.style.cssText='display:block;padding:9px;border:1px solid #bacbe0;border-radius:6px';l.append(i);fields.append(l);return i;};
  const from=input('Atendimentos de','date'),to=input('Atendimentos até','date'),person=input('Colaborador para monitoria','select');
@@ -15,6 +15,7 @@ export function mountSelection(anchor,openSample){
  let generation=0;
  const invalidate=()=>{generation++;results.replaceChildren();};
  [from,to,person].forEach(i=>i.onchange=invalidate);
+ person.addEventListener('change',()=>{const n=document.getElementById('monCollaborator');if(n)n.value=person.value;const p=document.getElementById('monPackageCollaborator');if(p)p.value=person.value;});
  async function api(kind,params){
   const s=await window.tmAuth?.getSession?.();if(!s?.access_token)throw Error('Entre com a conta da Qualidade');
   const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{headers:{Authorization:'Bearer '+s.access_token},credentials:'same-origin',cache:'no-store'});
