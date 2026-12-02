@@ -9,9 +9,10 @@ const UraPeriods=periodScope.UraPeriods;
 
 const source=readFileSync('api/voice-reconciliation.js','utf8')
   .replace('export function reconcile(', 'function reconcile(')
+  .replace('export function recordingAuthorCandidates(', 'function recordingAuthorCandidates(')
   .replace('export default async function handler(', 'async function handler(');
 const scope=vm.createContext({Date,Math,Number,String,Array,Object,Set,URL,JSON,parseInt});
-vm.runInContext(source+'\nthis.reconcile=reconcile;',scope);
+vm.runInContext(source+'\nthis.reconcile=reconcile;this.recordingAuthorCandidates=recordingAuthorCandidates;',scope);
 const call=(id,time,number,status='atendida')=>({id,data_inicio:time,numero_origem:number,status});
 const ticket=(id,time,number)=>({ticket_id:String(id),created_at_source:time,payload:{clients:[{phone:number}],actions:[{origin:13,createdDate:time,description:'Chamada recebida'}]}});
 const run=(calls,tickets)=>JSON.parse(JSON.stringify(scope.reconcile(calls,tickets)));
@@ -515,4 +516,12 @@ test('Movidesk recording links with trailing slash match exact provider recordin
  assert.equal(r.stats.vinculado_gravacao,1);
  assert.equal(r.records[0].ticketId,'1500');
  assert.ok(!JSON.stringify(r).includes('synthetic-signature'));
+});
+
+test('recording author candidates exclude current owner and unrelated actions',()=>{
+ const t=ticket(1600,'2026-11-20T08:00:00-03:00','41988887777');
+ t.payload.owner={id:'manager',businessName:'Gestor'};
+ t.payload.actions=[{origin:13,htmlDescription:'https://voice-app.zenvia.com/rec/?id=123456789',createdBy:{id:'agent',businessName:'Atendente'}},{origin:13,htmlDescription:'https://voice-app.zenvia.com/rec/?id=123456780',createdBy:{id:'other',businessName:'Outro'}},{origin:13,htmlDescription:'https://voice-app.zenvia.com/rec/?id=123456789',createdBy:{id:'agent',businessName:'Atendente'}}];
+ assert.deepEqual(JSON.parse(JSON.stringify(scope.recordingAuthorCandidates(t,'123456789'))),[{id:'agent',name:'Atendente'}]);
+ assert.equal(scope.recordingAuthorCandidates(t,'invalid').length,0);
 });
