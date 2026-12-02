@@ -247,7 +247,7 @@ export function mountManual(container,channel,onChange) {
  .mon-sheet{--ms-bg:#fff;--ms-line:#d9e2ee;--ms-text:#192d48;--ms-muted:#586a80;--ms-blue:#163b69;--ms-soft:#f4f7fb;color:var(--ms-text)}
  .mon-sheet *{box-sizing:border-box}.mon-sheet h3,.mon-sheet h4,.mon-sheet p{margin:0}
  .ms-head{padding:20px;background:var(--ms-blue);color:white;border-radius:10px 10px 0 0}
- .ms-head h3{font-size:18px;letter-spacing:.03em}.ms-head p{margin-top:6px;font-size:13px;color:#e0eafb}
+ .ms-head h3{color:#fff!important;font-size:18px;letter-spacing:.03em}.ms-head p{margin-top:6px;font-size:13px;color:#e0eafb}
  .ms-score{position:sticky;top:0;z-index:3;display:flex;gap:24px;flex-wrap:wrap;align-items:center;padding:14px 18px;background:var(--ms-bg);border:1px solid var(--ms-line);box-shadow:0 3px 8px #122b4810}
  .ms-score strong{font-size:26px;color:var(--ms-blue)}.ms-score span{font-size:13px}
  .ms-critical,.ms-block{margin-top:18px;border:1px solid var(--ms-line);border-radius:9px;overflow:hidden;background:var(--ms-bg)}

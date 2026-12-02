@@ -575,7 +575,7 @@
        mountManual(manualArea,channel,analysis=>{
          lastAnalysis=analysis;lastSavedReview=null;reviewRequestId=null;
          $('monComparison').style.display='none'; $('monExportReview').disabled=false; if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=false; $('monSave').disabled=false;
-         status('Ficha manual atualizada: '+analysis.scoreSuggestion+'/100. Registre para revisão da Qualidade.');
+         status('Ficha manual atualizada: '+Number(analysis.scoreSuggestion).toLocaleString('pt-BR')+'/100. Registre para revisão da Qualidade.');
        });
      }catch(e){status('Monitoria manual: '+String(e.message||e));}
    };
