@@ -71,9 +71,10 @@ export function mountSelection(anchor,openSample){
       const u=new URL(media.viewerUrl);if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço de reprodução inválido.');
       external=el('a','▶ Abrir player da Zenvia');external.href=u.href;external.target='_blank';external.rel='noopener noreferrer';external.referrerPolicy='no-referrer';external.className='s';open.after(external);open.hidden=true;feedback.textContent='Gravação disponível no player oficial da Zenvia.';
      }else{
-      if(typeof media?.audioUrl!=='string'||!media.audioUrl.startsWith('blob:'))throw Error('A gravação não foi carregada.');
+      if(typeof media?.audioUrl!=='string')throw Error('A gravação não foi carregada.');
+      if(!media.audioUrl.startsWith('blob:')){const u=new URL(media.audioUrl);if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço de reprodução inválido.');}
       player.src=media.audioUrl;player.hidden=false;open.hidden=true;
-      player.onerror=()=>{if(v!==version)return;feedback.hidden=false;feedback.textContent='Não foi possível decodificar o áudio. Tente carregar novamente.';open.hidden=false;player.hidden=true;};
+      player.onerror=()=>{if(v!==version)return;feedback.hidden=false;feedback.textContent='O navegador não conseguiu reproduzir a gravação. Tente novamente.';open.hidden=false;player.hidden=true;if(!media.audioUrl.startsWith('blob:')){external?.remove();external=el('a','Abrir gravação na Zenvia');external.href=media.audioUrl;external.target='_blank';external.rel='noopener noreferrer';external.referrerPolicy='no-referrer';open.after(external);}};
       player.load();
       try{await player.play();if(v===version)feedback.hidden=true;}catch(e){if(v===version){feedback.hidden=false;feedback.textContent='Gravação carregada. Pressione Play no controle de áudio.';}}
      }
