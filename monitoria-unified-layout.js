@@ -46,7 +46,9 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const source=section('2. Dados da monitoria');source.id='monUnifiedSource';
  sourceMetadata.classList.add('mon-unified-grid');source.append(channelRow,sourceMetadata,audioRow);
  audioRow.id='monUnifiedAudio';audioRow.hidden=$('monAudioPlayer').hidden&&!audioRow.querySelector('[data-provider-viewer]');
- const transcriptTools=disclosure('Conferir conversa ou transcrição',transcriptLabel,transcript,$('monChatEvidenceWarning'),$('monChatCoverageConfirm'));transcriptTools.id='monUnifiedTranscript';source.append(transcriptTools);
+ const chatPresentation=document.createElement('div');chatPresentation.id='monChatPresentation';chatPresentation.hidden=true;
+ const rawText=disclosure('Ver texto original / inserir observações da conversa',transcriptLabel,transcript);
+ const transcriptTools=disclosure('Conferir conversa do atendimento',chatPresentation,rawText,$('monChatEvidenceWarning'),$('monChatCoverageConfirm'));transcriptTools.id='monUnifiedTranscript';source.append(transcriptTools);
  const evidenceActions=document.createElement('div');evidenceActions.className='mon-unified-grid';
  evidenceActions.append($('monExportChat'),$('monChatPdfExport'),$('monChatPdfAttach'));
  source.append(disclosure('Evidências do atendimento',evidenceActions));
