@@ -692,7 +692,7 @@
    const recordingParams=new URL(location.href).searchParams;
    const linkedPdf=recordingParams.get('monitoria_pdf');
    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedPdf||'')){
-     const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';
+     const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';button.dataset.monDeeplink='true';
      $('monSupportCandidates').before(button);
      button.onclick=async()=>{button.disabled=true;try{const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Faça login na Central.');const res=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:linkedPdf}),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(35000)});if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.error||'PDF indisponível');}const blob=await res.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('PDF inválido');const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_monitoria_'+linkedPdf+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('PDF vinculado recuperado.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
@@ -700,9 +700,9 @@
    const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
    if(/^\d{1,14}$/.test(linkedId||'')&&['inbound','outbound'].includes(linkedKind||'')){
      const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='s';
-     linkButton.textContent='Ouvir ligação do relatório #'+linkedId;
+     linkButton.textContent='Ouvir ligação do relatório #'+linkedId;linkButton.dataset.monDeeplink='true';
      $('monSupportCandidates').before(linkButton);
-     linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monAudioPlayer').scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
+     linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monUnifiedAudio')?.scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
    const selectionReady=import('./monitoria-selection.js').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample})=>{
@@ -819,6 +819,7 @@
    });
    $('monResults').textContent='Selecione um canal e informe a conversa para iniciar.';
    Promise.all([selectionReady,import('./monitoria-unified-layout.js')]).then(([, {arrangeMonitoria}])=>{
+     if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
    }).catch(e=>status('Organização da tela: '+e.message));
 
