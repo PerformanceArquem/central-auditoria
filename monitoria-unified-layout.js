@@ -41,10 +41,12 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const saveConsent=$('monSaveConsent').closest('p');
  const aiConsent=$('monConsent').closest('p');
  const selection=section('1. Selecionar atendimento');
- selection.id='monUnifiedSelection';if($('monSelectionControls'))selection.append($('monSelectionControls'));selection.append($('monSupportCandidates'));
+ const deepLinks=[...root.querySelectorAll('[data-mon-deeplink]')];
+ selection.id='monUnifiedSelection';if($('monSelectionControls'))selection.append($('monSelectionControls'));selection.append($('monSupportCandidates'),...deepLinks);
+ const ticketLookup=$('monTicketId')?.parentElement?.parentElement;if(ticketLookup)selection.append(disclosure('Buscar chat pelo número do chamado',ticketLookup));
  const source=section('2. Dados da monitoria');source.id='monUnifiedSource';
  sourceMetadata.classList.add('mon-unified-grid');source.append(channelRow,sourceMetadata,audioRow);
- audioRow.id='monUnifiedAudio';
+ audioRow.id='monUnifiedAudio';audioRow.hidden=$('monAudioPlayer').hidden&&!audioRow.querySelector('[data-provider-viewer]');
  const transcriptTools=disclosure('Conferir conversa ou transcrição',transcriptLabel,transcript,$('monChatEvidenceWarning'),$('monChatCoverageConfirm'));transcriptTools.id='monUnifiedTranscript';source.append(transcriptTools);
  const aiActions=document.createElement('div');aiActions.className='mon-unified-grid';
  aiActions.append($('monTranscribe'),$('monRun'),$('monExportChat'),$('monChatPdfExport'),$('monChatPdfAttach'));
@@ -66,9 +68,9 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  root.append(selection,source,form,save,reports,archive);
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
- const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
+ const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monTranscribe').hidden=!voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
  manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();};
  root.addEventListener('change',updateVisibility);root.addEventListener('input',updateVisibility);document.addEventListener('monitoria-workspace-update',updateVisibility);
  updateVisibility();
- const hint=$('monSourceHint');if(hint)hint.textContent='Preenchido ao escolher chat ou ligação. Você também pode informar a referência manualmente.';
+ const hint=$('monSourceHint');if(hint)hint.textContent='Preenchido ao selecionar o atendimento.';
 }
