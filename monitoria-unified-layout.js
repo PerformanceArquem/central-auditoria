@@ -58,7 +58,8 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const save=section('4. Salvar monitoria');save.id='monUnifiedSave';
  const actions=document.createElement('div');actions.className='mon-unified-grid';
  actions.append($('monSave'));
- save.append(saveConsent,actions,$('monStatus'),disclosure('Exportar avaliação', $('monExportOfficialExcel'),$('monExportReview')));
+ save.append(saveConsent,actions,disclosure('Exportar avaliação', $('monExportOfficialExcel'),$('monExportReview')));
+ const status=$('monStatus');status.setAttribute('aria-live','polite');selection.append(status);
  if(packageInput)packageInput.parentElement.hidden=true;
  collaboratorInput.addEventListener('input',()=>{if(packageInput)packageInput.value=collaboratorInput.value;});
  const reports=disclosure('Histórico, relatórios e alertas',...(oldTools?[...oldTools.querySelectorAll(':scope > .card')]:reportCards));reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
