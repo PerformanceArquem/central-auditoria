@@ -9,7 +9,7 @@ export function mountSelection(anchor,openSample){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());to.value=today;from.value=today.slice(0,7)+'-01';
  const empty=el('option','Selecione o colaborador');empty.value='';person.append(empty);
  const button=(text,action)=>{const b=el('button',text);b.type='button';b.className='s';b.onclick=action;fields.append(b);return b;};
- const status=el('p','Atualize a lista, selecione um colaborador e sorteie um chat e uma ligação. Para voz, consulte até 31 dias por vez.');
+ const status=el('p','Escolha o período. Sorteie por colaborador ou escolha uma gravação manualmente, sem exigir ramal. Para voz, consulte até 31 dias por vez.');
  status.setAttribute('role','status');const results=el('div');
  box.append(fields,status,results);anchor.before(box);anchor.hidden=true;
  let generation=0;
@@ -22,7 +22,7 @@ export function mountSelection(anchor,openSample){
   const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||('Consulta indisponível (HTTP '+r.status+'). Confira a sessão.'));return d;
  }
 
- const registry=el('details');registry.open=true;registry.append(el('summary','Gerenciar vínculos de ramais'));
+ const registry=el('details');registry.open=false;registry.append(el('summary','Gerenciar vínculos de ramais (opcional)'));
  const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
  const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
  const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
@@ -52,7 +52,7 @@ export function mountSelection(anchor,openSample){
   const row=el('div');row.style.cssText='padding:10px;margin:8px 0;border:1px solid #d4dfed;background:white;border-radius:8px';
   row.append(el('strong',label));
   if(sample){
-   row.append(el('p',(channel==='voice'?'Ligação #'+sample.id+' · '+sample.started+' · '+sample.durationSeconds+' segundos':'Chamado #'+sample.ticketId+' · '+sample.date)));
+   row.append(el('p',(channel==='voice'?'Ligação #'+sample.id+' · '+sample.started+' · '+sample.direction+' · '+sample.durationSeconds+' segundos'+(sample.recordingAvailable?' · Gravação informada':' · Gravação não informada'):'Chamado #'+sample.ticketId+' · '+sample.date)));
    const open=el('button',channel==='voice'?'Ouvir e monitorar ligação':'Abrir chat e monitorar');open.type='button';open.className='s';
    open.onclick=async()=>{try{open.disabled=true;await openSample({channel,name,sample});status.textContent='Atendimento carregado. Confira as evidências e preencha a ficha. Nenhuma monitoria foi registrada.';}catch(e){status.textContent=e.message;}finally{open.disabled=false;}};row.append(open);
   }else row.append(el('p','Nenhum atendimento elegível encontrado. Confira período, vínculos e monitorias anteriores.'));
@@ -85,7 +85,7 @@ export function mountSelection(anchor,openSample){
     (both.some(x=>x.status==='fulfilled'&&x.value.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Buscar ligações por data',async()=>{
+ button('Escolher gravação por data',async()=>{
   const g=++generation;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
    const d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true'});
