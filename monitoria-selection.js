@@ -16,11 +16,37 @@ export function mountSelection(anchor,openSample){
  const invalidate=()=>{generation++;results.replaceChildren();};
  [from,to,person].forEach(i=>i.onchange=invalidate);
  person.addEventListener('change',()=>{const n=document.getElementById('monCollaborator');if(n)n.value=person.value;const p=document.getElementById('monPackageCollaborator');if(p)p.value=person.value;});
- async function api(kind,params){
+ async function api(kind,params,body){
   const s=await window.tmAuth?.getSession?.();if(!s?.access_token)throw Error('Entre com a conta da Qualidade');
-  const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{headers:{Authorization:'Bearer '+s.access_token},credentials:'same-origin',cache:'no-store'});
+  const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),headers:{Authorization:'Bearer '+s.access_token,...(body?{'Content-Type':'application/json'}:{})},credentials:'same-origin',cache:'no-store'});
   const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Consulta indisponível');return d;
  }
+
+ const registry=el('details');registry.append(el('summary','Gerenciar vínculos de ramais'));
+ const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
+ const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
+ const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
+ const save=el('button','Confirmar vínculo');save.type='button';save.className='s';save.disabled=true;
+ let busy=false,loaded=false;
+ const sync=()=>{refresh.disabled=busy;extension.disabled=busy||!loaded;save.disabled=busy||!loaded||!extension.value||!person.value;};
+ person.addEventListener('change',sync);extension.addEventListener('change',sync);
+ async function loadRegistry(){
+  loaded=false;sync();linkRows.replaceChildren();extension.replaceChildren();
+  const [directory,registryData]=await Promise.all([api('zenvia',{action:'extensions'}),api('zenvia',{action:'extensionLinks'})]);
+  const used=new Set(registryData.links.map(x=>x.extension_id));
+  const placeholder=el('option','Selecione o ramal');placeholder.value='';extension.append(placeholder);
+  for(const item of directory.extensions){if(used.has(item.id))continue;const o=el('option',item.id+' — '+(item.name||'Sem nome'));o.value=item.id;extension.append(o);}
+  for(const link of registryData.links){
+   const row=el('div');row.append(el('span',link.extension_id+' — '+link.collaborator_name+' · '+(link.active?'Ativo':'Desativado')));
+   if(link.active){const b=el('button','Desativar');b.type='button';b.onclick=async()=>{if(busy||!window.confirm('Desativar este vínculo?'))return;await runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:link.extension_id,active:false});invalidate();await loadRegistry();});};row.append(b);}
+   linkRows.append(row);
+  }
+  loaded=true;registryStatus.textContent=registryData.links.length+' vínculos cadastrados. Confirme a identidade antes de associar um ramal.';
+ }
+ async function runRegistry(task){if(busy)return;busy=true;sync();try{await task();}catch(e){registryStatus.textContent=e.message;}finally{busy=false;sync();}}
+ refresh.onclick=()=>runRegistry(loadRegistry);
+ save.onclick=()=>{const name=person.value,id=extension.value;if(!loaded||!name||!id||!window.confirm('Confirmar ramal '+id+' para '+name+'?'))return;return runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:id,collaborator:name,active:true,confirmed:true});invalidate();await loadRegistry();registryStatus.textContent='Vínculo salvo. '+registryStatus.textContent;});};
+ registry.append(registryStatus,refresh,extension,save,linkRows);box.append(registry);
  const period=()=>{if(!from.value||!to.value||from.value>to.value)throw Error('Selecione um período válido');return {from:from.value,to:to.value};};
  function show(label,sample,channel,name){
   const row=el('div');row.style.cssText='padding:10px;margin:8px 0;border:1px solid #d4dfed;background:white;border-radius:8px';
@@ -35,7 +61,7 @@ export function mountSelection(anchor,openSample){
  button('Atualizar colaboradores',async()=>{
   const g=++generation;status.textContent='Consultando colaboradores…';results.replaceChildren();
   try{const d=await api('candidates',period());if(g!==generation)return;
-   person.replaceChildren(empty);
+   person.replaceChildren(empty);sync();
    for(const p of d.people){const o=el('option',p.name);o.value=p.name;person.append(o);}
    status.textContent=d.people.length+' colaboradores encontrados.'+(d.partial?' Consulta parcial: limite de registros atingido. Reduza o período.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
