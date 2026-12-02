@@ -2,7 +2,7 @@
 (()=>{
  const $=id=>document.getElementById(id);
  let localAudioUrl='',selectedAudio=null,lastAnalysis=null,channel='chat',lastSavedReview=null,reviewRequestId=null,reports=[],alerts=[],polling=false;
- let sourceEvidenceKind='manual', evidenceGeneration=0, originalChat=null, savedChatIdentity=null;
+ let sourceEvidenceKind='manual', evidenceGeneration=0, originalChat=null, savedChatIdentity=null, selectedRecording=null;
  const status=(msg)=>{if($('monStatus'))$('monStatus').textContent=msg};
  const safeName=n=>String(n||'arquivo').replace(/[^\w.-]+/g,'_').slice(0,80);
  function download(name,text,type){
@@ -18,7 +18,7 @@
       credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
    if(binary){
      if(!res.ok){const d=await res.json().catch(()=>({}));throw Error((d.error||'Áudio indisponível')+(/^[a-z0-9.-]{1,253}$/.test(d.recordingHost||'')?' — servidor: '+d.recordingHost:''));}
-     if((res.headers.get('content-type')||'').includes('application/json')){const d=await res.json();if(d.ok&&d.mode==='provider_viewer'&&d.viewerUrl)return d;throw Error('Gravação indisponível.');}
+     if((res.headers.get('content-type')||'').includes('application/json')){const d=await res.json();if(d.ok&&((d.mode==='provider_viewer'&&d.viewerUrl)||(d.mode==='provider_audio'&&d.audioUrl)))return d;throw Error('Gravação indisponível.');}
      const media=await res.blob();
      if(!media.size||!/^audio\//i.test(media.type))throw Error('A resposta não contém áudio reproduzível.');
      return media;
@@ -27,9 +27,12 @@
    if(!res.ok||body.ok!==true)throw Error(body.error||'Consulta indisponível');
    return body;
  }
+ function providerRecordingUrl(raw){
+   const u=new URL(raw);
+   if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço da gravação não autorizado.');return u.href;
+ }
  function providerLink(container,viewerUrl){
-   const u=new URL(viewerUrl);
-   if(u.protocol!=='https:'||u.hostname!=='voice-app.zenvia.com'||u.port||u.username||u.password||!/^\/rec\/?$/.test(u.pathname))throw Error('Endereço da gravação não autorizado.');
+   const u=new URL(providerRecordingUrl(viewerUrl));
    const link=document.createElement('a');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.textContent='Abrir player da Zenvia';link.className='s';container.append(link);return link;
  }
  async function openProtectedRecording({id,kind,reviewId,inline=false}){
@@ -37,10 +40,10 @@
    const generation=evidenceGeneration;
    if(!/^\d{1,14}$/.test(String(id))||!['outbound','inbound'].includes(kind))
       throw Error('Referência inválida de gravação');
-   const media=await api({action:'audio',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
+   const media=await api({action:'audio',playback:'direct',kind,id,...(reviewId?{reviewId}:{})},{binary:true});
    if(generation!==evidenceGeneration)throw Error('Atendimento alterado durante a consulta.');
    if(localAudioUrl)URL.revokeObjectURL(localAudioUrl);
-   localAudioUrl='';selectedAudio=null;
+   localAudioUrl='';selectedAudio=null;selectedRecording={id,kind,reviewId};
    const player=$('monAudioPlayer'),link=$('monDownloadAudio'),row=player.parentElement;
    row.querySelector('[data-provider-viewer]')?.remove();
    player.pause();player.removeAttribute('src');player.hidden=true;link.hidden=true;link.removeAttribute('href');row.hidden=inline;
@@ -51,6 +54,11 @@
     const external=providerLink(row,media.viewerUrl);external.dataset.providerViewer='true';
     result={viewerUrl:external.href};
     status('A Zenvia forneceu um player próprio. Abra a gravação pelo link autorizado.');
+   }else if(media?.mode==='provider_audio'){
+    const src=providerRecordingUrl(media.audioUrl);
+    if(!inline){player.src=src;player.hidden=false;player.controls=true;player.load();}
+    result={audioUrl:src};
+    status('Gravação disponível para reprodução direta.');
    }else{
     selectedAudio=media;localAudioUrl=URL.createObjectURL(media);
     if(!inline){player.src=localAudioUrl;player.hidden=false;player.controls=true;player.load();}
@@ -69,7 +77,7 @@
    document.dispatchEvent(new Event('monitoria-evidence-reset'));
    evidenceGeneration++;
    if(localAudioUrl){URL.revokeObjectURL(localAudioUrl);localAudioUrl='';}
-   selectedAudio=null;
+   selectedAudio=null;selectedRecording=null;
    const player=$('monAudioPlayer');
    if(player){player.pause();player.removeAttribute('src');player.hidden=true;player.parentElement.querySelector('[data-provider-viewer]')?.remove();}
    const link=$('monDownloadAudio');if(link){link.hidden=true;link.removeAttribute('href');}
@@ -417,10 +425,10 @@
       const info=document.createElement('span');info.setAttribute('role','status');
       let url='';
       listen.onclick=async()=>{listen.disabled=true;info.textContent='Carregando gravação vinculada…';try{
-       const media=await api({action:'audio',kind:a.recording_kind,id:a.source_id,reviewId:a.id},{binary:true});
+       const media=await api({action:'audio',playback:'direct',kind:a.recording_kind,id:a.source_id,reviewId:a.id},{binary:true});
        if(media?.mode==='provider_viewer'){line.querySelector('[data-provider-viewer]')?.remove();const l=providerLink(line,media.viewerUrl);l.dataset.providerViewer='true';info.textContent='Reproduza no player oficial da Zenvia.';return;}
        if(!line.isConnected)return;
-       if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(media);player.src=url;player.hidden=false;player.load();info.textContent='Gravação da monitoria carregada.';
+       if(url)URL.revokeObjectURL(url);url=media?.mode==='provider_audio'?'':URL.createObjectURL(media);player.src=media?.mode==='provider_audio'?providerRecordingUrl(media.audioUrl):url;player.hidden=false;player.load();info.textContent='Gravação da monitoria carregada.';
        player.onemptied=()=>{};player.onerror=()=>{info.textContent='Formato de áudio não reproduzível.';};
        await player.play().catch(()=>{info.textContent='Use o Play do player para reproduzir.';});
       }catch(e){info.textContent=e.message||'Gravação indisponível';}finally{listen.disabled=false;}};
@@ -621,6 +629,9 @@
  }
  async function transcribe(){
    if(!$('monConsent')?.checked){status('Autorize o processamento do áudio pelo Gemini antes de transcrever.');return}
+   if(!selectedAudio&&selectedRecording){
+    const chosen=selectedRecording,g=evidenceGeneration;try{status('Obtendo arquivo para transcrição…');const media=await api({action:'audio',kind:chosen.kind,id:chosen.id,...(chosen.reviewId?{reviewId:chosen.reviewId}:{})},{binary:true});if(g!==evidenceGeneration||chosen!==selectedRecording)return;if(!(media instanceof Blob))throw Error('O fornecedor não disponibilizou arquivo de áudio para transcrição.');selectedAudio=media;}catch(e){status('Transcrição: '+String(e.message||e));return;}
+   }
    if(!selectedAudio){status('Selecione uma gravação para transcrever.');return}
    if(selectedAudio.size>3*1024*1024){status('Transcrição direta limitada a 3 MB. Divida ou compacte o áudio antes de enviar.');return}
    const mimeType=selectedAudio.type||'audio/mpeg';
