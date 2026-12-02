@@ -2,7 +2,7 @@
 (()=>{
  const $=id=>document.getElementById(id);
  let localAudioUrl='',selectedAudio=null,lastAnalysis=null,channel='chat',lastSavedReview=null,reviewRequestId=null,reports=[],alerts=[],polling=false;
- let sourceEvidenceKind='manual', evidenceGeneration=0;
+ let sourceEvidenceKind='manual', evidenceGeneration=0, originalChat=null, savedChatIdentity=null;
  const status=(msg)=>{if($('monStatus'))$('monStatus').textContent=msg};
  const safeName=n=>String(n||'arquivo').replace(/[^\w.-]+/g,'_').slice(0,80);
  function download(name,text,type){
@@ -186,7 +186,7 @@
    }catch(e){status('Consulta de ligações: '+String(e.message||e));}
  }
  function resetChatCoverage(){
-   sourceEvidenceKind='manual';
+   sourceEvidenceKind='manual';originalChat=null;savedChatIdentity=null;
    const area=$('monChatEvidenceWarning');
    if(area)area.hidden=true;
    const confirmation=$('monChatCoverageConfirm');if(confirmation)confirmation.hidden=true;
@@ -222,7 +222,8 @@
        '; tipos: '+(coverage.actionTypes||[]).join(', ')+
        '. Início, fim e integridade do chat NÃO foram confirmados.';
      const lines=data.messages.map(m=>'['+(m.at||'sem horário')+'] '+(m.sender||'Participante')+': '+m.text);
-     $('monTranscript').value=lines.join('\n');
+     originalChat=Object.freeze({ticket:ticketId,transcript:lines.join('\n'),details:$('monChatEvidenceDetails').textContent});
+     $('monTranscript').value=originalChat.transcript;
      $('monChannel').value='chat';channel='chat';
      $('monSourceId').value=ticketId;
      lastAnalysis=null;$('monExportReview').disabled=true;if($('monExportOfficialExcel'))$('monExportOfficialExcel').disabled=true;
@@ -258,7 +259,9 @@
  }
  function buildChatPdf(reviewId){
      if(channel!=='chat'||sourceEvidenceKind!=='movidesk_ticket_actions_unverified')throw Error('Carregue primeiro as interações do chamado Movidesk.');
-     const ticket=$('monSourceId').value.trim(),transcript=$('monTranscript').value.trim();
+     const ticket=$('monSourceId').value.trim(),transcript=originalChat?.transcript||'';
+     if(originalChat?.ticket!==ticket)throw Error('Recarregue o extrato original do chamado.');
+     if(reviewId&&(!savedChatIdentity||savedChatIdentity.id!==reviewId||savedChatIdentity.ticket!==ticket||savedChatIdentity.original!==originalChat||savedChatIdentity.collaborator!==$('monCollaborator').value.trim()))throw Error('O atendimento não corresponde à monitoria registrada.');
      if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
      if(!window.jspdf?.jsPDF)throw Error('Biblioteca PDF indisponível');
      const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight(),margin=16;
@@ -270,7 +273,7 @@
      paragraph('Monitoria: '+(reviewId||'Ainda não registrada'));
      paragraph('Exportado em: '+new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}));
      paragraph('Atenção: início, fim e integridade do chat NÃO confirmados. Extrato de interações recuperadas, não necessariamente conversa completa.',10,true);
-     paragraph($('monChatEvidenceDetails').textContent||'');
+     paragraph(originalChat.details||'');
      paragraph('Interações',12,true);for(const line of transcript.split('\n'))paragraph(line);
      const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(90);doc.text('Uso interno autorizado | Chamado '+ticket+' | '+i+'/'+pages,margin,h-9);}
      return {doc,ticket};
@@ -305,6 +308,7 @@
     await refreshAlerts();return result;
    }
    lastSavedReview=savedId;
+   savedChatIdentity=attachEvidence?{id:savedId,ticket:values.sourceId,original:originalChat,collaborator:values.collaborator}:null;
    $('monSave').disabled=true;
    status(lastAnalysis.criticalFlag?
     'Ocorrência crítica registrada na fila interna. O gestor vinculado ao setor será alertado; se não houver vínculo, ficará para encaminhamento pela Qualidade.':
