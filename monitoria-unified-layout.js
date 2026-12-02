@@ -59,7 +59,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  actions.append($('monSave'));
  save.append(saveConsent,actions,disclosure('Exportar avaliação', $('monExportOfficialExcel'),$('monExportReview')));
  const status=$('monStatus');status.setAttribute('aria-live','polite');selection.append(status);
- if(packageInput)packageInput.parentElement.hidden=true;
+ if(packageInput)packageInput.parentElement.hidden=false;
  collaboratorInput.addEventListener('input',()=>{if(packageInput)packageInput.value=collaboratorInput.value;});
  const reports=disclosure('Histórico, relatórios e alertas',...(oldTools?[...oldTools.querySelectorAll(':scope > .card')]:reportCards));reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
  const stale=[...root.children].filter(n=>n!==header&&n!==style);
