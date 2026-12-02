@@ -28,5 +28,5 @@
   "git": {
     "deploymentEnabled": false
   },
-  "buildCommand": "node --experimental-default-type=module --test tests/monitoria-chat-pdf.test.mjs tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs"
+  "buildCommand": "printf '{\"type\":\"module\"}' > package.json; node --test tests/monitoria-chat-pdf.test.mjs tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs; code=$?; rm package.json; exit $code"
 }
