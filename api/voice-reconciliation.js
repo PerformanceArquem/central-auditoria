@@ -66,11 +66,11 @@ const linkedCallId=t=>{
 const recordingIdFromTicket=t=>{
  for(const action of telephonyActions(t)){
   const html=String(action.htmlDescription||'').replace(/&amp;/g,'&');
-  const matches=html.match(/https:\/\/voice-app\.zenvia\.com\/rec\?[^"'<>\s]+/g)||[];
+  const matches=html.match(/https:\/\/voice-app\.zenvia\.com\/rec\/?\?[^"'<>\s]+/g)||[];
   for(const link of matches){
    try{
     const url=new URL(link);
-    if(url.hostname==='voice-app.zenvia.com'&&url.pathname==='/rec'){
+    if(url.hostname==='voice-app.zenvia.com'&&(url.pathname==='/rec'||url.pathname==='/rec/')){
      const id=url.searchParams.get('id');
      if(/^\d{6,15}$/.test(id||''))return id;
     }
@@ -79,6 +79,18 @@ const recordingIdFromTicket=t=>{
  }
  return '';
 };
+// A autoria da ação é uma pista para revisão, não prova de atendimento.
+export function recordingAuthorCandidates(ticket, recordingId){
+ if(!/^\d{6,15}$/.test(String(recordingId||'')))return [];
+ const candidates=new Map();
+ for(const action of telephonyActions(ticket)){
+  if(recordingIdFromTicket({payload:{actions:[action]}})!==String(recordingId))continue;
+  const author=action.createdBy;
+  const id=String(author?.id??'').trim(),name=String(author?.businessName??'').trim();
+  if(id&&name)candidates.set(id,{id,name:name.slice(0,140)});
+ }
+ return [...candidates.values()];
+}
 const recordingIdFromCall=c=>{
  const raw=String(c.url_gravacao||'');
  try{

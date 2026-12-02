@@ -9,24 +9,50 @@ export function mountSelection(anchor,openSample){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());to.value=today;from.value=today.slice(0,7)+'-01';
  const empty=el('option','Selecione o colaborador');empty.value='';person.append(empty);
  const button=(text,action)=>{const b=el('button',text);b.type='button';b.className='s';b.onclick=action;fields.append(b);return b;};
- const status=el('p','Atualize a lista, selecione um colaborador e sorteie um chat e uma ligação. Para voz, consulte até 31 dias por vez.');
+ const status=el('p','Escolha o período. Sorteie por colaborador ou escolha uma gravação manualmente, sem exigir ramal. Para voz, consulte até 31 dias por vez.');
  status.setAttribute('role','status');const results=el('div');
  box.append(fields,status,results);anchor.before(box);anchor.hidden=true;
  let generation=0;
  const invalidate=()=>{generation++;results.replaceChildren();};
  [from,to,person].forEach(i=>i.onchange=invalidate);
  person.addEventListener('change',()=>{const n=document.getElementById('monCollaborator');if(n)n.value=person.value;const p=document.getElementById('monPackageCollaborator');if(p)p.value=person.value;});
- async function api(kind,params){
+ async function api(kind,params,body){
   const s=await window.tmAuth?.getSession?.();if(!s?.access_token)throw Error('Entre com a conta da Qualidade');
-  const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{headers:{Authorization:'Bearer '+s.access_token},credentials:'same-origin',cache:'no-store'});
-  const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Consulta indisponível');return d;
+  const r=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:kind,...params}),{method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),headers:{Authorization:'Bearer '+s.access_token,...(body?{'Content-Type':'application/json'}:{})},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
+  const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||('Consulta indisponível (HTTP '+r.status+'). Confira a sessão.'));return d;
  }
+
+ const registry=el('details');registry.open=false;registry.append(el('summary','Gerenciar vínculos de ramais (opcional)'));
+ const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
+ const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
+ const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
+ const save=el('button','Confirmar vínculo');save.type='button';save.className='s';save.disabled=true;
+ let busy=false,loaded=false;
+ const sync=()=>{refresh.disabled=busy;extension.disabled=busy||!loaded;save.disabled=busy||!loaded||!extension.value||!person.value;};
+ person.addEventListener('change',sync);extension.addEventListener('change',sync);
+ async function loadRegistry(){
+  loaded=false;sync();linkRows.replaceChildren();extension.replaceChildren();
+  const [directory,registryData]=await Promise.all([api('zenvia',{action:'extensions'}),api('zenvia',{action:'extensionLinks'})]);
+  const used=new Set(registryData.links.map(x=>x.extension_id));
+  const placeholder=el('option','Selecione o ramal');placeholder.value='';extension.append(placeholder);
+  for(const item of directory.extensions){if(used.has(item.id))continue;const o=el('option',item.id+' — '+(item.name||'Sem nome'));o.value=item.id;extension.append(o);}
+  for(const link of registryData.links){
+   const row=el('div');row.append(el('span',link.extension_id+' — '+link.collaborator_name+' · '+(link.active?'Ativo':'Desativado')));
+   if(link.active){const b=el('button','Desativar');b.type='button';b.onclick=async()=>{if(busy||!window.confirm('Desativar este vínculo?'))return;await runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:link.extension_id,active:false});invalidate();await loadRegistry();});};row.append(b);}
+   linkRows.append(row);
+  }
+  loaded=true;registryStatus.textContent=directory.extensions.length+' ramais encontrados; '+registryData.links.length+' vínculos cadastrados. Confirme a identidade antes de associar um ramal.';
+ }
+ async function runRegistry(task){if(busy)return;busy=true;sync();registryStatus.textContent='Consultando Zenvia e Supabase…';try{await task();}catch(e){registryStatus.textContent=e.name==='TimeoutError'?'Tempo limite atingido. Tente carregar novamente.':(e.message||'Falha na consulta');}finally{busy=false;sync();}}
+ refresh.onclick=()=>runRegistry(loadRegistry);
+ save.onclick=()=>{const name=person.value,id=extension.value;if(!loaded||!name||!id||!window.confirm('Confirmar ramal '+id+' para '+name+'?'))return;return runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:id,collaborator:name,active:true,confirmed:true});invalidate();await loadRegistry();registryStatus.textContent='Vínculo salvo. '+registryStatus.textContent;});};
+ registry.append(registryStatus,refresh,extension,save,linkRows);box.append(registry);
  const period=()=>{if(!from.value||!to.value||from.value>to.value)throw Error('Selecione um período válido');return {from:from.value,to:to.value};};
  function show(label,sample,channel,name){
   const row=el('div');row.style.cssText='padding:10px;margin:8px 0;border:1px solid #d4dfed;background:white;border-radius:8px';
   row.append(el('strong',label));
   if(sample){
-   row.append(el('p',(channel==='voice'?'Ligação #'+sample.id+' · '+sample.started+' · '+sample.durationSeconds+' segundos':'Chamado #'+sample.ticketId+' · '+sample.date)));
+   row.append(el('p',(channel==='voice'?'Ligação #'+sample.id+' · '+sample.started+' · '+sample.direction+' · '+sample.durationSeconds+' segundos'+(sample.recordingAvailable?' · Gravação informada':' · Gravação não informada'):'Chamado #'+sample.ticketId+' · '+sample.date)));
    const open=el('button',channel==='voice'?'Ouvir e monitorar ligação':'Abrir chat e monitorar');open.type='button';open.className='s';
    open.onclick=async()=>{try{open.disabled=true;await openSample({channel,name,sample});status.textContent='Atendimento carregado. Confira as evidências e preencha a ficha. Nenhuma monitoria foi registrada.';}catch(e){status.textContent=e.message;}finally{open.disabled=false;}};row.append(open);
   }else row.append(el('p','Nenhum atendimento elegível encontrado. Confira período, vínculos e monitorias anteriores.'));
@@ -35,7 +61,7 @@ export function mountSelection(anchor,openSample){
  button('Atualizar colaboradores',async()=>{
   const g=++generation;status.textContent='Consultando colaboradores…';results.replaceChildren();
   try{const d=await api('candidates',period());if(g!==generation)return;
-   person.replaceChildren(empty);
+   person.replaceChildren(empty);sync();
    for(const p of d.people){const o=el('option',p.name);o.value=p.name;person.append(o);}
    status.textContent=d.people.length+' colaboradores encontrados.'+(d.partial?' Consulta parcial: limite de registros atingido. Reduza o período.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
@@ -59,13 +85,13 @@ export function mountSelection(anchor,openSample){
     (both.some(x=>x.status==='fulfilled'&&x.value.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- button('Buscar ligações por data',async()=>{
+ button('Escolher gravação por data',async()=>{
   const g=++generation;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
-   const name=person.value,d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true',...(name?{collaborator:name}:{})});
+   const d=await api('zenvia',{...period(),action:'calls',limit:'100',includeReviewed:'true'});
    if(g!==generation)return;
-   for(const call of d.calls||[])show('Ligação disponível',call,'voice',name);
-   status.textContent=(d.calls?.length||0)+' ligações encontradas'+(name?' para '+name:'; confirme o colaborador antes de registrar')+'.'+(d.partial?' Consulta parcial; reduza o período.':'');
+   for(const call of d.calls||[])show('Ligação disponível — autoria a conferir',call,'voice','');
+   status.textContent=(d.calls?.length||0)+' ligações encontradas'+'; confirme o colaborador antes de registrar (busca sem filtro de ramal)'+'.'+(d.partial?' Consulta parcial; reduza o período.':'');
    if(d.reason)status.textContent+=' '+d.reason;
   }catch(e){if(g===generation)status.textContent=e.message;}
  });

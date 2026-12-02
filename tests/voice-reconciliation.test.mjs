@@ -9,9 +9,10 @@ const UraPeriods=periodScope.UraPeriods;
 
 const source=readFileSync('api/voice-reconciliation.js','utf8')
   .replace('export function reconcile(', 'function reconcile(')
+  .replace('export function recordingAuthorCandidates(', 'function recordingAuthorCandidates(')
   .replace('export default async function handler(', 'async function handler(');
 const scope=vm.createContext({Date,Math,Number,String,Array,Object,Set,URL,JSON,parseInt});
-vm.runInContext(source+'\nthis.reconcile=reconcile;',scope);
+vm.runInContext(source+'\nthis.reconcile=reconcile;this.recordingAuthorCandidates=recordingAuthorCandidates;',scope);
 const call=(id,time,number,status='atendida')=>({id,data_inicio:time,numero_origem:number,status});
 const ticket=(id,time,number)=>({ticket_id:String(id),created_at_source:time,payload:{clients:[{phone:number}],actions:[{origin:13,createdDate:time,description:'Chamada recebida'}]}});
 const run=(calls,tickets)=>JSON.parse(JSON.stringify(scope.reconcile(calls,tickets)));
@@ -506,3 +507,21 @@ test('recording page waits for Supabase client before requesting a session',asyn
  const r=run([call(901,'2026-11-20T10:00:00-03:00','41999990000'),call(902,'2026-11-20T11:00:00-03:00','41999990000')],[t]);
  assert.equal(r.auditEvidence.confirmedByIdentifier,1);assert.equal(r.auditEvidence.requiresReview,1);assert.equal(r.auditEvidence.identifierRate,.5);assert.equal(r.auditEvidence.pendingEvidence.reduce((n,x)=>n+x.count,0),1);
  });
+
+test('Movidesk recording links with trailing slash match exact provider recording ID',()=>{
+ const t=ticket(1500,'2026-11-20T08:00:00-03:00','41988887777');
+ t.payload.actions[0].htmlDescription='<a href="https://voice-app.zenvia.com/rec/?id=123456789&amp;cid=765432&amp;x=synthetic-signature">Recado</a>';
+ const c={...call(1501,'2026-11-20T10:00:00-03:00',null),url_gravacao:'https://api.evoline.com.br/rec/?id=123456789'};
+ const r=run([c],[t]);
+ assert.equal(r.stats.vinculado_gravacao,1);
+ assert.equal(r.records[0].ticketId,'1500');
+ assert.ok(!JSON.stringify(r).includes('synthetic-signature'));
+});
+
+test('recording author candidates exclude current owner and unrelated actions',()=>{
+ const t=ticket(1600,'2026-11-20T08:00:00-03:00','41988887777');
+ t.payload.owner={id:'manager',businessName:'Gestor'};
+ t.payload.actions=[{origin:13,htmlDescription:'https://voice-app.zenvia.com/rec/?id=123456789',createdBy:{id:'agent',businessName:'Atendente'}},{origin:13,htmlDescription:'https://voice-app.zenvia.com/rec/?id=123456780',createdBy:{id:'other',businessName:'Outro'}},{origin:13,htmlDescription:'https://voice-app.zenvia.com/rec/?id=123456789',createdBy:{id:'agent',businessName:'Atendente'}}];
+ assert.deepEqual(JSON.parse(JSON.stringify(scope.recordingAuthorCandidates(t,'123456789'))),[{id:'agent',name:'Atendente'}]);
+ assert.equal(scope.recordingAuthorCandidates(t,'invalid').length,0);
+});
