@@ -123,3 +123,11 @@ test('points of improvement count only approved partial and nonconforming criter
  assert.match(emailHtml([{...a,collaborator_name:'Ana'}],periods('monthly','2026-12-02')),/Pontos de melhoria/);
  assert.match(source,/Resumo_Geral_Monitorias\.xlsx/);
 });
+
+
+test('each complete evaluation starts on its own page and keeps all 13 criteria together',()=>{
+ const operations=[];let page=1;
+ class Pdf{setFillColor(){}rect(){}setTextColor(){}setFontSize(){}setFont(){}setDrawColor(){}line(){}setProperties(){}output(){return new ArrayBuffer(0)}addPage(){page++;}splitTextToSize(t){return [String(t)]}text(t){operations.push({page,text:String(t)})}}
+ sandbox.window.jspdf={jsPDF:Pdf};finalReportPDF([{collaborator_name:'Pessoa',reviewer_name:'Qualidade',monitored_at:'2026-12-02',channel:'chat',source_id:'123',review_status:'approved',score_approved:100,score_suggested:100,criteria:Array.from({length:13},(_,i)=>({id:'R'+String(i+1).padStart(2,'0'),decision:'nao_verificavel',deducted:0}))}],periods('weekly','2026-12-03'));
+ const criteria=operations.filter(o=>/^R\d{2} -/.test(o.text));assert.equal(criteria.length,13);assert(criteria.every(o=>o.page===2));assert(operations.some(o=>o.text.includes('Data: 02/12/2026')));
+});

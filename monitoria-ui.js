@@ -220,7 +220,7 @@
    const root=$('monChatPresentation');if(!root)return;
    const version=++chatPresentationVersion,view=originalChat;
    if(!view){root.replaceChildren();root.hidden=true;return;}
-   try{const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-reports-r6');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
+   try{const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-pdf-r7');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
    catch(e){if(version!==chatPresentationVersion)return;root.hidden=false;root.textContent='Visualização em balões indisponível. Consulte o texto original abaixo.';}
  }
  function resetChatCoverage(){
@@ -305,7 +305,7 @@
      if(reviewId&&(!savedChatIdentity||savedChatIdentity.id!==reviewId||savedChatIdentity.ticket!==ticket||savedChatIdentity.original!==originalChat||savedChatIdentity.collaborator!==$('monCollaborator').value.trim()))throw Error('O atendimento não corresponde à monitoria registrada.');
      if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
      const view=originalChat,gen=evidenceGeneration;
-     const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-reports-r6');
+     const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-pdf-r7');
      if(view!==originalChat||gen!==evidenceGeneration)throw Error('O atendimento mudou durante a exportação.');
      const doc=makeChatPdf({ticket,subject:view.subject,collaborator:$('monCollaborator').value.trim(),reviewer:$('monReviewer').value.trim(),date:$('monMonitoredAt').value,reviewId,messages:view.messages,details:view.details});
      return {doc,ticket};
@@ -447,12 +447,9 @@
       const pdf=document.createElement('button');pdf.type='button';pdf.className='s';pdf.textContent='Baixar PDF vinculado';
       const feedback=document.createElement('span');feedback.setAttribute('role','status');
       pdf.onclick=async()=>{pdf.disabled=true;feedback.textContent='Consultando evidência privada…';try{
-       const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Entre na Central.');
-       const response=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:a.id}),{headers:{Authorization:'Bearer '+session.access_token},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(35000)});
-       if(!response.ok){const d=await response.json().catch(()=>({}));throw Error(d.error||'PDF indisponível');}
-       const blob=await response.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('Arquivo PDF inválido.');
-       const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_chat_'+a.source_id+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-       feedback.textContent='PDF vinculado recuperado.';
+       const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-pdf-r7');
+       const result=await downloadReviewChatPdf(a.id);
+       feedback.textContent=result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.';
       }catch(e){feedback.textContent=String(e.message||e);}finally{pdf.disabled=false;}};
       line.append(pdf,feedback);
       const link=document.createElement('a');link.href='https://arquem.movidesk.com/Ticket/Edit/'+encodeURIComponent(a.source_id);link.target='_blank';link.rel='noopener noreferrer';link.textContent='Consultar chamado vinculado no Movidesk';line.append(link);
@@ -630,7 +627,7 @@
    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedPdf||'')){
      const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';button.dataset.monDeeplink='true';
      $('monSupportCandidates').before(button);
-     button.onclick=async()=>{button.disabled=true;try{const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Faça login na Central.');const res=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:linkedPdf}),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(35000)});if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.error||'PDF indisponível');}const blob=await res.blob();if(blob.type!=='application/pdf'||!blob.size)throw Error('PDF inválido');const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Arquem_monitoria_'+linkedPdf+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('PDF vinculado recuperado.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
+     button.onclick=async()=>{button.disabled=true;try{const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-pdf-r7');const result=await downloadReviewChatPdf(linkedPdf);status(result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
    const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
@@ -641,7 +638,7 @@
      linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monUnifiedAudio')?.scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
-   const selectionReady=import('./monitoria-selection.js?v=20261203-reports-r6').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
+   const selectionReady=import('./monitoria-selection.js?v=20261203-pdf-r7').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
      resetSelectedEvidence();
      channel=next;$('monChannel').value=next;
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
@@ -668,7 +665,7 @@
      try{
        const session=await window.tmAuth?.getSession?.();
        if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
-       const {mountManual}=await import('./monitoria-manual.js?v=20261203-reports-r6');
+       const {mountManual}=await import('./monitoria-manual.js?v=20261203-pdf-r7');
        $('monReviewWorkspace').open=true;
        manualArea.hidden=false;manualButton.hidden=true;
        document.dispatchEvent(new Event('monitoria-workspace-update'));
@@ -753,7 +750,7 @@
      }catch(e){status('Exportação do formulário: '+String(e.message||e));window.alert(String(e.message||e))}
    });
    $('monResults').textContent='Avaliação manual pela Qualidade.';
-   Promise.all([selectionReady,import('./monitoria-unified-layout.js?v=20261203-reports-r6')]).then(([, {arrangeMonitoria}])=>{
+   Promise.all([selectionReady,import('./monitoria-unified-layout.js?v=20261203-pdf-r7')]).then(([, {arrangeMonitoria}])=>{
      if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
      document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')refreshReports();});
@@ -764,3 +761,4 @@
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
  else init();
 })();
+

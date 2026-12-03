@@ -34,3 +34,4 @@ jobs:
       - run: node --check monitoria-selection.js
       - run: node --check api/voice-reconciliation.js
       - run: node --test tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs tests/monitoria-chat-pdf.test.mjs tests/monitoria-direct-play.test.mjs
+      - run: node --test tests/monitoria-chat-pdf-layout.test.mjs tests/monitoria-evidence-download.test.mjs tests/monitoria-packages.test.mjs tests/monitoria-report.test.mjs tests/monitoria-release-version.test.mjs

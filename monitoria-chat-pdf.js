@@ -4,14 +4,14 @@ export function makeChatPdf({ticket,subject='',collaborator='',reviewer='',date=
  if(!Array.isArray(messages)||!messages.length)throw Error('Não há interações para exportar');
  const doc=new Ctor({unit:'mm',format:'a4'}),w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight(),m=14;
  let y=36;
- const clean=v=>String(v??'').replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
+ const clean=v=>String(v??'').replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/[\uFE0E\uFE0F]/g,'').replace(/[^\x00-\xFF\n\t]/gu,c=>'[U+'+c.codePointAt(0).toString(16).toUpperCase()+']');
  const header=()=>{doc.setFillColor(32,59,104);doc.rect(0,0,w,27,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('ARQUEM | Gestão de Qualidade',m,11);doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('Extrato de atendimento Movidesk | Chamado #'+clean(ticket),m,20);doc.setTextColor(35,52,72);y=36;};
  const next=()=>{doc.addPage();header();};
  const paragraph=(value,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(10);for(const line of doc.splitTextToSize(clean(value),w-2*m)){if(y>h-22){next();doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(10);}doc.text(line,m,y);y+=5;}y+=2;};
  header();
  paragraph('Assunto: '+(subject||'Não informado'),true);
  paragraph('Avaliado: '+(collaborator||'Não informado')+' | Avaliador: '+(reviewer||'Não informado'));
- paragraph('Data da monitoria: '+(date||'Não informada')+' | Nota aprovada: '+(score??'Pendente'));
+ paragraph('Data da monitoria: '+(/^\d{4}-\d{2}-\d{2}$/.test(date)?date.split('-').reverse().join('/'):date||'Não informada')+' | Nota aprovada: '+(score??'Pendente'));
  paragraph('Monitoria: '+(reviewId||'Ainda não registrada'));
  paragraph('Extrato de ações do chamado. Início, fim e integridade do chat não confirmados.',true);
  if(details)paragraph(details);
@@ -45,3 +45,4 @@ export function makeChatPdf({ticket,subject='',collaborator='',reviewer='',date=
  const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setTextColor(90);doc.setFontSize(8);doc.text('Uso interno autorizado | Horários de Brasília | '+i+'/'+pages,m,h-8);}
  return doc;
 }
+

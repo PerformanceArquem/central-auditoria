@@ -11,3 +11,8 @@ class FakePDF {
 }
 test('chat PDF separates participants and paginates long messages',()=>{globalThis.window={jspdf:{jsPDF:FakePDF}};const doc=makeChatPdf({ticket:'123',collaborator:'Agente Teste',reviewer:'Avaliador Teste',messages:[{sender:'Cliente',at:'2026-12-02T20:30:00Z',participantRole:'customer',text:'Pergunta'},{sender:'Agente',at:'2026-12-02T20:31:00Z',participantRole:'agent',text:'Resposta '.repeat(1500)},{sender:'Outro',participantRole:'unknown',text:'Registro'}]});assert(doc.pages>1);assert(doc.rects.some(r=>r.x===14&&r.fill.join()==='255,255,255'));assert(doc.rects.some(r=>r.x>14&&r.fill.join()==='198,228,202'));assert(doc.rects.some(r=>r.fill.join()==='237,240,243'));assert(doc.texts.some(t=>String(t.v).includes('17:30')));assert(doc.texts.some(t=>String(t.v).includes('continuação')));});
 test('empty evidence cannot generate misleading chat PDF',()=>{globalThis.window={jspdf:{jsPDF:FakePDF}};assert.throws(()=>makeChatPdf({ticket:'123',messages:[]}),/Não há interações/);});
+
+
+test('unsupported Unicode is represented explicitly instead of broken PDF glyphs',()=>{
+ globalThis.window={jspdf:{jsPDF:FakePDF}};const doc=makeChatPdf({ticket:'123',messages:[{text:'Olá 😊 — até amanhã',sender:'Agente 👋',participantRole:'agent'}]});const text=doc.texts.map(t=>String(t.v)).join(' ');assert(text.includes('[U+1F60A]'));assert(text.includes('[U+1F44B]'));assert(!text.includes('😊'));assert(text.includes('Olá'));assert(text.includes('amanhã'));
+});

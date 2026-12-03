@@ -2,7 +2,7 @@
 (()=>{
  const $=id=>document.getElementById(id);
  const host=location.origin;
- const fmt=(d)=>String(d||'').slice(0,10);
+ const fmt=d=>{const value=String(d||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):value;};
  const safe=(x)=>String(x||'').replace(/[\\/:*?"<>|]+/g,'_').slice(0,85);
  const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const iso=d=>{const x=new Date(d+'T12:00:00Z');return Number.isNaN(x.getTime())?null:x};
@@ -122,15 +122,17 @@
     pdf.setTextColor(255,255,255);pdf.setFontSize(15);pdf.setFont('helvetica','bold');
     pdf.text('ARQUEM | RELATORIO DE MONITORIA',12,14);
     pdf.setFontSize(9);pdf.setFont('helvetica','normal');
-    pdf.text(period.label.toUpperCase()+' | '+period.from+' a '+period.to,12,23);
+    pdf.text(period.label.toUpperCase()+' | '+fmt(period.from)+' a '+fmt(period.to),12,23);
     pdf.setTextColor(22,40,68);
    };
    const newPage=()=>{pdf.addPage();page++;baseHeader();y=39};
+   const clean=v=>String(v??'').replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/[\uFE0E\uFE0F]/g,'').replace(/[^\x00-\xFF\n\t]/gu,c=>'[U+'+c.codePointAt(0).toString(16).toUpperCase()+']');
+   const linesFor=(str,weight='normal')=>{pdf.setFont('helvetica',weight);pdf.setFontSize(9);return pdf.splitTextToSize(clean(str),184);};
+   const keep=(items)=>{const height=items.reduce((n,[text,weight])=>n+linesFor(text,weight).length*5,0);if(height<=235&&y+height>279)newPage();};
    const block=(str,weight='normal')=>{
-    const lines=pdf.splitTextToSize(String(str||''),184);
-    pdf.setFont('helvetica',weight);pdf.setFontSize(9);
+    const lines=linesFor(str,weight);
     for(const line of lines){
-      if(y>274)newPage();
+      if(y>274){newPage();pdf.setFont('helvetica',weight);pdf.setFontSize(9);}
       pdf.text(line,13,y);y+=5;
     }
    };
@@ -155,9 +157,10 @@
    for(const b of improvements)block(b.name+' | Parciais: '+b.partial+' | Não conformes: '+b.nonconforming+' | Desconto acumulado: '+b.deduction);
    y+=5;
    for(const r of rows){
-     if(y>235)newPage();
+     // Keep each evaluation on a fresh page; keep criteria with their evidence.
+     if(y>39)newPage();
      pdf.setDrawColor(190,202,222);pdf.line(12,y,198,y);y+=7;
-     block('Data: '+r.monitored_at+' | Canal: '+(r.channel==='voice'?'Ligacao':'Chat')+' | Atendimento: '+r.source_id,'bold');
+     block('Data: '+fmt(r.monitored_at)+' | Canal: '+(r.channel==='voice'?'Ligacao':'Chat')+' | Atendimento: '+r.source_id,'bold');
      block('Monitor responsavel: '+r.reviewer_name+' | Setor: '+r.sector);
      block('Evidencia: '+(r.evidence_scope||'nao informada')+' | Ciencia da cobertura: '+(r.evidence_acknowledged?'sim':'nao'));
      block('Nota da avaliacao: '+r.score_suggested+' / 100 | Nota aprovada: '+(r.score_approved??'Pendente')+' | '+statusLabel(r)+(r.critical_confirmed?' | CRITICO CONFIRMADO':''));
@@ -172,15 +175,15 @@
        }else block('Gravacao: origem/numero nao confirmados');
      }
      const critical=r.critical_findings||[];
-     for(const c of critical){block(c.code+' - '+criticalName(c)+': '+criticalLabel(c),'bold');if(c.evidence)block('Evidencia: '+c.evidence);if(c.reason)block('Justificativa: '+c.reason);}
-     for(const c of r.criteria||[]){block(c.id+' - '+ruleName(c)+' | '+decisionLabel(c.decision)+' | Desconto: '+c.deducted,'bold');if(c.evidence)block('Evidencia: '+c.evidence);if(c.reason)block('Justificativa: '+c.reason);}
+     for(const c of critical){const items=[[c.code+' - '+criticalName(c)+': '+criticalLabel(c),'bold']];if(c.evidence)items.push(['Evidencia: '+c.evidence]);if(c.reason)items.push(['Justificativa: '+c.reason]);keep(items);for(const [text,weight] of items)block(text,weight);}
+     for(const c of r.criteria||[]){const items=[[c.id+' - '+ruleName(c)+' | '+decisionLabel(c.decision)+' | Desconto: '+c.deducted,'bold']];if(c.evidence)items.push(['Evidencia: '+c.evidence]);if(c.reason)items.push(['Justificativa: '+c.reason]);keep(items);for(const [text,weight] of items)block(text,weight);}
      y+=6;
    }
    pdf.setProperties({title:'Relatorio de Monitoria Arquem '+period.label,subject:'Monitoria manual e evidencias'});
    return pdf.output('arraybuffer');
  }
  async function chatPDF(review,messages,subject=''){
-   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-reports-r6');
+   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-pdf-r7');
    return makeChatPdf({ticket:review.source_id,subject,collaborator:review.collaborator_name,reviewer:review.reviewer_name,date:review.monitored_at,reviewId:review.id,score:review.score_approved??null,messages}).output('arraybuffer');
  }
  let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
@@ -226,7 +229,7 @@
    if(!availablePeriod||!selectedNames.size)throw Error('Carregue e selecione pelo menos um colaborador.');
    const chosen=new Set(selectedNames),range={...availablePeriod};invalidate();const version=selectionVersion;
    const fresh=await fetchPeriodRows(range);
-   const m=await import('./monitoria-manual.js?v=20261203-reports-r6');
+   const m=await import('./monitoria-manual.js?v=20261203-pdf-r7');
    if(version!==selectionVersion||chosen.size!==selectedNames.size||[...chosen].some(n=>!selectedNames.has(n)))return;
    labels={rules:new Map(m.RULES.map(x=>[x.id,x])),critical:new Map(m.CRITICAL.map(x=>[x.code,x]))};
    availableRows=fresh;const groups=groupRows(fresh);selectedNames=new Set([...chosen].filter(name=>groups.has(name)));drawPeople();
@@ -323,3 +326,4 @@
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
 })();
+
