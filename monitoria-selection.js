@@ -7,7 +7,9 @@ export function mountSelection(anchor,openSample){
  const input=(label,type)=>{const l=el('label',label),i=el(type==='select'?'select':'input');if(type!=='select')i.type=type;i.setAttribute('aria-label',label);i.style.cssText='display:block;padding:9px;border:1px solid #bacbe0;border-radius:6px';l.append(i);fields.append(l);return i;};
  const from=input('Atendimentos de','date'),to=input('Atendimentos até','date'),person=input('Colaborador para monitoria','select');
  const manualPerson=input('Ou digite o nome do colaborador','text');manualPerson.placeholder='Nome completo no Movidesk';manualPerson.maxLength=160;
- const chosenPerson=()=>manualPerson.value.trim()||person.value;
+ const ALL='__all_support__';let directoryNames=[];
+ const allPeople=()=>!manualPerson.value.trim()&&person.value===ALL;
+ const chosenPerson=()=>allPeople()?'':manualPerson.value.trim()||person.value;
  const peopleStatus=el('small','Lista de colaboradores ainda não carregada.');peopleStatus.setAttribute('role','status');peopleStatus.style.cssText='display:block;margin:6px 0;color:inherit';
  const channel=input('Canal de atendimento','select');for(const [value,label] of [['all','Chat e ligação'],['chat','Somente chat'],['voice','Somente ligação']]){const option=el('option',label);option.value=value;channel.append(option);}
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());to.value=today;from.value=today.slice(0,7)+'-01';
@@ -19,7 +21,7 @@ export function mountSelection(anchor,openSample){
  let generation=0;
  let activePlayback=null;
  const invalidate=()=>{generation++;activePlayback?.();activePlayback=null;results.replaceChildren();};
- [from,to,person,channel].forEach(i=>i.onchange=invalidate);
+ [from,to,person,channel].forEach(i=>i.onchange=()=>{invalidate();status.textContent='Filtros alterados. Faça uma nova consulta.';});
  const syncPerson=()=>{const n=document.getElementById('monCollaborator');if(n)n.value=chosenPerson();};
  person.addEventListener('change',()=>{if(person.value)manualPerson.value='';syncPerson();});
  manualPerson.addEventListener('input',()=>{if(manualPerson.value.trim())person.value='';invalidate();syncPerson();});
@@ -119,19 +121,44 @@ export function mountSelection(anchor,openSample){
   if(peopleBusy)return;peopleBusy=true;
   const previous=person.value;peopleStatus.textContent='Consultando colaboradores do Suporte…';
   try{const d=await api('candidates',{mode:'people'});
+   directoryNames=[...new Set((d.people||[]).map(p=>String(p.name||'').trim()).filter(n=>n&&n!==ALL))];
    person.replaceChildren(empty);
-   for(const p of d.people||[]){const o=el('option',p.name);o.value=p.name;person.append(o);}
-   if((d.people||[]).some(p=>p.name===previous))person.value=previous;
+   if(directoryNames.length){const all=el('option','Selecionar todos ('+directoryNames.length+')');all.value=ALL;person.append(all);}
+   for(const name of directoryNames){const o=el('option',name);o.value=name;person.append(o);}
+   person.value=directoryNames.includes(previous)||(previous===ALL&&directoryNames.length)?previous:'';
    sync();peopleLoaded=!!d.people?.length;
-   peopleStatus.textContent=(d.people?.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Digite o nome manualmente.':' Escolha na lista ou digite o nome completo.');
+   peopleStatus.textContent=(d.people?.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Digite o nome manualmente.':' Escolha um colaborador ou Selecionar todos.');
   }catch(e){peopleStatus.textContent='Falha no cadastro: '+e.message+' — digite o nome completo ou clique em Atualizar colaboradores.';}finally{peopleBusy=false;}
  }
  button('Atualizar colaboradores',loadPeople);
  person.addEventListener('focus',()=>{if(!peopleLoaded)loadPeople();});
  document.addEventListener?.('audit:tabchange',e=>{if(e.detail?.tab==='monitoria'&&!peopleLoaded)loadPeople();});
  const monitoriaTab=document.getElementById('t-monitoria');if(monitoriaTab&&!monitoriaTab.classList?.contains('hide')&&!monitoriaTab.hidden)loadPeople();
+ async function teamChats(g,p,listMode){
+  const names=directoryNames.slice(),maxPeople=30;
+  if(!names.length)throw Error('Atualize a lista de colaboradores.');
+  if(names.length>maxPeople)throw Error('Seleção acima de '+maxPeople+' colaboradores. Consulte individualmente.');
+  let completed=0,failed=0,total=0,partial=0;
+  for(const name of names){
+   if(g!==generation)return;
+   status.textContent='Consultando '+(completed+1)+' de '+names.length+' colaboradores: '+name;
+   try{const d=await api('candidates',{...p,collaborator:name,...(listMode?{mode:'list'}:{})});if(g!==generation)return;
+    const match=d.people?.find(x=>x.name===name),samples=listMode?(match?.chatCandidates||[]):(match?.chatCandidate?[match.chatCandidate]:[]);
+    if(!samples.length)show(name+' — '+(listMode?'Chats':'Chat sorteado'),null,'chat',name);
+    for(const sample of samples){show(name+' — '+(listMode?'Chat disponível':'Chat sorteado'),sample,'chat',name);total++;}
+    if(d.partial)partial++;
+   }catch(e){if(g!==generation)return;failed++;results.append(el('p',name+' — '+(e.message||'Falha na consulta')));}
+   completed++;
+  }
+  if(g===generation)status.textContent=total+' chats '+(listMode?'encontrados':'sorteados')+' · '+completed+' colaboradores consultados'+(failed?' · '+failed+' com falha':'')+(partial?' · '+partial+' consultas parciais':'')+'. Confira autoria e diálogo antes de avaliar.';
+ }
  button('Sortear atendimento',async()=>{
   const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();const name=chosenPerson();
+  if(allPeople()){
+   try{if(channel.value==='voice'){status.textContent='Use Buscar ligações por data e confirme individualmente o atendente. Sorteio coletivo de voz exige vínculos de ramal confirmados.';return;}
+    await teamChats(g,period(),false);if(g===generation&&channel.value==='all')status.textContent+=' Voz: use Buscar ligações por data e confirme o atendente.';
+   }catch(e){if(g===generation)status.textContent=e.message;}return;
+  }
   if(!name){status.textContent='Selecione o colaborador.';return;}
   status.textContent='Conferindo vínculos e excluindo atendimentos já monitorados…';
   try{
@@ -151,7 +178,8 @@ export function mountSelection(anchor,openSample){
  });
  const chatSearch=button('Buscar chats por data',async()=>{
   const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();
-  const name=chosenPerson();if(!name){status.textContent='Selecione o colaborador para consultar os chats.';return;}
+  const name=chosenPerson();if(allPeople()){try{await teamChats(g,period(),true);}catch(e){if(g===generation)status.textContent=e.message;}return;}
+  if(!name){status.textContent='Selecione o colaborador para consultar os chats.';return;}
   status.textContent='Localizando chats do colaborador…';
   try{
    const d=await api('candidates',{...period(),collaborator:name,mode:'list'});

@@ -158,7 +158,7 @@
    return pdf.output('arraybuffer');
  }
  async function chatPDF(review,messages,subject=''){
-   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-235-r4');
+   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-todos-r5');
    return makeChatPdf({ticket:review.source_id,subject,collaborator:review.collaborator_name,reviewer:review.reviewer_name,date:review.monitored_at,reviewId:review.id,score:review.score_approved??null,messages}).output('arraybuffer');
  }
  let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
@@ -197,7 +197,7 @@
  async function load(){
    if(!availablePeriod||!selectedNames.size)throw Error('Carregue e selecione pelo menos um colaborador.');
    const version=selectionVersion,chosen=new Set(selectedNames),range=availablePeriod;
-   const m=await import('./monitoria-manual.js?v=20261203-235-r4');
+   const m=await import('./monitoria-manual.js?v=20261203-todos-r5');
    if(version!==selectionVersion||chosen.size!==selectedNames.size||[...chosen].some(n=>!selectedNames.has(n)))return;
    labels={rules:new Map(m.RULES.map(x=>[x.id,x])),critical:new Map(m.CRITICAL.map(x=>[x.code,x]))};
    const rows=availableRows.filter(r=>chosen.has(String(r.collaborator_name||'').trim()));
