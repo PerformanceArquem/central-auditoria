@@ -93,7 +93,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  evidenceActions.append($('monExportChat'),$('monChatPdfExport'),$('monChatPdfAttach'));
  source.append(disclosure('Evidências do atendimento',evidenceActions));
  for(const id of ['monTranscribe','monRun','monConsent']){const node=$(id);if(node)node.closest('p')?.querySelector('#monConsent')?node.closest('p').remove():node.remove();}
- form.append(manualArea,manualButton);
+ form.append(manualButton,$('monManualFormNotice'),manualArea);
  $('monComparison').style.display='none';
  manualButton.textContent='Abrir ficha de avaliação';manualButton.style.cssText='display:inline-block;margin:0 0 8px';
  const actions=document.createElement('div');actions.className='mon-unified-grid';
@@ -113,7 +113,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
  const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;workspace.hidden=source.hidden;const audio=$('monAudioPlayer');audioRow.hidden=!voice||!audio|| (audio.hidden&&!audioRow.querySelector('[data-provider-viewer]'));transcriptTools.hidden=false;transcriptTools.querySelector('summary').textContent=voice?'Transcrição ou observações da ligação':'Conferir conversa do atendimento';};
- manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();};
+ manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();if(manualEntry){workspace.scrollIntoView({behavior:'smooth',block:'start'});if(manualArea.hidden)manualButton.click();}};
  root.addEventListener('change',updateVisibility);root.addEventListener('input',updateVisibility);document.addEventListener('monitoria-workspace-update',updateVisibility);
  updateVisibility();
  const hint=$('monSourceHint');if(hint)hint.textContent='Preenchido ao selecionar o atendimento.';
