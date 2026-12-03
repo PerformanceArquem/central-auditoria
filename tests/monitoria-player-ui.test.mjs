@@ -59,10 +59,34 @@ test('select all, individual checkboxes, chat sorting and search keep the correc
  find('Limpar seleção').onclick();assert.ok(find('0 selecionados'));assert.ok(!input('Selecionar Ana').checked);
  }finally{Object.assign(globalThis,saved);}
 });
-test('manual voice search with multiple selected people does not assign a recording to any arbitrary person',async()=>{
+test('voice date search sends a separate collaborator filter and preserves each identity',async()=>{
  const saved={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch};try{
  const host=new Node('div'),anchor=new Node('div');host.append(anchor);globalThis.document={createElement:t=>new Node(t),getElementById:id=>walk(host).find(n=>n.id===id)};globalThis.window={tmAuth:{getSession:async()=>({access_token:'test'})}};const opened=[];
- globalThis.fetch=async url=>{const q=new URL(url,'https://example.test').searchParams;return {ok:true,json:async()=>q.get('mode')==='people'?{ok:true,people:[{name:'Ana'},{name:'Bruno'}]}:{ok:true,calls:[{id:'123',kind:'inbound',direction:'Entrada',started:'2026-12-03',durationSeconds:30}]}}};
- mountSelection(anchor,async s=>opened.push(s));const find=t=>walk(host).find(n=>n.textContent===t);await find('Atualizar colaboradores').onclick();find('Selecionar todos').onclick();await find('Buscar ligações por data').onclick();const row=find('Ligação disponível — autoria a conferir').parent;await walk(row).find(n=>n.textContent==='Avaliar ligação').onclick();assert.equal(opened[0].name,'');
+ globalThis.fetch=async url=>{const q=new URL(url,'https://example.test').searchParams;return {ok:true,json:async()=>q.get('mode')==='people'?{ok:true,people:[{name:'Ana'},{name:'Bruno'}]}:{ok:true,calls:[{id:q.get('collaborator')==='Ana'?'123':'456',kind:'inbound',direction:'Entrada',started:'2026-12-03',durationSeconds:30}]}}};
+ mountSelection(anchor,async s=>opened.push(s));const find=t=>walk(host).find(n=>n.textContent===t);await find('Atualizar colaboradores').onclick();find('Selecionar todos').onclick();await find('Buscar ligações por data').onclick();for(const label of ['Ligação disponível — Ana','Ligação disponível — Bruno']){const row=find(label).parent;await walk(row).find(n=>n.textContent==='Avaliar ligação').onclick();}assert.deepEqual(opened.map(x=>[x.name,x.sample.id]),[['Ana','123'],['Bruno','456']]);
+ }finally{Object.assign(globalThis,saved);}
+});
+
+test('selected voice lookup advances past empty filtered pages and never falls back to general calls',async()=>{
+ const saved={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch};
+ try{
+ const host=new Node('div'),anchor=new Node('div');host.append(anchor);
+ globalThis.document={createElement:t=>new Node(t),getElementById:id=>walk(host).find(n=>n.id===id)};
+ globalThis.window={tmAuth:{getSession:async()=>({access_token:'test'})}};
+ const requests=[];let missing=false;
+ globalThis.fetch=async url=>{
+  const q=new URL(url,'https://example.test').searchParams;requests.push(q);
+  if(q.get('mode')==='people')return {ok:true,json:async()=>({ok:true,people:[{name:'Bruno'}]})};
+  assert.equal(q.get('collaborator'),'Bruno');
+  const page=Number(q.get('page'));
+  return {ok:true,json:async()=>missing?{ok:true,calls:[],reason:'Nenhum ramal vinculado com segurança a este colaborador'}:{ok:true,calls:page===2?[{id:'999',kind:'inbound',durationSeconds:30,started:'2026-11-10'}]:[],partial:page===1}};
+ };
+ mountSelection(anchor,async()=>{});
+ const find=t=>walk(host).find(n=>n.textContent===t),input=t=>walk(host).find(n=>n.attrs['aria-label']===t);
+ await find('Atualizar colaboradores').onclick();const person=input('Colaborador para monitoria');person.value='Bruno';for(const h of person.events.change)h();
+ await find('Buscar ligações por data').onclick();
+ assert.ok(find('Ligação disponível — Bruno'));assert.deepEqual(requests.filter(q=>q.get('action')==='calls').map(q=>q.get('page')),['1','2']);
+ missing=true;await find('Buscar ligações por data').onclick();assert.ok(!find('Ligação disponível — Bruno'));assert.ok(walk(host).some(n=>n.textContent.includes('Bruno: Nenhum ramal vinculado')));assert.ok(requests.filter(q=>q.get('action')==='calls').every(q=>q.get('collaborator')==='Bruno'));
+ await find('Sortear atendimento').onclick();assert.ok(walk(host).some(n=>n.textContent.includes('Nenhum ramal vinculado')));
  }finally{Object.assign(globalThis,saved);}
 });
