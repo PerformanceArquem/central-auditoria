@@ -20,5 +20,5 @@ test('preview does not reset or mutate assessment state and uses protected chat 
  assert.match(preview,/mountChatView\(root,/);
  assert.doesNotMatch(preview,/\b(?:resetSelectedEvidence|loadChat|resetChatCoverage|saveReview)\s*\(/);
  assert.doesNotMatch(preview,/\b(?:lastAnalysis|originalChat|channel|sourceEvidenceKind)\s*=/);
- assert.match(ui,/\},previewChat\)\)\.catch/);
+ assert.match(ui,/mountSelection\(\$\('monSupportCandidates'\),openSampleForEvaluation,/);
 });
