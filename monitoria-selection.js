@@ -136,6 +136,18 @@ export function mountSelection(anchor,openSample){
     (both.some(x=>x.status==='fulfilled'&&x.value?.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
+ const chatSearch=button('Buscar chats por data',async()=>{
+  const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();
+  const name=person.value;if(!name){status.textContent='Selecione o colaborador para consultar os chats.';return;}
+  status.textContent='Localizando chats do colaborador…';
+  try{
+   const d=await api('candidates',{...period(),collaborator:name,mode:'list'});
+   if(g!==generation)return;
+   const chats=d.people?.find(x=>x.name===name)?.chatCandidates||[];
+   for(const sample of chats)show('Chat disponível',sample,'chat',name);
+   status.textContent=chats.length+' chats elegíveis encontrados. Selecione Abrir chat para conferir e avaliar.'+(d.partial?' Consulta parcial; reduza o período.':'');
+  }catch(e){if(g===generation)status.textContent=e.message;}
+ });
  const voiceSearch=button('Buscar ligações por data',async()=>{
   const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
@@ -146,5 +158,5 @@ export function mountSelection(anchor,openSample){
    if(d.reason)status.textContent+=' '+d.reason;
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- channel.addEventListener('change',()=>{panel.hidden=channel.value==='chat';voiceSearch.hidden=channel.value==='chat';registry.hidden=channel.value==='chat';});
+ channel.addEventListener('change',()=>{panel.hidden=channel.value==='chat';voiceSearch.hidden=channel.value==='chat';chatSearch.hidden=channel.value==='voice';registry.hidden=channel.value==='chat';});
 }
