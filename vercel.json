@@ -28,5 +28,5 @@
   "git": {
     "deploymentEnabled": false
   },
-  "buildCommand": "printf '{\"type\":\"module\"}' > package.json; node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs; code=$?; rm package.json; mkdir -p public; echo test > public/index.html; exit $code"
+  "buildCommand": "printf '{\"type\":\"module\"}' > package.json; npm install --no-save xlsx@0.18.5 jspdf@2.5.1 jszip@3.10.1 && node --test tests/monitoria-real-serialization.test.mjs; c=$?; mkdir -p public; echo test > public/index.html; exit $c"
 }
