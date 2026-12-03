@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {robotQueueFacts} from './robot-queue-facts.mjs';
 const event=(ownerTeam,changedDate)=>({ownerTeam,changedDate});
-const ticket={ownerTeam:'Suporte',status:'Em atendimento',ownerHistories:[event('Suporte','2026-11-10T12:00:00Z'),event('Produção','2026-11-16T12:00:00Z'),event('Suporte','2026-11-19T12:00:00Z'),event('Suporte','2026-11-23T12:00:00Z')]};
+const ticket={ownerTeam:'Suporte',status:'Fila',statusHistories:[{status:'Fila',changedDate:'2026-11-10T12:00:00Z'}],ownerHistories:[event('Suporte','2026-11-10T12:00:00Z'),event('Produção','2026-11-16T12:00:00Z'),event('Suporte','2026-11-19T12:00:00Z'),event('Suporte','2026-11-23T12:00:00Z')]};
 const opts={now:'2026-11-27T15:00:00Z',syncedAt:'2026-11-27T12:00:00Z',historyComplete:true,holidays:['2026-11-20'],thresholds:{Suporte:3}};
 test('uses latest actual entry rather than owner change and excludes holidays',()=>{
  const r=robotQueueFacts(ticket,opts);
@@ -27,3 +27,7 @@ test('applies independent thresholds to each approved sector',()=>{
   assert.equal(robotQueueFacts(t,{...opts,thresholds:{[ownerTeam]:6}}).eligible,false);
  }
 });
+
+test('capacitação and other active stages must never be interpreted as Fila',()=>{for(const status of ['Capacitação','Homologação','Em Execução','Habilitar Produto','Em Análise','Acompanhamento','Entrevista/Contato']){const r=robotQueueFacts({...ticket,status},opts);assert.equal(r.eligible,false);assert.equal(r.reason,'not-in-queue');assert.deepEqual(r.facts,{});}});
+test('re-entry into Fila resets queue duration, even without sector change',()=>{const t={...ticket,statusHistories:[{status:'Fila',changedDate:'2026-11-10T12:00:00Z'},{status:'Capacitação',changedDate:'2026-11-23T12:00:00Z'},{status:'Fila',changedDate:'2026-11-26T12:00:00Z'}]};assert.equal(robotQueueFacts(t,opts).reason,'below-threshold');});
+test('current Fila without verified status history is blocked',()=>{assert.equal(robotQueueFacts({...ticket,statusHistories:undefined},opts).reason,'missing-status-history');assert.equal(robotQueueFacts({...ticket,statusHistories:[{status:'Capacitação',changedDate:'2026-11-23T12:00:00Z'}]},opts).reason,'status-history-mismatch');});
