@@ -28,3 +28,19 @@ test('manual voice search displays Play in each result and moves actual audio in
  assert.ok(walk(row).some(n=>n.textContent==='Avaliar ligação'));assert.ok(requests.some(r=>r.includes('playback=direct')));
  }finally{Object.assign(globalThis,saved);}
 });
+
+test('collaborator list can be loaded, and manual name permits chat search when lookup fails',async()=>{
+ const saved={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch};
+ try{
+  const host=new Node('div'),anchor=new Node('div');host.append(anchor);
+  globalThis.document={createElement:t=>new Node(t),getElementById:id=>walk(host).find(n=>n.id===id)};
+  globalThis.window={tmAuth:{getSession:async()=>({access_token:'test'})}};
+  let fail=false;const requests=[],opened=[];
+  globalThis.fetch=async url=>{const q=new URL(url,'https://example.test').searchParams;requests.push(q);if(q.get('mode')==='people')return {ok:!fail,json:async()=>fail?{ok:false,error:'Cadastro indisponível'}:{ok:true,people:[{name:'Ana'},{name:'Bruno'}]}};return {ok:true,json:async()=>({ok:true,people:[{name:q.get('collaborator'),chatCandidates:[{ticketId:'456',date:'2026-12-03'}]}]})};};
+  mountSelection(anchor,async sample=>opened.push(sample));
+  const find=t=>walk(host).find(n=>n.textContent===t),input=t=>walk(host).find(n=>n.attrs['aria-label']===t);
+  await find('Atualizar colaboradores').onclick();assert.ok(input('Colaborador para monitoria').children.some(n=>n.value==='Ana'));
+  input('Colaborador para monitoria').value='Ana';for(const h of input('Colaborador para monitoria').events.change)h();await find('Buscar chats por data').onclick();assert.equal(requests.at(-1).get('collaborator'),'Ana');await find('Abrir chat').onclick();assert.equal(opened.at(-1).name,'Ana');
+  fail=true;await find('Atualizar colaboradores').onclick();const field=input('Ou digite o nome do colaborador');field.value='Bruno';for(const h of field.events.input)h();await find('Buscar chats por data').onclick();assert.equal(requests.at(-1).get('collaborator'),'Bruno');assert.ok(walk(host).some(n=>n.textContent.startsWith('Falha no cadastro:')));await find('Abrir chat').onclick();assert.equal(opened.at(-1).name,'Bruno');
+ }finally{Object.assign(globalThis,saved);}
+});
