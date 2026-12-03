@@ -62,6 +62,20 @@
    }
    return blocks.map(b=>({...b,percent:b.possible>0?100*(b.possible-b.discount)/b.possible:null}));
  }
+ function improvementStats(rows){
+   const grouped=new Map();
+   for(const r of rows.filter(isApproved)){
+    for(const c of r.criteria||[]){
+     if(!['parcial','nao_conforme'].includes(c.decision))continue;
+     const key=String(c.id||'');if(!key)continue;
+     const entry=grouped.get(key)||{id:key,name:ruleName(c),partial:0,nonconforming:0,deduction:0};
+     if(c.decision==='parcial')entry.partial++;else entry.nonconforming++;
+     const deduction=Number(c.deducted);if(Number.isFinite(deduction)&&deduction>0)entry.deduction+=deduction;
+     grouped.set(key,entry);
+    }
+   }
+   return [...grouped.values()].sort((a,b)=>b.deduction-a.deduction||b.nonconforming-a.nonconforming||b.partial-a.partial||a.id.localeCompare(b.id));
+ }
  const percentText=n=>n===null?'Sem base':n.toFixed(1).replace('.',',')+'%';
  const blockNote='Percentual de pontos mantidos nos critérios aplicáveis e verificados de avaliações aprovadas. Itens pendentes e não aplicáveis ficam fora do cálculo. Não representa a nota final quando há fator zerador.';
  function emailHtml(rows,period){
@@ -78,14 +92,17 @@
    const metrics=[['Monitorias',rows.length],['Aprovadas',k.approved],['Provisórias',k.pending],['Média aprovada',k.average]].map(([l,v])=>'<td style="padding:14px;background:#f1f5fa;border:4px solid white;width:25%"><div style="font-size:12px;color:#52637c">'+e(l)+'</div><strong style="font-size:23px;color:#203b68">'+e(v)+'</strong></td>').join('');
    const performance=blockStats(rows).map(b=>'<tr><td style="padding:8px 0;width:45%">'+e(b.name)+'</td><td style="padding:8px;width:40%"><table role="presentation" style="width:100%;height:9px;background:#e3e9f2;border-collapse:collapse"><tr>'+(b.percent===null?'':b.percent>0?'<td style="background:#315a95;width:'+b.percent.toFixed(2)+'%;height:9px"></td>':'')+'<td style="height:9px"></td></tr></table></td><td style="padding:8px;text-align:right;font-weight:bold">'+e(percentText(b.percent))+'</td></tr>').join('');
    const performanceHtml='<h3>Desempenho por bloco</h3><table role="presentation" style="width:100%;font-size:13px">'+performance+'</table><p style="font-size:11px;color:#586c87">'+e(blockNote)+'</p>';
+   const improvements=improvementStats(rows);
+   const improvementHtml='<h3>Pontos de melhoria</h3><p>Critérios parciais ou não conformes em avaliações aprovadas, ordenados pelo desconto acumulado.</p>'+(improvements.length?table(['Critério','Parciais','Não conformes','Desconto acumulado'],improvements.map(b=>[b.name,b.partial,b.nonconforming,b.deduction])):'<p>Nenhum ponto de melhoria registrado nas avaliações aprovadas.</p>');
    const summary=rows.map(r=>[fmt(r.monitored_at),r.channel==='voice'?'Telefonia':'Chat',r.source_id,r.reviewer_name,r.score_suggested,r.score_approved??'Pendente',statusLabel(r)]);
-   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head><body style="font:14px Arial,sans-serif;color:#14213d;background:#f5f7fc;padding:16px"><div style="max-width:1000px;background:white;margin:auto"><div style="background:#203b68;color:white;padding:24px"><strong style="font-size:21px">ARQUEM | MONITORIA DE QUALIDADE</strong><div style="margin-top:7px">Relatório '+e(period.label)+' · '+e(period.from)+' a '+e(period.to)+'</div></div><div style="padding:20px"><h2>'+collaborator+'</h2><table style="width:100%;border-collapse:collapse"><tr>'+metrics+'</tr></table><p>Ocorrências críticas confirmadas: <b>'+k.critical+'</b></p>'+performanceHtml+'<h3>Resumo dos atendimentos</h3>'+table(['Data','Canal','Ticket/ligação','Avaliador','Nota inicial','Nota aprovada','Situação'],summary)+'<h3>Detalhamento das avaliações</h3>'+details+'<p style="font-size:12px;color:#586c87">Notas provisórias não são definitivas. Evidências exigem acesso autorizado. Extratos Movidesk podem não conter a conversa integral.</p></div><div style="padding:16px;background:#edf2fa">ARQUEM · Gestão de Qualidade | Prévia sem envio automático</div></div></body></html>';
+   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head><body style="font:14px Arial,sans-serif;color:#14213d;background:#f5f7fc;padding:16px"><div style="max-width:1000px;background:white;margin:auto"><div style="background:#203b68;color:white;padding:24px"><strong style="font-size:21px">ARQUEM | MONITORIA DE QUALIDADE</strong><div style="margin-top:7px">Relatório '+e(period.label)+' · '+e(period.from)+' a '+e(period.to)+'</div></div><div style="padding:20px"><h2>'+collaborator+'</h2><table style="width:100%;border-collapse:collapse"><tr>'+metrics+'</tr></table><p>Ocorrências críticas confirmadas: <b>'+k.critical+'</b></p>'+performanceHtml+improvementHtml+'<h3>Resumo dos atendimentos</h3>'+table(['Data','Canal','Ticket/ligação','Avaliador','Nota inicial','Nota aprovada','Situação'],summary)+'<h3>Detalhamento das avaliações</h3>'+details+'<p style="font-size:12px;color:#586c87">Notas provisórias não são definitivas. Evidências exigem acesso autorizado. Extratos Movidesk podem não conter a conversa integral.</p></div><div style="padding:16px;background:#edf2fa">ARQUEM · Gestão de Qualidade | Prévia sem envio automático</div></div></body></html>';
  }
  function workbook(rows){
    const XLSX=window.XLSX;if(!XLSX)throw Error('Biblioteca Excel indisponível');
    const book=XLSX.utils.book_new();
    const add=(name,data)=>{const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=data[0].map((h,i)=>({wch:Math.min(65,Math.max(18,String(h).length+4,i>4?25:18))}));XLSX.utils.book_append_sheet(book,ws,name);};
    add('Desempenho por bloco',[['Bloco','Pontos possíveis verificados','Descontos','Pontos mantidos (%)','Critérios verificados','Pendentes','Não aplicáveis'],...blockStats(rows).map(b=>[b.name,b.possible,b.discount,b.percent===null?'':Number(b.percent.toFixed(2)),b.verified,b.pending,b.notApplicable]),[],[blockNote]]);
+   add('Pontos de melhoria',[['Critério','Parciais','Não conformes','Desconto acumulado'],...improvementStats(rows).map(b=>[b.name,b.partial,b.nonconforming,b.deduction]),[],['Somente avaliações aprovadas; critérios pendentes e não aplicáveis não são incluídos.']]);
    add('Notas',[['Data','Avaliado','Setor','Canal','Ticket ou ligação','Avaliador','Nota da avaliação','Nota aprovada','Situação','Crítica confirmada','Parecer','Fonte','Cobertura reconhecida'],...rows.map(r=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,r.reviewer_name,r.score_suggested,r.score_approved??'',statusLabel(r),r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente',r.reviewer_notes||'',r.evidence_scope||'',r.evidence_acknowledged?'Sim':'Não'])]);
    add('Critérios',[['Data','Atendimento','Avaliado','Avaliador','Código','Critério','Avaliação','Desconto','Evidência','Justificativa'],...rows.flatMap(r=>(r.criteria||[]).map(c=>[r.monitored_at,r.source_id,r.collaborator_name,r.reviewer_name,c.id,ruleName(c),decisionLabel(c.decision),c.deducted,c.evidence||'',c.reason||'']))]);
    add('Fatores zeradores',[['Data','Avaliado','Atendimento','Avaliador','Código','Fator','Ocorreu?','Evidência','Justificativa','Crítica confirmada'],...rows.flatMap(r=>(r.critical_findings||[]).map(c=>[r.monitored_at,r.collaborator_name,r.source_id,r.reviewer_name,c.code,criticalName(c),criticalLabel(c),c.evidence||'',c.reason||'',r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente']))]);
@@ -132,6 +149,11 @@
      y+=8;block('Verificados: '+b.verified+' | Pendentes: '+b.pending+' | Nao aplicaveis: '+b.notApplicable);
    }
    block(blockNote);y+=5;
+   block('Pontos de melhoria — avaliações aprovadas','bold');
+   const improvements=improvementStats(rows);
+   if(!improvements.length)block('Nenhum ponto de melhoria registrado nas avaliações aprovadas.');
+   for(const b of improvements)block(b.name+' | Parciais: '+b.partial+' | Não conformes: '+b.nonconforming+' | Desconto acumulado: '+b.deduction);
+   y+=5;
    for(const r of rows){
      if(y>235)newPage();
      pdf.setDrawColor(190,202,222);pdf.line(12,y,198,y);y+=7;
@@ -217,6 +239,14 @@
    $('monPackageDownload').disabled=false;
    $('monPackageSummary').textContent=rows.length+' avaliações · '+selectedNames.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
  }
+ function consolidatedWorkbook(groups,range){
+   const XLSX=window.XLSX;if(!XLSX)throw Error('Biblioteca Excel indisponível');
+   const rows=[['Colaborador','Período de','Período até','Canal','Monitorias','Chats','Ligações','Aprovadas','Provisórias','Média aprovada','Críticas confirmadas']];
+   for(const [name,reviews] of groups){const k=stats(reviews);rows.push([name,range.from,range.to,range.channel,reviews.length,reviews.filter(r=>r.channel==='chat').length,reviews.filter(r=>r.channel==='voice').length,k.approved,k.pending,k.approved?Number(k.average):'',k.critical]);}
+   const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:i===0?32:Math.max(15,h.length+3)}));
+   const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,ws,'Resumo por colaborador');
+   return XLSX.write(book,{type:'array',bookType:'xlsx',compression:true});
+ }
  async function downloadPackage(){
    if(!previewRows.length||!previewPeriod)throw Error('Gere uma prévia antes de preparar o pacote');
    const version=selectionVersion,rangeSnapshot={...previewPeriod},chosen=new Set(selectedNames),fingerprint=reviewFingerprint(previewRows);
@@ -227,6 +257,7 @@
    if(rowsSnapshot.filter(r=>r.channel==='chat').length>60)throw Error('Mais de 60 chats no pacote. Reduza o período ou a seleção.');
    if(!window.JSZip)throw Error('Biblioteca de compactação indisponível');
    const bundle=new window.JSZip(),groups=groupRows(rowsSnapshot);
+   bundle.file('Resumo_Geral_Monitorias.xlsx',consolidatedWorkbook(groups,rangeSnapshot));
    let index=0;
    for(const [name,rows] of groups){if(!stillCurrent())throw Error('Seleção alterada durante a preparação.');const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
    const blob=await bundle.generateAsync({type:'blob'});
