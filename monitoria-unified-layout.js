@@ -62,8 +62,8 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const workspace=document.createElement('section');workspace.id='monUnifiedWorkspace';workspace.dataset.layout='split';
  const toolbar=document.createElement('div');toolbar.id='monUnifiedWorkspaceToolbar';
  const workspaceTitle=document.createElement('strong');workspaceTitle.textContent='Área de trabalho da monitoria';
- const toggle=document.createElement('button');toggle.type='button';toggle.className='s';toggle.textContent='Exibir em coluna única';toggle.setAttribute('aria-pressed','false');
- toggle.onclick=()=>{const split=workspace.dataset.layout==='split';workspace.dataset.layout=split?'stacked':'split';toggle.textContent=split?'Dividir tela':'Exibir em coluna única';toggle.setAttribute('aria-pressed',String(split));};
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='s';toggle.textContent='Exibir em coluna única';toggle.setAttribute('aria-pressed','true');
+ toggle.onclick=()=>{const split=workspace.dataset.layout==='split';workspace.dataset.layout=split?'stacked':'split';toggle.textContent=split?'Dividir tela':'Exibir em coluna única';toggle.setAttribute('aria-pressed',String(!split));};
  toolbar.append(workspaceTitle,toggle);
  const columns=document.createElement('div');columns.id='monUnifiedColumns';
  const evidencePane=document.createElement('div');evidencePane.id='monUnifiedEvidencePane';evidencePane.setAttribute('role','region');evidencePane.setAttribute('aria-label','Atendimento e evidências');evidencePane.tabIndex=0;
@@ -112,7 +112,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  root.append(archive);
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
- const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;workspace.hidden=source.hidden;const audio=$('monAudioPlayer');audioRow.hidden=!voice||!audio|| (audio.hidden&&!audioRow.querySelector('[data-provider-viewer]'));transcriptTools.hidden=voice;};
+ const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;workspace.hidden=source.hidden;const audio=$('monAudioPlayer');audioRow.hidden=!voice||!audio|| (audio.hidden&&!audioRow.querySelector('[data-provider-viewer]'));transcriptTools.hidden=false;transcriptTools.querySelector('summary').textContent=voice?'Transcrição ou observações da ligação':'Conferir conversa do atendimento';};
  manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();};
  root.addEventListener('change',updateVisibility);root.addEventListener('input',updateVisibility);document.addEventListener('monitoria-workspace-update',updateVisibility);
  updateVisibility();
