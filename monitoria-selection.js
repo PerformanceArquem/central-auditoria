@@ -109,14 +109,22 @@ export function mountSelection(anchor,openSample){
   open.onclick=async()=>{open.disabled=true;try{if(channel==='voice'){if(current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind){await startPlayback();}else await chooseVoice(sample,name,row,feedback);}else{activePlayback?.();activePlayback=null;await openSample({channel,name,sample});feedback.textContent='Chat carregado.';}}catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';}finally{open.disabled=false;}};
   row.append(open,feedback);if(channel==='voice'){open.style.cssText='background:#2457d6;color:white;border:1px solid #2457d6;border-radius:7px;font-weight:700;padding:9px 14px;min-height:36px';open.setAttribute('aria-label','Reproduzir ligação '+sample.id);const direct=el('button','Avaliar ligação');direct.type='button';direct.className='s';direct.onclick=async()=>{direct.disabled=true;try{await openSample({channel:'voice',name,sample,preparedMedia:current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind?current.media:undefined});}catch(e){feedback.textContent=e.message||'Falha ao abrir avaliação.';}finally{direct.disabled=false;}};row.append(direct);}results.append(row);
  }
- button('Atualizar colaboradores',async()=>{
-  const g=++generation;activePlayback?.();activePlayback=null;status.textContent='Consultando colaboradores…';results.replaceChildren();
-  try{const d=await api('candidates',period());if(g!==generation)return;
-   person.replaceChildren(empty);sync();
-   for(const p of d.people){const o=el('option',p.name);o.value=p.name;person.append(o);}
-   status.textContent=d.people.length+' colaboradores encontrados.'+(d.partial?' Consulta parcial: limite de registros atingido. Reduza o período.':'');
-  }catch(e){if(g===generation)status.textContent=e.message;}
- });
+ let peopleBusy=false,peopleLoaded=false;
+ async function loadPeople(){
+  if(peopleBusy)return;peopleBusy=true;
+  const previous=person.value;status.textContent='Consultando colaboradores do Suporte…';
+  try{const d=await api('candidates',{mode:'people'});
+   person.replaceChildren(empty);
+   for(const p of d.people||[]){const o=el('option',p.name);o.value=p.name;person.append(o);}
+   if((d.people||[]).some(p=>p.name===previous))person.value=previous;
+   sync();peopleLoaded=!!d.people?.length;
+   status.textContent=(d.people?.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Nenhum colaborador localizado.':'');
+  }catch(e){status.textContent=e.message+' — clique em Atualizar colaboradores para tentar novamente.';}finally{peopleBusy=false;}
+ }
+ button('Atualizar colaboradores',loadPeople);
+ person.addEventListener('focus',()=>{if(!peopleLoaded)loadPeople();});
+ document.addEventListener?.('audit:tabchange',e=>{if(e.detail?.tab==='monitoria'&&!peopleLoaded)loadPeople();});
+ const monitoriaTab=document.getElementById('t-monitoria');if(monitoriaTab&&!monitoriaTab.classList?.contains('hide')&&!monitoriaTab.hidden)loadPeople();
  button('Sortear atendimento',async()=>{
   const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();const name=person.value;
   if(!name){status.textContent='Selecione o colaborador.';return;}
@@ -136,6 +144,18 @@ export function mountSelection(anchor,openSample){
     (both.some(x=>x.status==='fulfilled'&&x.value?.partial)?' Consulta parcial: reduza o período para ampliar a cobertura.':'');
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
+ const chatSearch=button('Buscar chats por data',async()=>{
+  const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();
+  const name=person.value;if(!name){status.textContent='Selecione o colaborador para consultar os chats.';return;}
+  status.textContent='Localizando chats do colaborador…';
+  try{
+   const d=await api('candidates',{...period(),collaborator:name,mode:'list'});
+   if(g!==generation)return;
+   const chats=d.people?.find(x=>x.name===name)?.chatCandidates||[];
+   for(const sample of chats)show('Chat disponível',sample,'chat',name);
+   status.textContent=chats.length+' chats elegíveis encontrados. Selecione Abrir chat para conferir e avaliar.'+(d.partial?' Consulta parcial; reduza o período.':'');
+  }catch(e){if(g===generation)status.textContent=e.message;}
+ });
  const voiceSearch=button('Buscar ligações por data',async()=>{
   const g=++generation;activePlayback?.();activePlayback=null;results.replaceChildren();status.textContent='Localizando ligações…';
   try{
@@ -146,5 +166,5 @@ export function mountSelection(anchor,openSample){
    if(d.reason)status.textContent+=' '+d.reason;
   }catch(e){if(g===generation)status.textContent=e.message;}
  });
- channel.addEventListener('change',()=>{panel.hidden=channel.value==='chat';voiceSearch.hidden=channel.value==='chat';registry.hidden=channel.value==='chat';});
+ channel.addEventListener('change',()=>{panel.hidden=channel.value==='chat';voiceSearch.hidden=channel.value==='chat';chatSearch.hidden=channel.value==='voice';registry.hidden=channel.value==='chat';});
 }
