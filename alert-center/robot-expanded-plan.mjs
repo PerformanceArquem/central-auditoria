@@ -1,3 +1,4 @@
+import {implantationStageFacts} from './robot-implantation-stage.mjs';
 import {isRobotCopy} from './robot-note-presentation.mjs';
 import {robotQueueFacts} from './robot-queue-facts.mjs';
 import {defaults} from './engine.mjs';
@@ -45,7 +46,9 @@ export function expandedPlan(ticket,{now,today,holidays=[],complete=false,blocke
  const waiting=isWaitingCustomer(ticket);
  const existing=waitingPlan(ticket,{today,holidays,complete});
  const deadline=robotDeadlineFacts(ticket,{now,waitingConfirmed:waiting,deadlineCoverage:Object.hasOwn(ticket,'slaSolutionDate'),holidays,maxFutureBusinessDays:10});
- const facts={...(existing?.facts||{}),...(deadline.verified?deadline.facts:{}),...verifiedFollowup(ticket,today,holidays)};
+ const implantation=ticket.ownerTeam==='Implantação';
+ const stage=implantation?implantationStageFacts(ticket,{now,today,holidays,complete}):null;
+ const facts={...(existing?.facts||{}),...(deadline.verified?deadline.facts:{}),...(implantation?(stage?.facts||{}):verifiedFollowup(ticket,today,holidays))};
  const queue=robotQueueFacts(ticket,{now,syncedAt:now,historyComplete:Array.isArray(ticket.ownerHistories),holidays,thresholds:Object.fromEntries([...sectors].map(s=>[s,defaults.triageBusinessDays]))});
  Object.assign(facts,queue.facts);
  const due=typeof ticket.slaSolutionDate==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ticket.slaSolutionDate)?Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(ticket.slaSolutionDate)?ticket.slaSolutionDate:ticket.slaSolutionDate+'Z'):NaN;
@@ -55,6 +58,7 @@ export function expandedPlan(ticket,{now,today,holidays=[],complete=false,blocke
  const escalationReview=activeDeadline&&Number.isFinite(hours)&&hours<=-defaults.escalationHours;
  const rules=[];
  if(queue.eligible)rules.push('aged-queue');
+ if(stage?.reason==='idle-stage')rules.push('idle-implantation-stage');
  if(unassigned)rules.push('unassigned');
  if(preventive)rules.push('preventive');
  if(facts.sem_registro===true)rules.push('no-record');
