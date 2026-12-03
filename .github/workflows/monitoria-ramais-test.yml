@@ -30,6 +30,7 @@ jobs:
       - run: node --check monitoria-ui.js
       - run: node --check monitoria-unified-layout.js
       - run: node --check lib/monitoria-reviews-handler.js
+      - run: node --test tests/monitoria-approved-revision.test.mjs
       - run: node --check lib/monitoria-zenvia-handler.js
       - run: node --check monitoria-selection.js
       - run: node --check api/voice-reconciliation.js
