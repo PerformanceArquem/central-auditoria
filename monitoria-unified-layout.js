@@ -23,6 +23,28 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  #monUnifiedForm .ms-table td,#monUnifiedForm .ms-table th{white-space:normal!important;overflow-wrap:anywhere}
  #monUnifiedForm .ms-table td:nth-child(2){width:36%}
  #monUnifiedForm .ms-score{top:135px}
+ #monUnifiedWorkspace{container-type:inline-size;min-width:0;scroll-margin-top:80px}
+ #monUnifiedWorkspaceToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+ #monUnifiedColumns{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+ #monUnifiedEvidencePane,#monUnifiedEvaluationPane{min-width:0}
+ #monUnifiedColumns .mon-unified-card{margin:0 0 10px}
+ #monUnifiedWorkspace .ms-score{top:0}
+ #monUnifiedWorkspace #monUnifiedSource .mon-chat-stream{max-height:52vh}
+ @container (min-width:880px){
+  #monUnifiedWorkspace[data-layout="split"] #monUnifiedColumns{grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+  #monUnifiedWorkspace[data-layout="split"] #monUnifiedEvidencePane,#monUnifiedWorkspace[data-layout="split"] #monUnifiedEvaluationPane{max-height:clamp(400px,76vh,1000px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+  #monUnifiedWorkspace[data-layout="split"] #monUnifiedSource .mon-chat-stream{max-height:none;overflow:visible}
+  #monUnifiedWorkspace[data-layout="split"] .ms-scroll{overflow:visible}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table{display:block;min-width:0;width:100%}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table tbody{display:block;width:100%}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 8px;border-bottom:1px solid var(--ms-line);padding:10px}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table td{display:block;width:auto!important;min-width:0;border:0;padding:4px;overflow-wrap:anywhere}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table td:nth-child(2),#monUnifiedWorkspace[data-layout="split"] .ms-table td:last-child{grid-column:1/-1}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table td[data-field-label]::before{content:attr(data-field-label);display:block;font-size:11px;color:var(--ms-muted);margin-bottom:3px}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table .ms-total td{grid-column:1/-1}
+  #monUnifiedWorkspace[data-layout="split"] .ms-table select,#monUnifiedWorkspace[data-layout="split"] .ms-notes textarea{min-width:0;width:100%}
+ }
  #monUnifiedSave{position:static}
  #monUnifiedSave button{padding:10px 16px}
  #monUnifiedReports .card{max-width:none!important;border:0;box-shadow:none;padding:8px 0}
@@ -32,12 +54,22 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const originalChildren=[...root.children].filter(n=>n!==header&&n!==style);
  // Keep destinations attached before moving any controls: getElementById only finds connected nodes.
  const selection=section('1. Selecionar atendimento');selection.id='monUnifiedSelection';
- const source=section('2. Dados da monitoria');source.id='monUnifiedSource';
- const form=section('3. Avaliação');form.id='monUnifiedForm';
+ const source=section('2. Atendimento — chat ou gravação');source.id='monUnifiedSource';
+ const form=section('3. Formulário de avaliação');form.id='monUnifiedForm';
  const save=section('4. Salvar monitoria');save.id='monUnifiedSave';
  const history=section('Histórico de monitorias registradas');history.id='monUnifiedHistory';
  const reports=disclosure('Relatórios gerenciais e alertas');reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
- root.append(selection,source,form,save,history,reports);
+ const workspace=document.createElement('section');workspace.id='monUnifiedWorkspace';workspace.dataset.layout='split';
+ const toolbar=document.createElement('div');toolbar.id='monUnifiedWorkspaceToolbar';
+ const workspaceTitle=document.createElement('strong');workspaceTitle.textContent='Área de trabalho da monitoria';
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='s';toggle.textContent='Exibir em coluna única';toggle.setAttribute('aria-pressed','false');
+ toggle.onclick=()=>{const split=workspace.dataset.layout==='split';workspace.dataset.layout=split?'stacked':'split';toggle.textContent=split?'Dividir tela':'Exibir em coluna única';toggle.setAttribute('aria-pressed',String(split));};
+ toolbar.append(workspaceTitle,toggle);
+ const columns=document.createElement('div');columns.id='monUnifiedColumns';
+ const evidencePane=document.createElement('div');evidencePane.id='monUnifiedEvidencePane';evidencePane.setAttribute('role','region');evidencePane.setAttribute('aria-label','Atendimento e evidências');evidencePane.tabIndex=0;
+ const evaluationPane=document.createElement('div');evaluationPane.id='monUnifiedEvaluationPane';evaluationPane.setAttribute('role','region');evaluationPane.setAttribute('aria-label','Ficha de avaliação e salvamento');evaluationPane.tabIndex=0;
+ evidencePane.append(source);evaluationPane.append(form,save);columns.append(evidencePane,evaluationPane);workspace.append(toolbar,columns);
+ root.append(selection,workspace,history,reports);
 
  if(header){const p=header.querySelector('p');if(p)p.textContent='Selecione o colaborador, busque um atendimento e preencha a ficha abaixo. Voz e chat no mesmo fluxo.';}
  const collaboratorInput=$('monCollaborator'),packageInput=$('monPackageCollaborator');
@@ -80,7 +112,7 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  root.append(archive);
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
- const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
+ const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;workspace.hidden=source.hidden;const audio=$('monAudioPlayer');audioRow.hidden=!voice||!audio|| (audio.hidden&&!audioRow.querySelector('[data-provider-viewer]'));transcriptTools.hidden=voice;};
  manualEntryButton.onclick=()=>{manualEntry=!manualEntry;manualEntryButton.textContent=manualEntry?'Recolher preenchimento manual':'Informar atendimento manualmente';updateVisibility();};
  root.addEventListener('change',updateVisibility);root.addEventListener('input',updateVisibility);document.addEventListener('monitoria-workspace-update',updateVisibility);
  updateVisibility();
