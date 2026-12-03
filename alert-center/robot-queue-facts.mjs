@@ -15,7 +15,7 @@ export function robotQueueFacts(ticket,{now,syncedAt,historyComplete=false,holid
  if(blocked||!sectors.has(sector)||ticket.closedIn||ticket.canceledIn||String(ticket.isDeleted)==='true'||/^(fechado|resolvido|cancelado|conclu[ií]do(?: \(sem confirma[cç][aã]o\))?|encerrado|finalizado)$/i.test(String(ticket.status||'').trim()))return review('excluded');
  // A equipe responsável não é o status operacional da fila.
  const normalizeStatus=v=>typeof v==='string'?v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase():'';
- if(normalizeStatus(ticket.status)!=='fila')return review('not-in-queue');
+ if(sector==='Implantação'&&normalizeStatus(ticket.status)!=='fila')return review('not-in-queue');
  if(!clock||!synced||+synced>+clock||+clock-+synced>86400000)return review('stale-history');
  if(historyComplete!==true||!Array.isArray(ticket.ownerHistories)||!ticket.ownerHistories.length)return review('missing-history');
  const threshold=thresholds[sector];
@@ -28,7 +28,9 @@ export function robotQueueFacts(ticket,{now,syncedAt,historyComplete=false,holid
   previous=team;lastTime=+at;
  }
  if(previous!==sector)return review('history-mismatch');
- // Count only the uninterrupted interval in the current queue AND current sector.
+ let actualStart=start;
+ // The approved stage policy applies only to Implantação. Preserve other sectors.
+ if(sector==='Implantação'){
  if(!Array.isArray(ticket.statusHistories)||!ticket.statusHistories.length)return review('missing-status-history');
  let previousStatus=null,queueStart=null,statusTime=-Infinity;
  for(const event of ticket.statusHistories){
@@ -38,7 +40,9 @@ export function robotQueueFacts(ticket,{now,syncedAt,historyComplete=false,holid
   previousStatus=status;statusTime=+at;
  }
  if(previousStatus!=='fila'||!queueStart)return review('status-history-mismatch');
- const entered=local(+start>=+queueStart?start:queueStart),days=businessDays(entered,local(clock),holidays);
+ actualStart=+start>=+queueStart?start:queueStart;
+ }
+ const entered=local(actualStart),days=businessDays(entered,local(clock),holidays);
  if(days<threshold)return review('below-threshold');
  return {eligible:true,reason:'aged-queue',facts:{dias_na_fila:days,data_entrada_fila:entered,dias_fila_uteis:true}};
 }
