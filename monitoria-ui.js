@@ -475,6 +475,86 @@
       if(!window.confirm('Excluir a monitoria de '+(a.collaborator_name||'colaborador')+' — atendimento #'+a.source_id+'? A avaliação e os alertas vinculados sairão do histórico ativo e dos relatórios. Uma cópia permanecerá no arquivo restrito de auditoria.'))return;
       remove.disabled=true;try{await reviewsApi(null,{action:'exclude',reviewId:a.id,confirm:true});document.dispatchEvent(new Event('monitoria-reviews-changed'));reports=reports.filter(r=>r.id!==a.id);line.remove();await refreshReports();await refreshAlerts();status('Monitoria excluída do histórico ativo e arquivada para auditoria.');}catch(e){status('Exclusão: '+String(e.message||e));window.alert('Não foi possível excluir a monitoria: '+String(e.message||e));}finally{remove.disabled=false;}
      };line.appendChild(remove);
+     if(a.review_status==='approved'){
+      const edit=document.createElement('button');edit.type='button';edit.className='s';edit.textContent='Editar monitoria';
+      const history=document.createElement('button');history.type='button';history.className='s';history.textContent='Histórico de alterações';
+      const panel=document.createElement('div');panel.hidden=true;panel.style.cssText='width:100%;padding:12px;border:1px solid #9aa9ba;border-radius:8px;display:none;';
+      const show=()=>{panel.hidden=false;panel.style.display='block';panel.replaceChildren();};
+      const addText=(parent,tag,value)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;};
+      const field=(parent,label,value,max,required=false)=>{
+       const l=document.createElement('label');l.style.cssText='display:block;margin:8px 0';
+       addText(l,'span',label);const t=document.createElement('textarea');t.value=value||'';t.maxLength=max;t.required=required;t.rows=2;t.style.cssText='display:block;width:100%;box-sizing:border-box';l.append(t);parent.append(l);return t;
+      };
+      const close=()=>{panel.hidden=true;panel.style.display='none';panel.replaceChildren();};
+      edit.onclick=()=>{
+       show();addText(panel,'h4','Editar monitoria aprovada · nota atual '+a.score_approved);
+       addText(panel,'p','O atendimento vinculado e a classificação crítica permanecem preservados. A nota será recalculada pela ficha oficial.');
+       const form=document.createElement('form');panel.append(form);
+       const criteria=Array.isArray(a.criteria)?a.criteria:[];
+       if(!criteria.length){addText(panel,'p','Ficha indisponível. Não é possível editar com segurança.');return;}
+       const partial=a.channel==='voice'?[null,null,4,7.5,7.5,5,null,7,null,null,null,null,7]:[null,null,2.5,7.5,7.5,5,null,7,3,null,null,null,7];
+       const max=a.channel==='voice'?[null,7.5,7.5,12.5,12.5,10,5,10,5,5,10,5,10]:[5,5,5,12.5,12.5,10,5,10,5,5,10,5,10];
+       const controls=criteria.map(c=>{
+        const group=document.createElement('fieldset');group.style.cssText='margin:8px 0;padding:8px;min-width:0;';
+        const i=Number(String(c.id).slice(1))-1;
+        addText(group,'legend',c.id+' · desconto máximo '+max[i]);
+        const label=document.createElement('label');addText(label,'span','Avaliação: ');
+        const select=document.createElement('select');
+        for(const [v,t] of [['conforme','Conforme'],['parcial','Parcial'],['nao_conforme','Não conforme'],['nao_verificavel','Não verificável'],['nao_aplicavel','Não aplicável']]){
+         if(v==='parcial'&&partial[i]==null)continue;
+         const option=document.createElement('option');option.value=v;option.textContent=t;select.append(option);
+        }
+        select.value=c.decision;label.append(select);group.append(label);
+        const evidence=field(group,'Evidência',c.evidence,600);
+        const reason=field(group,'Justificativa do critério',c.reason,450);
+        form.append(group);
+        return {id:c.id,i,select,evidence,reason};
+       });
+       const estimate=addText(form,'strong','');
+       const update=()=>{
+        let deductions=0;
+        for(const x of controls){
+         const v=x.select.value;
+         const d=v==='nao_conforme'?max[x.i]:v==='parcial'?partial[x.i]:0;
+         deductions+=Number(d||0);x.evidence.required=d>0;
+        }
+        estimate.textContent='Nova nota calculada: '+(a.critical_confirmed?0:Math.max(0,100-deductions))+' / 100';
+       };
+       for(const x of controls)x.select.onchange=update;update();
+       const notes=field(form,'Observação da Qualidade',a.reviewer_notes,1800);
+       const why=field(form,'Motivo obrigatório da alteração','',1800,true);
+       const save=document.createElement('button');save.type='submit';save.className='s';save.textContent='Salvar alterações';
+       const cancel=document.createElement('button');cancel.type='button';cancel.className='s';cancel.textContent='Cancelar';cancel.onclick=close;
+       const feedback=addText(form,'p','');feedback.setAttribute('role','status');form.append(save,cancel);
+       form.onsubmit=async event=>{
+        event.preventDefault();if(!why.value.trim()){feedback.textContent='Informe o motivo da alteração.';return;}
+        if(!window.confirm('Confirmar a atualização desta monitoria aprovada? A versão anterior será preservada.'))return;
+        save.disabled=true;cancel.disabled=true;
+        try{
+         const result=await reviewsApi(null,{action:'revise',reviewId:a.id,expectedApprovedAt:a.approved_at,reason:why.value,notes:notes.value,criteria:controls.map(x=>({id:x.id,decision:x.select.value,evidence:x.evidence.value,reason:x.reason.value}))});
+         if(result?.ok!==true||result.reviewId!==a.id)throw Error('Atualização não confirmada.');
+         document.dispatchEvent(new Event('monitoria-reviews-changed'));await refreshReports();status('Monitoria atualizada com sucesso! Nota: '+result.scoreApproved);window.alert('Monitoria atualizada com sucesso!');
+        }catch(e){feedback.textContent='Não foi possível atualizar: '+String(e.message||e);}finally{save.disabled=false;cancel.disabled=false;}
+       };
+      };
+      history.onclick=async()=>{
+       show();addText(panel,'h4','Histórico de alterações');history.disabled=true;
+       try{
+        const result=await reviewsApi({kind:'revisions',reviewId:a.id});
+        if(!panel.isConnected||panel.hidden)return;
+        const rows=result.revisions||[];
+        if(!rows.length)addText(panel,'p','Nenhuma alteração registrada.');
+        for(const h of rows){
+         const section=document.createElement('details');addText(section,'summary',new Date(h.revised_at).toLocaleString('pt-BR')+' · nota '+h.previous_review?.score_approved+' → '+h.revised_review?.score_approved);
+         addText(section,'p','Responsável (ID): '+h.actor_id);addText(section,'p','Justificativa: '+h.reason);
+         const before=addText(section,'pre',JSON.stringify(h.previous_review,null,2));before.style.whiteSpace='pre-wrap';
+         const after=addText(section,'pre',JSON.stringify(h.revised_review,null,2));after.style.whiteSpace='pre-wrap';panel.append(section);
+        }
+       }catch(e){addText(panel,'p','Histórico indisponível: '+String(e.message||e));}finally{history.disabled=false;}
+       const cancel=document.createElement('button');cancel.type='button';cancel.className='s';cancel.textContent='Fechar';cancel.onclick=close;panel.append(cancel);
+      };
+      line.append(edit,history,panel);
+     }
      if(a.review_status==='provisional'){
       const b=document.createElement('button');b.type='button';b.className='s';b.textContent='Validar monitoria';
       b.onclick=async()=>{
