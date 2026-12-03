@@ -28,5 +28,5 @@
   "git": {
     "deploymentEnabled": false
   },
-  "buildCommand": "node --test alert-center/robot-queue-facts.test.mjs alert-center/robot-expanded-plan.test.mjs alert-center/robot-implantation-stage.test.mjs alert-center/robot-internal-delivery.test.mjs alert-center/robot-movidesk-transport.test.mjs alert-center/robot-owner-message.test.mjs; code=$?; mkdir -p public; echo test > public/index.html; exit $code"
+  "buildCommand": "bash -c 'node --test alert-center/robot-{queue-facts,expanded-plan,implantation-stage,internal-delivery,movidesk-transport,owner-message}.test.mjs; code=$?; mkdir -p public; echo test > public/index.html; exit $code'"
 }
