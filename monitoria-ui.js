@@ -233,7 +233,7 @@
    const root=$('monChatPresentation');if(!root)return;
    const version=++chatPresentationVersion,view=originalChat;
    if(!view){root.replaceChildren();root.hidden=true;return;}
-   try{const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-voice-r9');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
+   try{const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-approved-edit-r1');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
    catch(e){if(version!==chatPresentationVersion)return;root.hidden=false;root.textContent='Visualização em balões indisponível. Consulte o texto original abaixo.';}
  }
  function resetChatCoverage(){
@@ -318,7 +318,7 @@
      if(reviewId&&(!savedChatIdentity||savedChatIdentity.id!==reviewId||savedChatIdentity.ticket!==ticket||savedChatIdentity.original!==originalChat||savedChatIdentity.collaborator!==$('monCollaborator').value.trim()))throw Error('O atendimento não corresponde à monitoria registrada.');
      if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
      const view=originalChat,gen=evidenceGeneration;
-     const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-voice-r9');
+     const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-approved-edit-r1');
      if(view!==originalChat||gen!==evidenceGeneration)throw Error('O atendimento mudou durante a exportação.');
      const doc=makeChatPdf({ticket,subject:view.subject,collaborator:$('monCollaborator').value.trim(),reviewer:$('monReviewer').value.trim(),date:$('monMonitoredAt').value,reviewId,messages:view.messages,details:view.details});
      return {doc,ticket};
@@ -463,7 +463,7 @@
       const pdf=document.createElement('button');pdf.type='button';pdf.className='s';pdf.textContent='Baixar PDF vinculado';
       const feedback=document.createElement('span');feedback.setAttribute('role','status');
       pdf.onclick=async()=>{pdf.disabled=true;feedback.textContent='Consultando evidência privada…';try{
-       const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-voice-r9');
+       const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-approved-edit-r1');
        const result=await downloadReviewChatPdf(a.id);
        feedback.textContent=result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.';
       }catch(e){feedback.textContent=String(e.message||e);}finally{pdf.disabled=false;}};
@@ -518,7 +518,8 @@
          const d=v==='nao_conforme'?max[x.i]:v==='parcial'?partial[x.i]:0;
          deductions+=Number(d||0);x.evidence.required=d>0;
         }
-        estimate.textContent='Nova nota calculada: '+(a.critical_confirmed?0:Math.max(0,100-deductions))+' / 100';
+        const changed=controls.some(x=>criteria.find(c=>c.id===x.id)?.decision!==x.select.value);
+        estimate.textContent='Nova nota calculada: '+(a.critical_confirmed?0:changed?Math.max(0,100-deductions):a.score_approved)+' / 100';
        };
        for(const x of controls)x.select.onchange=update;update();
        const notes=field(form,'Observação da Qualidade',a.reviewer_notes,1800);
@@ -723,7 +724,7 @@
    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedPdf||'')){
      const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';button.dataset.monDeeplink='true';
      $('monSupportCandidates').before(button);
-     button.onclick=async()=>{button.disabled=true;try{const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-voice-r9');const result=await downloadReviewChatPdf(linkedPdf);status(result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
+     button.onclick=async()=>{button.disabled=true;try{const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-approved-edit-r1');const result=await downloadReviewChatPdf(linkedPdf);status(result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
    const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
@@ -734,7 +735,7 @@
      linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monUnifiedAudio')?.scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
-   const selectionReady=import('./monitoria-selection.js?v=20261203-voice-r9').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
+   const selectionReady=import('./monitoria-selection.js?v=20261203-approved-edit-r1').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
      resetSelectedEvidence();
      channel=next;$('monChannel').value=next;
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
@@ -761,7 +762,7 @@
      try{
        const session=await window.tmAuth?.getSession?.();
        if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
-       const {mountManual}=await import('./monitoria-manual.js?v=20261203-voice-r9');
+       const {mountManual}=await import('./monitoria-manual.js?v=20261203-approved-edit-r1');
        $('monReviewWorkspace').open=true;
        manualArea.hidden=false;manualButton.hidden=true;
        document.dispatchEvent(new Event('monitoria-workspace-update'));
@@ -861,7 +862,7 @@
      }catch(e){status('Exportação do formulário: '+String(e.message||e));window.alert(String(e.message||e))}
    });
    $('monResults').textContent='Avaliação manual pela Qualidade.';
-   Promise.all([selectionReady,import('./monitoria-unified-layout.js?v=20261203-voice-r9')]).then(([, {arrangeMonitoria}])=>{
+   Promise.all([selectionReady,import('./monitoria-unified-layout.js?v=20261203-approved-edit-r1')]).then(([, {arrangeMonitoria}])=>{
      if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
      document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')refreshReports();});
