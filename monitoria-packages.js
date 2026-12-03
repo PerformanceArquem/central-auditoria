@@ -163,7 +163,7 @@
  }
  let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
  const groupRows=rows=>{const groups=new Map();for(const r of rows){const name=String(r.collaborator_name||'').trim();if(!name)continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(r);}return groups;};
- function invalidate(){previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
+ function invalidate(){selectionVersion++;previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
  const channelRows=(rows,channel)=>rows.filter(r=>channel==='all'||r.channel===channel);
  function drawPeople(){
    const names=[...groupRows(availableRows).keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
@@ -178,15 +178,21 @@
    $('monPackageSelectAll').disabled=!names.length;$('monPackageClearPeople').disabled=!names.length;
    $('monPackageSelectedCount').textContent=selectedNames.size+' selecionados de '+names.length;
  }
- function resetPeriod(){selectionVersion++;availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Carregue os colaboradores do novo período.';}
+ function resetPeriod(){availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Carregue os colaboradores do novo período.';}
+ async function fetchPeriodRows(range){
+   const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({kind:'reviews',from:range.from,to:range.to}));
+   if(data.partial||!Array.isArray(data.reviews))throw Error('Consulta incompleta. Reduza o período ou tente novamente.');
+   return channelRows(data.reviews,range.channel).filter(r=>r.monitored_at>=range.from&&r.monitored_at<=range.to);
+ }
+ const selectedRows=(rows,names)=>rows.filter(r=>names.has(String(r.collaborator_name||'').trim()));
+ const reviewFingerprint=rows=>JSON.stringify(rows.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(r=>[r.id,r.collaborator_name,r.channel,r.source_id,r.monitored_at,r.reviewer_name,r.sector,r.recording_kind,r.review_status,r.score_suggested,r.score_approved,r.critical_confirmed,r.critical_findings,r.criteria,r.reviewer_notes,r.evidence_scope,r.evidence_acknowledged,r.ruleset_version]));
  async function loadPeople(){
-   const version=++selectionVersion,range=periods($('monPackagePeriod').value,$('monPackageAnchor').value);
-   availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Consultando colaboradores…';
+   const range={...periods($('monPackagePeriod').value,$('monPackageAnchor').value),channel:$('monPackageChannel').value};
+   availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();const version=selectionVersion;drawPeople();$('monPackagePeople').textContent='Consultando colaboradores…';
    try{
-    const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({kind:'reviews',from:range.from,to:range.to}));
+    const rows=await fetchPeriodRows(range);
     if(version!==selectionVersion)return;
-    if(data.partial)throw Error('Mais de 1.000 avaliações. Reduza o período para consultar todos os colaboradores.');
-    availableRows=channelRows(data.reviews||[],$('monPackageChannel').value);availablePeriod={...range,channel:$('monPackageChannel').value};
+    availableRows=rows;availablePeriod=range;
     drawPeople();$('monPackageSummary').textContent='Selecione um ou vários colaboradores com monitorias registradas no período.';
    }catch(e){if(version===selectionVersion){$('monPackagePeople').textContent='Falha na consulta. Tente novamente.';$('monPackageSummary').textContent=e.message;}}
  }
@@ -196,28 +202,38 @@
  }
  async function load(){
    if(!availablePeriod||!selectedNames.size)throw Error('Carregue e selecione pelo menos um colaborador.');
-   const version=selectionVersion,chosen=new Set(selectedNames),range=availablePeriod;
+   const chosen=new Set(selectedNames),range={...availablePeriod};invalidate();const version=selectionVersion;
+   const fresh=await fetchPeriodRows(range);
    const m=await import('./monitoria-manual.js?v=20261203-multi-r5');
    if(version!==selectionVersion||chosen.size!==selectedNames.size||[...chosen].some(n=>!selectedNames.has(n)))return;
    labels={rules:new Map(m.RULES.map(x=>[x.id,x])),critical:new Map(m.CRITICAL.map(x=>[x.code,x]))};
-   const rows=availableRows.filter(r=>chosen.has(String(r.collaborator_name||'').trim()));
-   if(!rows.length)throw Error('Nenhuma monitoria registrada para a seleção.');
+   availableRows=fresh;const groups=groupRows(fresh);selectedNames=new Set([...chosen].filter(name=>groups.has(name)));drawPeople();
+   const rows=selectedRows(fresh,selectedNames);
+   if(!rows.length)throw Error('Nenhuma monitoria registrada para a seleção atual.');
    previewRows=rows;previewPeriod=range;
    const picker=$('monPackagePreviewPerson');picker.replaceChildren();
    for(const name of groupRows(rows).keys()){const option=document.createElement('option');option.value=name;option.textContent=name;picker.append(option);}
    $('monPackagePreviewChoice').hidden=false;showPreview();
    $('monPackageDownload').disabled=false;
-   $('monPackageSummary').textContent=rows.length+' avaliações · '+chosen.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
+   $('monPackageSummary').textContent=rows.length+' avaliações · '+selectedNames.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
  }
  async function downloadPackage(){
    if(!previewRows.length||!previewPeriod)throw Error('Gere uma prévia antes de preparar o pacote');
-   const rowsSnapshot=previewRows.slice(),rangeSnapshot={...previewPeriod};
+   const version=selectionVersion,rangeSnapshot={...previewPeriod},chosen=new Set(selectedNames),fingerprint=reviewFingerprint(previewRows);
+   const rowsSnapshot=selectedRows(await fetchPeriodRows(rangeSnapshot),chosen);
+   const stillCurrent=()=>version===selectionVersion&&!!previewPeriod;
+   if(!stillCurrent())throw Error('Seleção alterada. Gere uma nova prévia.');
+   if(reviewFingerprint(rowsSnapshot)!==fingerprint){invalidate();throw Error('As monitorias foram atualizadas. Gere uma nova prévia antes de baixar.');}
    if(rowsSnapshot.filter(r=>r.channel==='chat').length>60)throw Error('Mais de 60 chats no pacote. Reduza o período ou a seleção.');
    if(!window.JSZip)throw Error('Biblioteca de compactação indisponível');
    const bundle=new window.JSZip(),groups=groupRows(rowsSnapshot);
    let index=0;
-   for(const [name,rows] of groups){const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
-   const blob=await bundle.generateAsync({type:'blob'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
+   for(const [name,rows] of groups){if(!stillCurrent())throw Error('Seleção alterada durante a preparação.');const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
+   const blob=await bundle.generateAsync({type:'blob'});
+   if(!stillCurrent())throw Error('Seleção alterada. Gere uma nova prévia.');
+   const latest=selectedRows(await fetchPeriodRows(rangeSnapshot),chosen);
+   if(!stillCurrent()||reviewFingerprint(latest)!==fingerprint){invalidate();throw Error('As avaliações mudaram durante a geração. Gere uma nova prévia. Nenhum arquivo foi baixado.');}
+   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
    a.download='Monitorias_'+(rangeSnapshot.channel||'all')+'_'+groups.size+'_colaboradores_'+rangeSnapshot.from+'_a_'+rangeSnapshot.to+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
    $('monPackageSummary').textContent='Pacote preparado com '+groups.size+' pastas individuais. Confira pendências em cada pasta. Nenhum e-mail enviado.';
  }
@@ -272,6 +288,7 @@
   $('monPackageSelectAll').onclick=()=>{selectedNames=new Set(groupRows(availableRows).keys());invalidate();drawPeople();};
   $('monPackageClearPeople').onclick=()=>{selectedNames.clear();invalidate();drawPeople();};
   $('monPackagePreviewPerson').onchange=showPreview;
+  document.addEventListener('monitoria-reviews-changed',()=>{invalidate();$('monPackageSummary').textContent='Monitorias atualizadas. Gere uma nova prévia para baixar os dados atuais.';});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
 })();
