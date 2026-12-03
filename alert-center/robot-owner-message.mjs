@@ -18,6 +18,19 @@ export function robotOwnerMessage(ticket, facts = {}) {
   const idle = facts.dias_sem_registro ?? facts.dias_sem_atualizacao;
   if (facts.sem_registro === true && opened) reasons.push('ainda não possui registro de acompanhamento desde a abertura em '+opened);
   else if (positive(idle)) reasons.push('está há '+duration(idle)+(idle===1?' útil':' úteis')+' sem registro de acompanhamento'+(last ? ', com último registro em '+last : ''));
+  const stageRequests = new Map([
+    ['Acompanhamento','Você consegue nos atualizar sobre o acompanhamento do cliente e os próximos passos?'],
+    ['Capacitação','Você consegue nos atualizar sobre a realização da capacitação e as próximas atividades previstas?'],
+    ['Em Análise','Você consegue nos atualizar sobre a análise e informar se existe algum impedimento?'],
+    ['Entrevista/Contato','Você consegue verificar o contato com o cliente e registrar o retorno ou a próxima tentativa?'],
+    ['Habilitar Produto','Você consegue nos atualizar sobre a habilitação do produto e os próximos passos?'],
+    ['Homologação','Você consegue nos atualizar sobre os testes de homologação e eventuais pendências?']
+  ]);
+  const stage = ticket?.ownerTeam==='Implantação' && stageRequests.has(facts.implantationStage) ? facts.implantationStage : null;
+  const stageEntered = dateBR(facts.stageEntered);
+  const stageUpdate = dateBR(facts.stageLastUpdate);
+  const stageIdle = stage && stageEntered && positive(facts.stageIdleDays);
+  if(stageIdle) reasons.push('está na etapa de '+stage+' desde '+stageEntered+' e está há '+duration(facts.stageIdleDays)+(facts.stageIdleDays===1?' útil':' úteis')+' sem registro de acompanhamento nesta etapa'+(stageUpdate?', com último registro em '+stageUpdate:''));
   if (deadline) reasons.push('está com a previsão de solução vencida desde '+deadline);
   const sector = QUEUE_SECTORS.get(ticket?.ownerTeam);
   const queue = Boolean(sector) && positive(facts.dias_na_fila);
@@ -42,7 +55,7 @@ export function robotOwnerMessage(ticket, facts = {}) {
     'Olá, '+nome_responsavel+'! Tudo bem?',
     ...(reasons.length ? ['Na conferência deste chamado, identificamos os seguintes pontos:\n'+reasons.map(reason=>'• '+reason.charAt(0).toUpperCase()+reason.slice(1)+'.').join('\n')] : []),
     ...followup,
-    customerRequest || request,
+    customerRequest || (stageIdle && hasOwner ? stageRequests.get(stage)+(deadline?' Pedimos também que verifique a previsão de solução.':'') : request),
     'Se precisar de apoio para dar continuidade, estamos à disposição.',
     'Agradecemos pela parceria!',
     'Ticket Manager'
