@@ -291,6 +291,7 @@ export function mountManual(container,channel,onChange) {
   const scroll=el('div',undefined,'ms-scroll'),t=el('table',undefined,'ms-table'),thead=el('thead'),tr=el('tr'),body=el('tbody');
   for(const h of headers)tr.append(el('th',h));thead.append(tr);t.append(thead,body);scroll.append(t);section.append(scroll);return body;
  };
+ const markCellLabels=(row,labels)=>{Array.from(row.children).forEach((cell,i)=>{if(labels[i])cell.setAttribute('data-field-label',labels[i]);});};
  const band=(section,title,description)=>{const b=el('div',undefined,'ms-band');b.append(el('h4',title),el('p',description));section.append(b);};
  const notes=(r,item,partial)=>{
   const d=el('details',undefined,'ms-notes'),summary=el('summary','Observações');d.append(summary);
@@ -310,7 +311,7 @@ export function mountManual(container,channel,onChange) {
   const cell=el('td'),select=el('select');select.setAttribute('aria-label',c.code+' · '+c.name);
   for(const [value,text] of [['','Pendente'],['no','Não'],['yes','Sim']]){const o=el('option',text);o.value=value;select.append(o);}
   const value=el('td','0','ms-deduct');select.onchange=()=>{item.reviewed=select.value!=='';item.suspected=select.value==='yes';value.textContent=item.suspected?'100':'0';tr.className=item.suspected?'ms-failed':'';update();};cell.append(select);
-  const obs=el('td');obs.append(notes(c,item));tr.append(el('td',c.code),desc,cell,value,obs);cb.append(tr);
+  const obs=el('td');obs.append(notes(c,item));tr.append(el('td',c.code),desc,cell,value,obs);markCellLabels(tr,['Código','','Ocorreu?','Desconto','']);cb.append(tr);
  }container.append(zeradores);
  for(const [block,title,weight,focus] of BLOCKS){
   const section=el('section',undefined,'ms-block');band(section,'BLOCO '+block+': '+title+' (Peso: '+weight+'%)','Foco: '+focus);
@@ -326,7 +327,7 @@ export function mountManual(container,channel,onChange) {
    select.onchange=()=>{item.decision=select.value;update();};cell.append(select);
    const value=el('td','0','ms-deduct'),obs=el('td');obs.append(notes(r,item,r[channel].partial===null?null:PARTIAL_NOTES[r.id]));
    tr.append(el('td',r.code),desc,el('td',fmt(r[channel].points),'ms-weight'),el('td',r[channel].partial===null?'—':fmt(r[channel].partial),'ms-weight'),cell,value,obs);
-   body.append(tr);rows.set(r.id,{row:tr,value});
+   markCellLabels(tr,['Código','','Integral','Parcial','Avaliação','Desconto','']);body.append(tr);rows.set(r.id,{row:tr,value});
   }
   const total=el('tr',undefined,'ms-total'),label=el('td','Subtotal do bloco');label.colSpan=2;const text=el('td');text.colSpan=5;total.append(label,text);body.append(total);totals.set(block,text);container.append(section);
  }
