@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../monitoria-packages.js',import.meta.url),'utf8');
-const code=source.replace(/\}\)\(\);\s*$/,'globalThis.__testPeriods={periods,emailHtml,audioLink,finalReportPDF,groupRows,channelRows};})();');
+const code=source.replace(/\}\)\(\);\s*$/,'globalThis.__testPeriods={periods,emailHtml,audioLink,finalReportPDF,groupRows,channelRows,reviewFingerprint,selectedRows,improvementStats};})();');
 const sandbox={
  location:{origin:'https://central-auditoria-iota.vercel.app'},
  document:{readyState:'loading',addEventListener(){}},
  window:{},URL,Date,Number,String,Math,Array,Map,Set,encodeURIComponent,
 };
 vm.runInNewContext(code,sandbox,{timeout:3000});
-const {periods,emailHtml,audioLink,finalReportPDF,groupRows,channelRows}=sandbox.__testPeriods;
+const {periods,emailHtml,audioLink,finalReportPDF,groupRows,channelRows,reviewFingerprint,selectedRows,improvementStats}=sandbox.__testPeriods;
 test('semanal é segunda a domingo, incluindo virada do ano',()=>{
  const x=periods('weekly','2026-01-01');
  assert.equal(x.from,'2025-12-29');assert.equal(x.to,'2026-01-04');
@@ -98,4 +98,28 @@ test('multi collaborator report groups keep individual evidence and names separa
 test('channel filter separates chat and voice without losing multiple collaborators',()=>{
  const rows=[{collaborator_name:'A',channel:'chat'},{collaborator_name:'B',channel:'chat'},{collaborator_name:'A',channel:'voice'}];
  assert.equal(channelRows(rows,'all').length,3);assert.equal(groupRows(channelRows(rows,'chat')).size,2);assert.equal(channelRows(rows,'voice').length,1);assert.equal(groupRows(channelRows(rows,'voice')).size,1);
+});
+
+test('package snapshot detects approval, exclusion, new review and changed evidence without depending on API order',()=>{
+ const a={id:'a',collaborator_name:'Ana',channel:'chat',source_id:'123',review_status:'provisional',score_approved:null,criteria:[{id:'1',decision:'conforme'}]},b={...a,id:'b',collaborator_name:'Bruno',source_id:'456'};
+ const original=reviewFingerprint([a,b]);assert.equal(reviewFingerprint([b,a]),original);
+ assert.notEqual(reviewFingerprint([a]),original);assert.notEqual(reviewFingerprint([a,b,{...a,id:'c'}]),original);
+ assert.notEqual(reviewFingerprint([{...a,review_status:'approved',score_approved:92},b]),original);
+ assert.notEqual(reviewFingerprint([{...a,criteria:[{id:'1',decision:'parcial'}]},b]),original);
+ assert.equal(selectedRows([a,b],new Set(['Ana'])).length,1);assert.equal(selectedRows([a,b],new Set(['Ana']))[0].id,'a');
+});
+test('package revalidates before preview, before export and before starting download',()=>{
+ assert.match(source,/const fresh=await fetchPeriodRows\(range\)/);
+ assert.match(source,/const rowsSnapshot=selectedRows\(await fetchPeriodRows\(rangeSnapshot\),chosen\)/);
+ assert.match(source,/const latest=selectedRows\(await fetchPeriodRows\(rangeSnapshot\),chosen\)/);
+ assert.ok(source.indexOf('const latest=selectedRows')<source.indexOf('a.download='));
+ assert.match(source,/monitoria-reviews-changed/);
+});
+
+test('points of improvement count only approved partial and nonconforming criteria',()=>{
+ const a={review_status:'approved',score_approved:90,criteria:[{id:'A',decision:'parcial',deducted:2},{id:'B',decision:'nao_conforme',deducted:5},{id:'C',decision:'nao_verificavel',deducted:10}]};
+ const b={review_status:'provisional',score_suggested:10,criteria:[{id:'D',decision:'nao_conforme',deducted:90}]};
+ const points=improvementStats([a,b]);assert.equal(points.length,2);assert.equal(points[0].id,'B');assert.equal(points[0].deduction,5);assert.equal(points[1].partial,1);
+ assert.match(emailHtml([{...a,collaborator_name:'Ana'}],periods('monthly','2026-12-02')),/Pontos de melhoria/);
+ assert.match(source,/Resumo_Geral_Monitorias\.xlsx/);
 });

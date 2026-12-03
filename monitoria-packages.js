@@ -62,6 +62,20 @@
    }
    return blocks.map(b=>({...b,percent:b.possible>0?100*(b.possible-b.discount)/b.possible:null}));
  }
+ function improvementStats(rows){
+   const grouped=new Map();
+   for(const r of rows.filter(isApproved)){
+    for(const c of r.criteria||[]){
+     if(!['parcial','nao_conforme'].includes(c.decision))continue;
+     const key=String(c.id||'');if(!key)continue;
+     const entry=grouped.get(key)||{id:key,name:ruleName(c),partial:0,nonconforming:0,deduction:0};
+     if(c.decision==='parcial')entry.partial++;else entry.nonconforming++;
+     const deduction=Number(c.deducted);if(Number.isFinite(deduction)&&deduction>0)entry.deduction+=deduction;
+     grouped.set(key,entry);
+    }
+   }
+   return [...grouped.values()].sort((a,b)=>b.deduction-a.deduction||b.nonconforming-a.nonconforming||b.partial-a.partial||a.id.localeCompare(b.id));
+ }
  const percentText=n=>n===null?'Sem base':n.toFixed(1).replace('.',',')+'%';
  const blockNote='Percentual de pontos mantidos nos critérios aplicáveis e verificados de avaliações aprovadas. Itens pendentes e não aplicáveis ficam fora do cálculo. Não representa a nota final quando há fator zerador.';
  function emailHtml(rows,period){
@@ -78,14 +92,17 @@
    const metrics=[['Monitorias',rows.length],['Aprovadas',k.approved],['Provisórias',k.pending],['Média aprovada',k.average]].map(([l,v])=>'<td style="padding:14px;background:#f1f5fa;border:4px solid white;width:25%"><div style="font-size:12px;color:#52637c">'+e(l)+'</div><strong style="font-size:23px;color:#203b68">'+e(v)+'</strong></td>').join('');
    const performance=blockStats(rows).map(b=>'<tr><td style="padding:8px 0;width:45%">'+e(b.name)+'</td><td style="padding:8px;width:40%"><table role="presentation" style="width:100%;height:9px;background:#e3e9f2;border-collapse:collapse"><tr>'+(b.percent===null?'':b.percent>0?'<td style="background:#315a95;width:'+b.percent.toFixed(2)+'%;height:9px"></td>':'')+'<td style="height:9px"></td></tr></table></td><td style="padding:8px;text-align:right;font-weight:bold">'+e(percentText(b.percent))+'</td></tr>').join('');
    const performanceHtml='<h3>Desempenho por bloco</h3><table role="presentation" style="width:100%;font-size:13px">'+performance+'</table><p style="font-size:11px;color:#586c87">'+e(blockNote)+'</p>';
+   const improvements=improvementStats(rows);
+   const improvementHtml='<h3>Pontos de melhoria</h3><p>Critérios parciais ou não conformes em avaliações aprovadas, ordenados pelo desconto acumulado.</p>'+(improvements.length?table(['Critério','Parciais','Não conformes','Desconto acumulado'],improvements.map(b=>[b.name,b.partial,b.nonconforming,b.deduction])):'<p>Nenhum ponto de melhoria registrado nas avaliações aprovadas.</p>');
    const summary=rows.map(r=>[fmt(r.monitored_at),r.channel==='voice'?'Telefonia':'Chat',r.source_id,r.reviewer_name,r.score_suggested,r.score_approved??'Pendente',statusLabel(r)]);
-   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head><body style="font:14px Arial,sans-serif;color:#14213d;background:#f5f7fc;padding:16px"><div style="max-width:1000px;background:white;margin:auto"><div style="background:#203b68;color:white;padding:24px"><strong style="font-size:21px">ARQUEM | MONITORIA DE QUALIDADE</strong><div style="margin-top:7px">Relatório '+e(period.label)+' · '+e(period.from)+' a '+e(period.to)+'</div></div><div style="padding:20px"><h2>'+collaborator+'</h2><table style="width:100%;border-collapse:collapse"><tr>'+metrics+'</tr></table><p>Ocorrências críticas confirmadas: <b>'+k.critical+'</b></p>'+performanceHtml+'<h3>Resumo dos atendimentos</h3>'+table(['Data','Canal','Ticket/ligação','Avaliador','Nota inicial','Nota aprovada','Situação'],summary)+'<h3>Detalhamento das avaliações</h3>'+details+'<p style="font-size:12px;color:#586c87">Notas provisórias não são definitivas. Evidências exigem acesso autorizado. Extratos Movidesk podem não conter a conversa integral.</p></div><div style="padding:16px;background:#edf2fa">ARQUEM · Gestão de Qualidade | Prévia sem envio automático</div></div></body></html>';
+   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head><body style="font:14px Arial,sans-serif;color:#14213d;background:#f5f7fc;padding:16px"><div style="max-width:1000px;background:white;margin:auto"><div style="background:#203b68;color:white;padding:24px"><strong style="font-size:21px">ARQUEM | MONITORIA DE QUALIDADE</strong><div style="margin-top:7px">Relatório '+e(period.label)+' · '+e(period.from)+' a '+e(period.to)+'</div></div><div style="padding:20px"><h2>'+collaborator+'</h2><table style="width:100%;border-collapse:collapse"><tr>'+metrics+'</tr></table><p>Ocorrências críticas confirmadas: <b>'+k.critical+'</b></p>'+performanceHtml+improvementHtml+'<h3>Resumo dos atendimentos</h3>'+table(['Data','Canal','Ticket/ligação','Avaliador','Nota inicial','Nota aprovada','Situação'],summary)+'<h3>Detalhamento das avaliações</h3>'+details+'<p style="font-size:12px;color:#586c87">Notas provisórias não são definitivas. Evidências exigem acesso autorizado. Extratos Movidesk podem não conter a conversa integral.</p></div><div style="padding:16px;background:#edf2fa">ARQUEM · Gestão de Qualidade | Prévia sem envio automático</div></div></body></html>';
  }
  function workbook(rows){
    const XLSX=window.XLSX;if(!XLSX)throw Error('Biblioteca Excel indisponível');
    const book=XLSX.utils.book_new();
    const add=(name,data)=>{const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=data[0].map((h,i)=>({wch:Math.min(65,Math.max(18,String(h).length+4,i>4?25:18))}));XLSX.utils.book_append_sheet(book,ws,name);};
    add('Desempenho por bloco',[['Bloco','Pontos possíveis verificados','Descontos','Pontos mantidos (%)','Critérios verificados','Pendentes','Não aplicáveis'],...blockStats(rows).map(b=>[b.name,b.possible,b.discount,b.percent===null?'':Number(b.percent.toFixed(2)),b.verified,b.pending,b.notApplicable]),[],[blockNote]]);
+   add('Pontos de melhoria',[['Critério','Parciais','Não conformes','Desconto acumulado'],...improvementStats(rows).map(b=>[b.name,b.partial,b.nonconforming,b.deduction]),[],['Somente avaliações aprovadas; critérios pendentes e não aplicáveis não são incluídos.']]);
    add('Notas',[['Data','Avaliado','Setor','Canal','Ticket ou ligação','Avaliador','Nota da avaliação','Nota aprovada','Situação','Crítica confirmada','Parecer','Fonte','Cobertura reconhecida'],...rows.map(r=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,r.reviewer_name,r.score_suggested,r.score_approved??'',statusLabel(r),r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente',r.reviewer_notes||'',r.evidence_scope||'',r.evidence_acknowledged?'Sim':'Não'])]);
    add('Critérios',[['Data','Atendimento','Avaliado','Avaliador','Código','Critério','Avaliação','Desconto','Evidência','Justificativa'],...rows.flatMap(r=>(r.criteria||[]).map(c=>[r.monitored_at,r.source_id,r.collaborator_name,r.reviewer_name,c.id,ruleName(c),decisionLabel(c.decision),c.deducted,c.evidence||'',c.reason||'']))]);
    add('Fatores zeradores',[['Data','Avaliado','Atendimento','Avaliador','Código','Fator','Ocorreu?','Evidência','Justificativa','Crítica confirmada'],...rows.flatMap(r=>(r.critical_findings||[]).map(c=>[r.monitored_at,r.collaborator_name,r.source_id,r.reviewer_name,c.code,criticalName(c),criticalLabel(c),c.evidence||'',c.reason||'',r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente']))]);
@@ -132,6 +149,11 @@
      y+=8;block('Verificados: '+b.verified+' | Pendentes: '+b.pending+' | Nao aplicaveis: '+b.notApplicable);
    }
    block(blockNote);y+=5;
+   block('Pontos de melhoria — avaliações aprovadas','bold');
+   const improvements=improvementStats(rows);
+   if(!improvements.length)block('Nenhum ponto de melhoria registrado nas avaliações aprovadas.');
+   for(const b of improvements)block(b.name+' | Parciais: '+b.partial+' | Não conformes: '+b.nonconforming+' | Desconto acumulado: '+b.deduction);
+   y+=5;
    for(const r of rows){
      if(y>235)newPage();
      pdf.setDrawColor(190,202,222);pdf.line(12,y,198,y);y+=7;
@@ -158,12 +180,12 @@
    return pdf.output('arraybuffer');
  }
  async function chatPDF(review,messages,subject=''){
-   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-multi-r5');
+   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-reports-r6');
    return makeChatPdf({ticket:review.source_id,subject,collaborator:review.collaborator_name,reviewer:review.reviewer_name,date:review.monitored_at,reviewId:review.id,score:review.score_approved??null,messages}).output('arraybuffer');
  }
  let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
  const groupRows=rows=>{const groups=new Map();for(const r of rows){const name=String(r.collaborator_name||'').trim();if(!name)continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(r);}return groups;};
- function invalidate(){previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
+ function invalidate(){selectionVersion++;previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
  const channelRows=(rows,channel)=>rows.filter(r=>channel==='all'||r.channel===channel);
  function drawPeople(){
    const names=[...groupRows(availableRows).keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
@@ -178,15 +200,21 @@
    $('monPackageSelectAll').disabled=!names.length;$('monPackageClearPeople').disabled=!names.length;
    $('monPackageSelectedCount').textContent=selectedNames.size+' selecionados de '+names.length;
  }
- function resetPeriod(){selectionVersion++;availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Carregue os colaboradores do novo período.';}
+ function resetPeriod(){availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Carregue os colaboradores do novo período.';}
+ async function fetchPeriodRows(range){
+   const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({kind:'reviews',from:range.from,to:range.to}));
+   if(data.partial||!Array.isArray(data.reviews))throw Error('Consulta incompleta. Reduza o período ou tente novamente.');
+   return channelRows(data.reviews,range.channel).filter(r=>r.monitored_at>=range.from&&r.monitored_at<=range.to);
+ }
+ const selectedRows=(rows,names)=>rows.filter(r=>names.has(String(r.collaborator_name||'').trim()));
+ const reviewFingerprint=rows=>JSON.stringify(rows.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(r=>[r.id,r.collaborator_name,r.channel,r.source_id,r.monitored_at,r.reviewer_name,r.sector,r.recording_kind,r.review_status,r.score_suggested,r.score_approved,r.critical_confirmed,r.critical_findings,r.criteria,r.reviewer_notes,r.evidence_scope,r.evidence_acknowledged,r.ruleset_version]));
  async function loadPeople(){
-   const version=++selectionVersion,range=periods($('monPackagePeriod').value,$('monPackageAnchor').value);
-   availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();drawPeople();$('monPackagePeople').textContent='Consultando colaboradores…';
+   const range={...periods($('monPackagePeriod').value,$('monPackageAnchor').value),channel:$('monPackageChannel').value};
+   availableRows=[];availablePeriod=null;selectedNames.clear();invalidate();const version=selectionVersion;drawPeople();$('monPackagePeople').textContent='Consultando colaboradores…';
    try{
-    const data=await fetchJson('/api/ticket-manager?monitoria=reviews&'+new URLSearchParams({kind:'reviews',from:range.from,to:range.to}));
+    const rows=await fetchPeriodRows(range);
     if(version!==selectionVersion)return;
-    if(data.partial)throw Error('Mais de 1.000 avaliações. Reduza o período para consultar todos os colaboradores.');
-    availableRows=channelRows(data.reviews||[],$('monPackageChannel').value);availablePeriod={...range,channel:$('monPackageChannel').value};
+    availableRows=rows;availablePeriod=range;
     drawPeople();$('monPackageSummary').textContent='Selecione um ou vários colaboradores com monitorias registradas no período.';
    }catch(e){if(version===selectionVersion){$('monPackagePeople').textContent='Falha na consulta. Tente novamente.';$('monPackageSummary').textContent=e.message;}}
  }
@@ -196,28 +224,47 @@
  }
  async function load(){
    if(!availablePeriod||!selectedNames.size)throw Error('Carregue e selecione pelo menos um colaborador.');
-   const version=selectionVersion,chosen=new Set(selectedNames),range=availablePeriod;
-   const m=await import('./monitoria-manual.js?v=20261203-multi-r5');
+   const chosen=new Set(selectedNames),range={...availablePeriod};invalidate();const version=selectionVersion;
+   const fresh=await fetchPeriodRows(range);
+   const m=await import('./monitoria-manual.js?v=20261203-reports-r6');
    if(version!==selectionVersion||chosen.size!==selectedNames.size||[...chosen].some(n=>!selectedNames.has(n)))return;
    labels={rules:new Map(m.RULES.map(x=>[x.id,x])),critical:new Map(m.CRITICAL.map(x=>[x.code,x]))};
-   const rows=availableRows.filter(r=>chosen.has(String(r.collaborator_name||'').trim()));
-   if(!rows.length)throw Error('Nenhuma monitoria registrada para a seleção.');
+   availableRows=fresh;const groups=groupRows(fresh);selectedNames=new Set([...chosen].filter(name=>groups.has(name)));drawPeople();
+   const rows=selectedRows(fresh,selectedNames);
+   if(!rows.length)throw Error('Nenhuma monitoria registrada para a seleção atual.');
    previewRows=rows;previewPeriod=range;
    const picker=$('monPackagePreviewPerson');picker.replaceChildren();
    for(const name of groupRows(rows).keys()){const option=document.createElement('option');option.value=name;option.textContent=name;picker.append(option);}
    $('monPackagePreviewChoice').hidden=false;showPreview();
    $('monPackageDownload').disabled=false;
-   $('monPackageSummary').textContent=rows.length+' avaliações · '+chosen.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
+   $('monPackageSummary').textContent=rows.length+' avaliações · '+selectedNames.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
+ }
+ function consolidatedWorkbook(groups,range){
+   const XLSX=window.XLSX;if(!XLSX)throw Error('Biblioteca Excel indisponível');
+   const rows=[['Colaborador','Período de','Período até','Canal','Monitorias','Chats','Ligações','Aprovadas','Provisórias','Média aprovada','Críticas confirmadas']];
+   for(const [name,reviews] of groups){const k=stats(reviews);rows.push([name,range.from,range.to,range.channel,reviews.length,reviews.filter(r=>r.channel==='chat').length,reviews.filter(r=>r.channel==='voice').length,k.approved,k.pending,k.approved?Number(k.average):'',k.critical]);}
+   const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:i===0?32:Math.max(15,h.length+3)}));
+   const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,ws,'Resumo por colaborador');
+   return XLSX.write(book,{type:'array',bookType:'xlsx',compression:true});
  }
  async function downloadPackage(){
    if(!previewRows.length||!previewPeriod)throw Error('Gere uma prévia antes de preparar o pacote');
-   const rowsSnapshot=previewRows.slice(),rangeSnapshot={...previewPeriod};
+   const version=selectionVersion,rangeSnapshot={...previewPeriod},chosen=new Set(selectedNames),fingerprint=reviewFingerprint(previewRows);
+   const rowsSnapshot=selectedRows(await fetchPeriodRows(rangeSnapshot),chosen);
+   const stillCurrent=()=>version===selectionVersion&&!!previewPeriod;
+   if(!stillCurrent())throw Error('Seleção alterada. Gere uma nova prévia.');
+   if(reviewFingerprint(rowsSnapshot)!==fingerprint){invalidate();throw Error('As monitorias foram atualizadas. Gere uma nova prévia antes de baixar.');}
    if(rowsSnapshot.filter(r=>r.channel==='chat').length>60)throw Error('Mais de 60 chats no pacote. Reduza o período ou a seleção.');
    if(!window.JSZip)throw Error('Biblioteca de compactação indisponível');
    const bundle=new window.JSZip(),groups=groupRows(rowsSnapshot);
+   bundle.file('Resumo_Geral_Monitorias.xlsx',consolidatedWorkbook(groups,rangeSnapshot));
    let index=0;
-   for(const [name,rows] of groups){const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
-   const blob=await bundle.generateAsync({type:'blob'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
+   for(const [name,rows] of groups){if(!stillCurrent())throw Error('Seleção alterada durante a preparação.');const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
+   const blob=await bundle.generateAsync({type:'blob'});
+   if(!stillCurrent())throw Error('Seleção alterada. Gere uma nova prévia.');
+   const latest=selectedRows(await fetchPeriodRows(rangeSnapshot),chosen);
+   if(!stillCurrent()||reviewFingerprint(latest)!==fingerprint){invalidate();throw Error('As avaliações mudaram durante a geração. Gere uma nova prévia. Nenhum arquivo foi baixado.');}
+   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
    a.download='Monitorias_'+(rangeSnapshot.channel||'all')+'_'+groups.size+'_colaboradores_'+rangeSnapshot.from+'_a_'+rangeSnapshot.to+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
    $('monPackageSummary').textContent='Pacote preparado com '+groups.size+' pastas individuais. Confira pendências em cada pasta. Nenhum e-mail enviado.';
  }
@@ -272,6 +319,7 @@
   $('monPackageSelectAll').onclick=()=>{selectedNames=new Set(groupRows(availableRows).keys());invalidate();drawPeople();};
   $('monPackageClearPeople').onclick=()=>{selectedNames.clear();invalidate();drawPeople();};
   $('monPackagePreviewPerson').onchange=showPreview;
+  document.addEventListener('monitoria-reviews-changed',()=>{invalidate();$('monPackageSummary').textContent='Monitorias atualizadas. Gere uma nova prévia para baixar os dados atuais.';});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
 })();
