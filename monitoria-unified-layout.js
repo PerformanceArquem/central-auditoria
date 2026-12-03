@@ -29,6 +29,16 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  @media(max-width:700px){.mon-unified-card{padding:12px}#monUnifiedForm .ms-score{top:70px}#monUnifiedSave{position:static}}
  `;root.append(style);
  const header=root.querySelector('.mh');
+ const originalChildren=[...root.children].filter(n=>n!==header&&n!==style);
+ // Keep destinations attached before moving any controls: getElementById only finds connected nodes.
+ const selection=section('1. Selecionar atendimento');selection.id='monUnifiedSelection';
+ const source=section('2. Dados da monitoria');source.id='monUnifiedSource';
+ const form=section('3. Avaliação');form.id='monUnifiedForm';
+ const save=section('4. Salvar monitoria');save.id='monUnifiedSave';
+ const history=section('Histórico de monitorias registradas');history.id='monUnifiedHistory';
+ const reports=disclosure('Relatórios gerenciais e alertas');reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
+ root.append(selection,source,form,save,history,reports);
+
  if(header){const p=header.querySelector('p');if(p)p.textContent='Selecione o colaborador, busque um atendimento e preencha a ficha abaixo. Voz e chat no mesmo fluxo.';}
  const collaboratorInput=$('monCollaborator'),packageInput=$('monPackageCollaborator');
  const oldTools=$('monExtraTools');
@@ -39,11 +49,9 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  const transcriptLabel=root.querySelector('label[for="monTranscript"]');
  const transcript=$('monTranscript');
  const saveConsent=$('monSaveConsent').closest('p');
- const selection=section('1. Selecionar atendimento');
  const deepLinks=[...root.querySelectorAll('[data-mon-deeplink]')];
- selection.id='monUnifiedSelection';if($('monSelectionControls'))selection.append($('monSelectionControls'));selection.append($('monSupportCandidates'),...deepLinks);
+ if($('monSelectionControls'))selection.append($('monSelectionControls'));selection.append($('monSupportCandidates'),...deepLinks);
  const ticketLookup=$('monTicketId')?.parentElement?.parentElement;if(ticketLookup)selection.append(disclosure('Buscar chat pelo número do chamado',ticketLookup));
- const source=section('2. Dados da monitoria');source.id='monUnifiedSource';
  sourceMetadata.classList.add('mon-unified-grid');source.append(channelRow,sourceMetadata,audioRow);
  audioRow.id='monUnifiedAudio';audioRow.hidden=$('monAudioPlayer').hidden&&!audioRow.querySelector('[data-provider-viewer]');
  const chatPresentation=document.createElement('div');chatPresentation.id='monChatPresentation';chatPresentation.hidden=true;
@@ -53,10 +61,9 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  evidenceActions.append($('monExportChat'),$('monChatPdfExport'),$('monChatPdfAttach'));
  source.append(disclosure('Evidências do atendimento',evidenceActions));
  for(const id of ['monTranscribe','monRun','monConsent']){const node=$(id);if(node)node.closest('p')?.querySelector('#monConsent')?node.closest('p').remove():node.remove();}
- const form=section('3. Avaliação');form.id='monUnifiedForm';form.append(manualArea,manualButton);
+ form.append(manualArea,manualButton);
  $('monComparison').style.display='none';
  manualButton.textContent='Abrir ficha de avaliação';manualButton.style.cssText='display:inline-block;margin:0 0 8px';
- const save=section('4. Salvar monitoria');save.id='monUnifiedSave';
  const actions=document.createElement('div');actions.className='mon-unified-grid';
  actions.append($('monSave'));
  save.append(saveConsent,actions,disclosure('Exportar avaliação', $('monExportOfficialExcel'),$('monExportReview')));
@@ -64,14 +71,13 @@ export function arrangeMonitoria(root,manualArea,manualButton){
  if(packageInput)packageInput.parentElement.hidden=false;
  collaboratorInput.addEventListener('input',()=>{if(packageInput)packageInput.value=collaboratorInput.value;});
  const historyCard=reportCards.find(n=>n.contains($('monReportReload')));
- const history=section('Histórico de monitorias registradas');history.id='monUnifiedHistory';
  if(historyCard){const title=historyCard.querySelector('h3');if(title)title.hidden=true;history.append(historyCard);}
- const reports=disclosure('Relatórios gerenciais e alertas',...(oldTools?[...oldTools.querySelectorAll(':scope > .card')]:reportCards).filter(n=>n!==historyCard));reports.classList.add('mon-unified-card');reports.id='monUnifiedReports';
+ reports.append(...(oldTools?[...oldTools.querySelectorAll(':scope > .card')]:reportCards).filter(n=>n!==historyCard));
  const historyShortcut=document.createElement('button');historyShortcut.type='button';historyShortcut.className='s';historyShortcut.textContent='Ver monitorias registradas';historyShortcut.onclick=()=>{history.scrollIntoView({behavior:'smooth',block:'start'});$('monReportReload').click();};selection.prepend(historyShortcut);
- const stale=[...root.children].filter(n=>n!==header&&n!==style);
+ const stale=originalChildren;
  const archive=document.createElement('div');archive.hidden=true;archive.id='monLegacyControls';
  for(const n of stale){if(n!==selection&&n!==source&&n!==form&&n!==save&&n!==reports&&n!==history)archive.append(n);}
- root.append(selection,source,form,save,history,reports,archive);
+ root.append(archive);
  let manualEntry=false;
  const manualEntryButton=document.createElement('button');manualEntryButton.type='button';manualEntryButton.className='s';manualEntryButton.textContent='Informar atendimento manualmente';manualEntryButton.style.marginTop='8px';selection.append(manualEntryButton);
  const updateVisibility=()=>{const voice=$('monChannel').value==='voice';$('monExportChat').hidden=voice;$('monChatPdfExport').hidden=voice;$('monChatPdfAttach').hidden=voice;$('monRecordingKind').parentElement.hidden=!voice;const loaded=!!$('monSourceId').value.trim();source.hidden=!manualEntry&&!loaded&&manualArea.hidden;form.hidden=!manualEntry&&!loaded&&manualArea.hidden;save.hidden=!manualEntry&&!loaded&&manualArea.hidden;};
