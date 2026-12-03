@@ -13,7 +13,7 @@ test('overdue and no-record are consolidated',()=>{const p=expandedPlan({...base
 test('holiday and weekend excluded',()=>assert.equal(expandedPlan(base,{...options,holidays:['2026-11-24','2026-11-25']}),null));
 
 test('aged queue uses last confirmed entry, not ticket opening',()=>{
- const t={...base,ownerHistories:[{changedDate:'2026-11-23T12:00:00Z',ownerTeam:'Implantação'},{changedDate:'2026-11-24T12:00:00Z',ownerTeam:'Suporte'}]};
+ const t={...base,status:'Fila',statusHistories:[{status:'Fila',changedDate:'2026-11-23T12:00:00Z'}],ownerHistories:[{changedDate:'2026-11-23T12:00:00Z',ownerTeam:'Implantação'},{changedDate:'2026-11-24T12:00:00Z',ownerTeam:'Suporte'}]};
  assert.ok(expandedPlan(t,options)?.rules.includes('aged-queue'));
  assert.ok(!expandedPlan({...t,ownerHistories:[...t.ownerHistories,{changedDate:'2026-11-27T12:00:00Z',ownerTeam:'Qualidade'}]},options)?.rules.includes('aged-queue'));
 });
@@ -40,3 +40,6 @@ test('escalation trigger marker is restricted to active deadlines overdue by at 
  assert.doesNotMatch(expandedPlan({...late,slaSolutionDate:'2026-11-26T12:00:00Z'},options).text,/CENTRAL-ROBOT-ESCALATION-48H/);
  assert.doesNotMatch(expandedPlan({...late,slaSolutionDateIsPaused:true},options).text,/CENTRAL-ROBOT-ESCALATION-48H/);
 });
+
+test('case 102429: Capacitação with recent human update and valid deadline generates no note',()=>{const t={...base,id:102429,ownerTeam:'Implantação',status:'Capacitação',createdDate:'2026-11-16T14:28:10Z',slaSolutionDate:'2026-12-18T21:00:00Z',slaSolutionDateIsPaused:false,ownerHistories:[{ownerTeam:'Implantação',changedDate:'2026-11-30T16:42:12Z'}],statusHistories:[{status:'Fila',changedDate:'2026-11-30T16:42:12Z'},{status:'Habilitar Produto',changedDate:'2026-11-30T20:10:53Z'},{status:'Capacitação',changedDate:'2026-12-02T20:35:17Z'}],actions:[action(1,'2026-11-16T14:28:10Z','Abertura'),action(13,'2026-12-02T20:35:19Z','Acompanhamento')]};assert.equal(expandedPlan(t,{now:'2026-12-03T12:12:00Z',today:'2026-12-03',holidays:[],complete:true}),null);});
+test('non-Fila still allows independently verified overdue deadline without queue allegation',()=>{const t={...base,status:'Capacitação',slaSolutionDate:'2026-11-26T12:00:00Z',slaSolutionDateIsPaused:false,actions:[opening,action(2,'2026-11-27T11:00:00Z','Acompanhamento')]};const p=expandedPlan(t,options);assert.deepEqual(p?.rules,['overdue']);assert.doesNotMatch(p.text,/na fila/);});
