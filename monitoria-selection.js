@@ -1,5 +1,5 @@
 
-export function mountSelection(anchor,openSample){
+export function mountSelection(anchor,openSample,previewChat){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
  const box=el('section');box.id='monSelectionControls';box.style.cssText='padding:0;margin:0;border:0;color:inherit';
  
@@ -129,6 +129,12 @@ export function mountSelection(anchor,openSample){
   const open=el('button',channel==='voice'?'▶ Play / Ouvir ligação':'Abrir chat');open.type='button';open.className='s';
   const feedback=el('span');feedback.setAttribute('role','status');
   open.onclick=async()=>{open.disabled=true;try{if(channel==='voice'){if(current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind){await startPlayback();}else await chooseVoice(sample,name,row,feedback);}else{activePlayback?.();activePlayback=null;await openSample({channel,name,sample});feedback.textContent='Chat carregado.';}}catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';}finally{open.disabled=false;}};
+  if(channel==='chat'&&typeof previewChat==='function'){
+   const preview=el('button','Visualizar chat');preview.type='button';preview.className='s';
+   preview.setAttribute('aria-label','Visualizar chat '+sample.ticketId+' em janela');
+   preview.onclick=()=>{try{previewChat({name,sample,trigger:preview});}catch(e){feedback.textContent=e.message||'Não foi possível abrir a visualização.';}};
+   row.append(preview);
+  }
   row.append(open,feedback);if(channel==='voice'){open.style.cssText='background:#2457d6;color:white;border:1px solid #2457d6;border-radius:7px;font-weight:700;padding:9px 14px;min-height:36px';open.setAttribute('aria-label','Reproduzir ligação '+sample.id);const direct=el('button','Avaliar ligação');direct.type='button';direct.className='s';direct.onclick=async()=>{direct.disabled=true;try{await openSample({channel:'voice',name,sample,preparedMedia:current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind?current.media:undefined});}catch(e){feedback.textContent=e.message||'Falha ao abrir avaliação.';}finally{direct.disabled=false;}};row.append(direct);}results.append(row);
  }
  let peopleBusy=false,peopleLoaded=false;

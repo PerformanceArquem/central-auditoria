@@ -233,8 +233,43 @@
    const root=$('monChatPresentation');if(!root)return;
    const version=++chatPresentationVersion,view=originalChat;
    if(!view){root.replaceChildren();root.hidden=true;return;}
-   try{const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-approved-edit-r1');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
+   try{const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-split-monitoria-r1');if(version!==chatPresentationVersion||view!==originalChat)return;mountChatView(root,view);}
    catch(e){if(version!==chatPresentationVersion)return;root.hidden=false;root.textContent='Visualização em balões indisponível. Consulte o texto original abaixo.';}
+ }
+ function previewChat({name,sample,trigger}){
+   const ticketId=String(sample?.ticketId||'');
+   if(!/^\d{1,12}$/.test(ticketId))throw Error('Chamado inválido.');
+   // Read-only preview deliberately does not call loadChat or resetSelectedEvidence.
+   const dialog=document.createElement('dialog');
+   dialog.setAttribute('aria-label','Visualização do chat '+ticketId);
+   dialog.style.cssText='width:min(980px,94vw);max-width:94vw;max-height:90vh;padding:0;border:1px solid #a7b8cb;border-radius:12px;background:#f5f7fa;color:#24354b;box-shadow:0 18px 70px #0005;overflow:auto';
+   const header=document.createElement('header');header.style.cssText='position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:14px 18px;background:#17334f;color:#fff;';
+   const heading=document.createElement('strong');heading.textContent='Visualizar chat #'+ticketId+(name?' · '+name:'');heading.style.flex='1';
+   const close=document.createElement('button');close.type='button';close.textContent='Fechar ✕';close.style.cssText='background:#fff;color:#17334f;padding:8px 12px;border:0;border-radius:6px;cursor:pointer;';
+   const body=document.createElement('div');body.style.cssText='padding:14px;';
+   const notice=document.createElement('p');notice.textContent='Carregando interações do Movidesk…';notice.setAttribute('role','status');
+   const root=document.createElement('div');root.hidden=true;
+   header.append(heading,close);body.append(notice,root);dialog.append(header,body);document.body.append(dialog);
+   const controller=new AbortController();
+   close.onclick=()=>dialog.close();
+   dialog.addEventListener('close',()=>{controller.abort();dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+   try{dialog.showModal();close.focus();}catch(e){controller.abort();dialog.remove();throw e;}
+   void (async()=>{
+    try{
+     const session=await window.tmAuth?.getSession?.();
+     if(!session?.access_token)throw Error('Faça login como administrador autorizado.');
+     if(controller.signal.aborted)return;
+     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(35000)]);
+     const res=await fetch('/api/ticket-manager?monitoria=movidesk&'+new URLSearchParams({ticketId}),{headers:{Authorization:'Bearer '+session.access_token},credentials:'same-origin',cache:'no-store',signal});
+     const data=await res.json().catch(()=>({}));
+     if(!res.ok||!data?.ok)throw Error(data.error||'Histórico indisponível');
+     if(!Array.isArray(data.messages)||!data.messages.length)throw Error('Este chamado não retornou interações textuais.');
+     const {mountChatView}=await import('./monitoria-chat-view.js?v=20261203-split-monitoria-r1');
+     if(controller.signal.aborted||!dialog.isConnected)return;
+     mountChatView(root,{ticket:ticketId,subject:String(data.subject||''),messages:data.messages});
+     notice.textContent='Somente leitura. Nenhuma monitoria será alterada. Extrato do Movidesk: a conversa integral não foi confirmada.';
+    }catch(e){if(!controller.signal.aborted&&dialog.isConnected)notice.textContent='Não foi possível visualizar: '+String(e.message||e);}
+   })();
  }
  function resetChatCoverage(){
    sourceEvidenceKind='manual';originalChat=null;savedChatIdentity=null;refreshChatPresentation();
@@ -318,7 +353,7 @@
      if(reviewId&&(!savedChatIdentity||savedChatIdentity.id!==reviewId||savedChatIdentity.ticket!==ticket||savedChatIdentity.original!==originalChat||savedChatIdentity.collaborator!==$('monCollaborator').value.trim()))throw Error('O atendimento não corresponde à monitoria registrada.');
      if(!/^\d{1,12}$/.test(ticket)||ticket!==$('monTicketId').value.trim()||!transcript)throw Error('Confira o chamado e as interações vinculadas.');
      const view=originalChat,gen=evidenceGeneration;
-     const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-approved-edit-r1');
+     const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-split-monitoria-r1');
      if(view!==originalChat||gen!==evidenceGeneration)throw Error('O atendimento mudou durante a exportação.');
      const doc=makeChatPdf({ticket,subject:view.subject,collaborator:$('monCollaborator').value.trim(),reviewer:$('monReviewer').value.trim(),date:$('monMonitoredAt').value,reviewId,messages:view.messages,details:view.details});
      return {doc,ticket};
@@ -463,7 +498,7 @@
       const pdf=document.createElement('button');pdf.type='button';pdf.className='s';pdf.textContent='Baixar PDF vinculado';
       const feedback=document.createElement('span');feedback.setAttribute('role','status');
       pdf.onclick=async()=>{pdf.disabled=true;feedback.textContent='Consultando evidência privada…';try{
-       const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-approved-edit-r1');
+       const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-split-monitoria-r1');
        const result=await downloadReviewChatPdf(a.id);
        feedback.textContent=result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.';
       }catch(e){feedback.textContent=String(e.message||e);}finally{pdf.disabled=false;}};
@@ -724,7 +759,7 @@
    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedPdf||'')){
      const button=document.createElement('button');button.type='button';button.className='s';button.textContent='Baixar PDF vinculado ao relatório';button.dataset.monDeeplink='true';
      $('monSupportCandidates').before(button);
-     button.onclick=async()=>{button.disabled=true;try{const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-approved-edit-r1');const result=await downloadReviewChatPdf(linkedPdf);status(result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
+     button.onclick=async()=>{button.disabled=true;try{const {downloadReviewChatPdf}=await import('./monitoria-evidence-download.js?v=20261203-split-monitoria-r1');const result=await downloadReviewChatPdf(linkedPdf);status(result.stored?'PDF vinculado recuperado.':'Extrato atual gerado do Movidesk; não é o PDF armazenado na avaliação.');}catch(e){status(String(e.message||e));}finally{button.disabled=false;}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
    const linkedId=recordingParams.get('monitoria_voice'),linkedKind=recordingParams.get('kind'),linkedReview=recordingParams.get('review');
@@ -735,7 +770,7 @@
      linkButton.onclick=async()=>{try{await openProtectedRecording({id:linkedId,kind:linkedKind,reviewId:linkedReview});$('monReviewWorkspace').open=true;$('monUnifiedAudio')?.scrollIntoView({behavior:'smooth'});}catch(e){status(e.message);}};
      window.addEventListener('load',()=>window.showTab?.('monitoria'),{once:true});
    }
-   const selectionReady=import('./monitoria-selection.js?v=20261203-approved-edit-r1').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
+   const selectionReady=import('./monitoria-selection.js?v=20261203-split-monitoria-r1').then(({mountSelection})=>mountSelection($('monSupportCandidates'),async({channel:next,name,sample,preparedMedia})=>{
      resetSelectedEvidence();
      channel=next;$('monChannel').value=next;
      $('monCollaborator').value=name||'';$('monSector').value='Suporte';
@@ -745,13 +780,13 @@
      if(next==='chat'){
        $('monTicketId').value=sample.ticketId;
        if(!(await loadChat()))throw Error('Não foi possível carregar o chat selecionado');
-     }else recording=await openProtectedRecording({id:sample.id,kind:sample.kind,inline:true,preparedMedia});
+     }else { $('monSelectionAudio')?.pause();recording=await openProtectedRecording({id:sample.id,kind:sample.kind,inline:false,preparedMedia}); }
      document.dispatchEvent(new Event('monitoria-workspace-update'));
      if(next==='chat')$('monUnifiedTranscript')?.setAttribute('open','');
      manualButton.click();
+     $('monUnifiedWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'});
      if(next==='voice')return recording;
-     $('monSourceId').scrollIntoView({behavior:'smooth',block:'center'});
-   })).catch(e=>status('Seleção de atendimentos: '+e.message));
+   },previewChat)).catch(e=>status('Seleção de atendimentos: '+e.message));
 
    const manualArea=document.createElement('section');manualArea.hidden=true;
    const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='s';manualButton.textContent='Abrir ficha manual — modelo da planilha';
@@ -762,7 +797,7 @@
      try{
        const session=await window.tmAuth?.getSession?.();
        if(!session?.access_token)throw Error('Entre com o usuário autorizado da Qualidade.');
-       const {mountManual}=await import('./monitoria-manual.js?v=20261203-approved-edit-r1');
+       const {mountManual}=await import('./monitoria-manual.js?v=20261203-split-monitoria-r1');
        $('monReviewWorkspace').open=true;
        manualArea.hidden=false;manualButton.hidden=true;
        document.dispatchEvent(new Event('monitoria-workspace-update'));
@@ -862,7 +897,7 @@
      }catch(e){status('Exportação do formulário: '+String(e.message||e));window.alert(String(e.message||e))}
    });
    $('monResults').textContent='Avaliação manual pela Qualidade.';
-   Promise.all([selectionReady,import('./monitoria-unified-layout.js?v=20261203-approved-edit-r1')]).then(([, {arrangeMonitoria}])=>{
+   Promise.all([selectionReady,import('./monitoria-unified-layout.js?v=20261203-split-monitoria-r1')]).then(([, {arrangeMonitoria}])=>{
      if(!$('monSelectionControls'))throw Error('Seleção indisponível; os controles originais foram preservados.');
      arrangeMonitoria($('t-monitoria'),manualArea,manualButton);
      document.addEventListener('audit:tabchange',e=>{if(e.detail?.tab==='monitoria')refreshReports();});
