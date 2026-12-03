@@ -44,3 +44,25 @@ test('collaborator list can be loaded, and manual name permits chat search when 
   fail=true;await find('Atualizar colaboradores').onclick();const field=input('Ou digite o nome do colaborador');field.value='Bruno';for(const h of field.events.input)h();await find('Buscar chats por data').onclick();assert.equal(requests.at(-1).get('collaborator'),'Bruno');assert.ok(walk(host).some(n=>n.textContent.startsWith('Falha no cadastro:')));await find('Abrir chat').onclick();assert.equal(opened.at(-1).name,'Bruno');
  }finally{Object.assign(globalThis,saved);}
 });
+
+test('select all, individual checkboxes, chat sorting and search keep the correct collaborator and channel',async()=>{
+ const saved={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch};
+ try{
+ const host=new Node('div'),anchor=new Node('div');host.append(anchor);globalThis.document={createElement:t=>new Node(t),getElementById:id=>walk(host).find(n=>n.id===id)};globalThis.window={tmAuth:{getSession:async()=>({access_token:'test'})}};
+ const requests=[],opened=[],ids={Ana:'111',Bruno:'222',Carla:'333'};
+ globalThis.fetch=async url=>{const q=new URL(url,'https://example.test').searchParams;requests.push(q);if(q.get('mode')==='people')return {ok:true,json:async()=>({ok:true,people:Object.keys(ids).map(name=>({name}))})};const name=q.get('collaborator'),sample={ticketId:ids[name],date:'2026-12-03'};return {ok:true,json:async()=>({ok:true,people:[{name,chatCandidate:sample,chatCandidates:[sample]}]})};};
+ mountSelection(anchor,async s=>opened.push(s));const find=t=>walk(host).find(n=>n.textContent===t),input=t=>walk(host).find(n=>n.attrs['aria-label']===t);
+ await find('Atualizar colaboradores').onclick();find('Selecionar todos').onclick();assert.ok(find('3 selecionados'));assert.ok(input('Selecionar Ana').checked);input('Canal de atendimento').value='chat';
+ await find('Sortear atendimento').onclick();assert.deepEqual(requests.filter(q=>q.get('collaborator')).map(q=>q.get('collaborator')).sort(),Object.keys(ids));assert.ok(requests.every(q=>q.get('monitoria')==='candidates'));
+ assert.ok(find('Chat sorteado · Ana'));assert.ok(find('Chat sorteado · Carla'));for(const b of walk(host).filter(n=>n.textContent==='Abrir chat'))await b.onclick();assert.deepEqual(opened.map(x=>[x.name,x.sample.ticketId]),[['Ana','111'],['Bruno','222'],['Carla','333']]);
+ const check=input('Selecionar Bruno');check.checked=false;for(const h of check.events.change)h();assert.ok(find('2 selecionados'));await find('Buscar chats por data').onclick();assert.ok(find('Chat disponível · Ana'));assert.ok(!find('Chat disponível · Bruno'));assert.ok(find('Chat disponível · Carla'));
+ find('Limpar seleção').onclick();assert.ok(find('0 selecionados'));assert.ok(!input('Selecionar Ana').checked);
+ }finally{Object.assign(globalThis,saved);}
+});
+test('manual voice search with multiple selected people does not assign a recording to any arbitrary person',async()=>{
+ const saved={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch};try{
+ const host=new Node('div'),anchor=new Node('div');host.append(anchor);globalThis.document={createElement:t=>new Node(t),getElementById:id=>walk(host).find(n=>n.id===id)};globalThis.window={tmAuth:{getSession:async()=>({access_token:'test'})}};const opened=[];
+ globalThis.fetch=async url=>{const q=new URL(url,'https://example.test').searchParams;return {ok:true,json:async()=>q.get('mode')==='people'?{ok:true,people:[{name:'Ana'},{name:'Bruno'}]}:{ok:true,calls:[{id:'123',kind:'inbound',direction:'Entrada',started:'2026-12-03',durationSeconds:30}]}}};
+ mountSelection(anchor,async s=>opened.push(s));const find=t=>walk(host).find(n=>n.textContent===t);await find('Atualizar colaboradores').onclick();find('Selecionar todos').onclick();await find('Buscar ligações por data').onclick();const row=find('Ligação disponível — autoria a conferir').parent;await walk(row).find(n=>n.textContent==='Avaliar ligação').onclick();assert.equal(opened[0].name,'');
+ }finally{Object.assign(globalThis,saved);}
+});
