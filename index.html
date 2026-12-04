@@ -38,6 +38,16 @@
       <p id="acompanhamento"></p>
     </section>
     <section>
+      <h2>Consultar chamado</h2>
+      <p>Informe o número do chamado para consultar os dados básicos.</p>
+      <form id="ticket-form">
+        <label>Número do chamado <input id="ticket-id" type="text" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required></label>
+        <button type="submit">Consultar chamado</button>
+      </form>
+      <p id="ticket-status" role="status" aria-live="polite"></p>
+      <div id="ticket-result" aria-live="polite"></div>
+    </section>
+    <section>
       <h2>Histórico de disparos</h2>
       <p id="historico-status" role="status"></p>
       <div class="table-wrap">
