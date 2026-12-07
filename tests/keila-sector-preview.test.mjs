@@ -54,8 +54,9 @@ test('preview response is read-only and returns before any delivery or dispatch 
   const returnAt = manual.indexOf('return json({', previewBlock);
   const closing = manual.indexOf('\n  }', returnAt);
   assert.ok(returnAt > previewBlock && closing > returnAt, 'preview must return from manualOfficial');
-  const afterPreview = manual.slice(closing + 4);
-  assert.doesNotMatch(afterPreview, /sendMail\s*\(/, 'custom preview must not reach sendMail');
+  const deliveryAt = manual.indexOf('sendMail(', closing);
+  assert.ok(deliveryAt > closing, 'ordinary manual delivery path should remain after the early return');
+  assert.ok(returnAt < deliveryAt, 'custom preview must return before the delivery path');
   assert.match(manual.slice(returnAt, closing), /previewOnly:true/);
   assert.match(manual.slice(returnAt, closing), /readOnly:true/);
   assert.match(manual.slice(returnAt, closing), /sourceAppointments:selectedAppointments\.length/);
