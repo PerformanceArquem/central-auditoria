@@ -1374,7 +1374,7 @@ async function manualOfficial(payload: R) {
     const toValue = String(payload.to || '');
     const sectorValue = String(payload.sector || '').trim();
     const allowedPreviewSectors = ['Treinamento','Sucesso do Cliente','Qualidade','Testes (QA)','Implantação','Suporte','Produção - CPO'];
-    const validIsoDate = (value: string) => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) &&
+    const validIsoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
     if (!validIsoDate(fromValue) || !validIsoDate(toValue) || fromValue > toValue ||
         toValue > today || toValue > shift(fromValue,369))
