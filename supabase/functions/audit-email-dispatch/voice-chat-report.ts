@@ -66,12 +66,15 @@ export async function collectVoiceReport(from:string,to:string,env:(name:string)
 export function supportVoicePeople(people:Row[],approvedNames:string[]){
  const canonical=(value:unknown)=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean);
  const isManager=(name:string)=>['kassio','cassio'].includes(canonical(name)[0]||'');
- const approved=approvedNames.map(canonical).filter(tokens=>tokens.length>=2&&!['kassio','cassio'].includes(tokens[0]));
+ const approved=[...new Map(approvedNames.map(canonical)
+  .filter(tokens=>tokens.length>=2&&!['kassio','cassio'].includes(tokens[0]))
+  .map(tokens=>[tokens.join(' '),tokens])).values()];
  return people.filter(person=>{
   const who=canonical(person.name);
   if(who.length<2||isManager(String(person.name||'')))return false;
-  return approved.some(tokens=>who[0]===tokens[0]&&who[1][0]===tokens[1][0]&&
+  const matches=approved.filter(tokens=>who[0]===tokens[0]&&who[1][0]===tokens[1][0]&&
    (tokens[1].length===1||who[1]===tokens[1]));
+  return matches.length===1;
  });
 }
 export function composeVoiceChat(voice:Row,chat:Row,approvedSupport:string[]=[]){
