@@ -59,5 +59,18 @@ test('preview response is read-only and returns before any delivery or dispatch 
   assert.ok(returnAt < deliveryAt, 'custom preview must return before the delivery path');
   assert.match(manual.slice(returnAt, closing), /previewOnly:true/);
   assert.match(manual.slice(returnAt, closing), /readOnly:true/);
-  assert.match(manual.slice(returnAt, closing), /sourceAppointments:selectedAppointments\.length/);
+  assert.match(manual.slice(returnAt, closing), /sourceAppointments:report\.metrics\.appointments/);
+});
+
+function buildReportSource() {
+  const start = edge.indexOf('function buildReport(');
+  assert.notEqual(start, -1, 'buildReport function must exist');
+  const next = edge.indexOf('\\nfunction ', start + 1);
+  return edge.slice(start, next === -1 ? edge.length : next);
+}
+
+test('legacy Sucesso alias remains mapped to Movidesk Sucesso do Cliente in the documented direction', () => {
+  const build = buildReportSource();
+  assert.match(build, /value === sector \\|\\| \\(sector === 'sucesso' && value === 'sucesso do cliente'\\)/);
+  assert.match(manual, /sourceAppointments:report\\.metrics\\.appointments/);
 });
