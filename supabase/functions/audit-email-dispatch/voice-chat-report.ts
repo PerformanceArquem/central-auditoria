@@ -72,9 +72,12 @@ export function supportVoicePeople(people:Row[],approvedNames:string[]){
  return people.filter(person=>{
   const who=canonical(person.name);
   if(who.length<2||isManager(String(person.name||'')))return false;
-  const matches=approved.filter(tokens=>who[0]===tokens[0]&&who[1][0]===tokens[1][0]&&
-   (tokens[1].length===1||who[1]===tokens[1]));
-  return matches.length===1;
+  const exact=approved.filter(tokens=>tokens[0]===who[0]&&tokens[1].length>1&&who[1]===tokens[1]);
+  if(exact.length===1)return true;
+  if(exact.length>1)return false;
+  const initials=approved.filter(tokens=>tokens[0]===who[0]&&who[1][0]===tokens[1][0]);
+  const abbreviated=initials.filter(tokens=>tokens[1].length===1);
+  return abbreviated.length===1&&initials.length===1;
  });
 }
 export function composeVoiceChat(voice:Row,chat:Row,approvedSupport:string[]=[]){
