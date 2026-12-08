@@ -101,3 +101,40 @@ A leitura integral da rota api/ticket-manager.js permite delimitar o mínimo que
 - O tamanho máximo aceito pelo handler é de 250.000 bytes por lote de chamados e 1.000.000 bytes para o objeto de estado, mas isso é limite de aplicação, não limite de coluna comprovado.
 
 **Uso permitido:** este contrato serve para orientar revisão e preparar testes/migration no banco isolado. Não deve ser usado para afirmar que o DDL de produção foi descoberto nem para executar qualquer alteração em produção.
+
+
+## Inventário dos quatro handlers de monitoria
+
+Levantamento estático dos handlers chamados por `api/ticket-manager.js`. Não houve chamadas aos serviços externos nem acesso ao banco.
+
+### Dependências por handler
+
+| Handler | Tabelas e recursos identificados | Operações |
+|---|---|---|
+| `reviews` | `audit_users`, `audit_monitoria_reviews`, `audit_monitoria_alerts`, `audit_monitoria_manager_routes`, `audit_monitoria_review_revisions`; Storage bucket privado `monitoria-chat-evidence`; RPCs `audit_monitoria_exclude_review` e `audit_monitoria_revise_approved` | Criar, listar, aprovar, revisar, excluir/arquivar, ciência de alertas, roteamento por setor e upload/download de PDF de chat |
+| `candidates` | `audit_users`, `audit_direct_appointments`, `audit_direct_tickets`, `audit_support_chat_times`, `audit_monitoria_reviews`; RPC `audit_monitoria_chat_candidates_full` | Consulta somente leitura de elegibilidade de chats e seleção de candidatos; período limitado e sem gravar monitoria |
+| `movidesk` | `audit_users`, `audit_direct_tickets`; API externa Movidesk `/public/v1/tickets` | Consulta somente leitura de detalhes/ações do chamado; não garante histórico integral de chat |
+| `zenvia` | `audit_users`, `audit_monitoria_reviews`, `audit_monitoria_manager_routes`, `audit_monitoria_extension_links`, `audit_direct_appointments`, `audit_email_recipients`; API externa Zenvia Voice | Consulta de ramais, chamadas e gravações; cadastro/desativação manual de vínculo ramal-colaborador |
+
+### Migrations versionadas relevantes
+
+Foi encontrada uma migration base de monitoria em `20261117170000_monitoria_reviews_and_internal_alerts.sql`, que cria `audit_monitoria_manager_routes`, `audit_monitoria_reviews` e `audit_monitoria_alerts`, com trigger de alerta crítico e RLS sem acesso direto de `anon`/`authenticated`.
+
+Migrations posteriores adicionam:
+
+- `20261202201921_monitoria_exclusion_audit_archive.sql`: schema privado `monitoria_private`, tabela de arquivo `excluded_reviews` e RPC de exclusão/arquivamento.
+- `20261203133530_monitoria_chat_candidates_full_period.sql`: RPC `audit_monitoria_chat_candidates_full`, dependente das tabelas de agendamentos, chamados e tempos de chat já existentes.
+- `20261203183243_monitoria_approved_review_revisions.sql`: tabela `audit_monitoria_review_revisions` e RPC de revisão aprovada com trilha de auditoria.
+
+As migrations não criam todas as tabelas lidas pelos handlers. `audit_users`, `audit_direct_appointments`, `audit_direct_tickets`, `audit_support_chat_times` e `audit_email_recipients` são dependências pré-existentes neste recorte; seus DDLs, constraints e dados de referência precisam ser identificados separadamente antes de reproduzir o módulo.
+
+### Implicações para homologação
+
+1. O módulo de monitoria não é apenas uma extensão de `tm_tickets`/`tm_state`: requer um conjunto de tabelas de auditoria, duas RPCs de revisão/arquivamento, uma RPC de seleção de candidatos e um bucket privado de PDF.
+2. A autenticação usa JWT do usuário, mas os handlers consultam o banco com service-role. O Worker deverá manter esse segredo somente no servidor, aplicar ACL equivalente a `audit_users` e limitar cada ação; não expor acesso direto ao navegador.
+3. O handler Zenvia depende de `ZENVIA_VOICE_ACCESS_TOKEN`; o handler Movidesk depende das credenciais Movidesk. Nenhuma dessas credenciais deve ser copiada para o preview estático ou para ambiente compartilhado.
+4. O bucket `monitoria-chat-evidence` é provisionado sob demanda pelo handler, privado, limitado a 3 MiB e somente PDF. Em homologação, usar bucket distinto e arquivos fictícios.
+5. O fluxo de candidatos depende de dados sincronizados de tickets, apontamentos/agendamentos e tempos de chat. Sem fixtures sintéticas coerentes nessas tabelas, os testes de elegibilidade não serão representativos.
+6. As migrations acima devem ser revisadas como referência de estrutura, não executadas em produção. Antes de aplicá-las em homologação, confirmar as dependências-base e validar a compatibilidade com a versão de schema isolada.
+
+**Conclusão desta etapa:** já existe base versionada para parte do módulo de monitoria, mas ainda não há evidência suficiente para criar o banco completo. O próximo bloqueio é localizar o DDL das tabelas pré-existentes e mapear os campos efetivamente consumidos em cada uma. Nenhum SQL foi executado e nenhum secret foi configurado.
