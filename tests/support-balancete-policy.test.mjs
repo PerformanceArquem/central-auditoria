@@ -32,8 +32,8 @@ test('does not expand collective sector permission to other recipients, sectors 
 });
 
 test('official report builder uses the narrow Support allowlist instead of a global sector bypass', () => {
-  assert.match(dispatchSource, /isAuthorizedSupportBalanceteRecipient\\(rec\\)/);
-  assert.match(dispatchSource, /!authorizedSupportBalancete && !authorizedSingleManual && E\\('REPORT_ALLOW_SECTOR_EMAIL'\\) !== 'true'/);
+  assert.match(dispatchSource, /isAuthorizedSupportBalanceteRecipient\(rec\)/);
+  assert.match(dispatchSource, /!authorizedSupportBalancete && !authorizedSingleManual && E\('REPORT_ALLOW_SECTOR_EMAIL'\) !== 'true'/);
 });
 
 test('homologation SQL prepares the five Intelligence sectors and a separate Keila Support profile', () => {
@@ -54,13 +54,13 @@ test('SQL changes only the intended Intelligence balancete and preserves Keila P
   assert.ok(updateStart >= 0 && updateEnd > updateStart, 'expected a bounded Intelligence profile update');
   const update = sql.slice(updateStart, updateEnd);
 
-  assert.match(update, /WHERE id = 'e8dd72ee-0c53-49ec-9a5e-6a771c6e3c2d'::uuid/);
-  assert.match(update, /scope = 'management'/);
-  assert.match(update, /collaborator_name = NULL/);
-  assert.match(update, /collaborator_names = ARRAY\\[\\]::text\\[\\]/);
-  assert.doesNotMatch(update, /a5329710-dd63-4bfd-bbd3-dc23e0efc8f0/);
-  assert.doesNotMatch(update, /daily_enabled\\s*=|weekly_enabled\\s*=|monthly_enabled\\s*=|annual_enabled\\s*=|allowed_report_types\\s*=/);
+  assert.ok(update.includes("WHERE id = 'e8dd72ee-0c53-49ec-9a5e-6a771c6e3c2d'::uuid"));
+  assert.ok(update.includes("scope = 'management'"));
+  assert.ok(update.includes('collaborator_name = NULL'));
+  assert.ok(update.includes('collaborator_names = ARRAY[]::text[]'));
+  assert.ok(!update.includes('a5329710-dd63-4bfd-bbd3-dc23e0efc8f0'));
+  assert.doesNotMatch(update, /daily_enabled\s*=|weekly_enabled\s*=|monthly_enabled\s*=|annual_enabled\s*=|allowed_report_types\s*=/);
 
-  assert.match(sql, /source\\.id = '40752b0b-c2a4-4031-9496-733b6f846d76'::uuid/);
-  assert.match(sql, /IF EXISTS \\([\\s\\S]*?WHERE id = v_support_id/);
+  assert.ok(sql.includes("source.id = '40752b0b-c2a4-4031-9496-733b6f846d76'::uuid"));
+  assert.ok(sql.includes('IF EXISTS (') && sql.includes('WHERE id = v_support_id'));
 });
