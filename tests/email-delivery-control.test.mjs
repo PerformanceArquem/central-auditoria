@@ -61,3 +61,10 @@ test('switch stays disabled when status is unknown; cancelling resume makes no w
   const toggle=nodes.get('emailDeliveryToggle');assert.equal(toggle.checked,false);assert.equal(toggle.disabled,false);
   toggle.checked=true;await toggle.handlers.change();assert.equal(writes,0);assert.equal(toggle.checked,false);assert.equal(reads,1);
 });
+
+
+test('six-sector alert cron is registered in the central pause and resume control',()=>{
+  const sql=readFileSync(new URL('../ops/sql/email-delivery-control.sql',import.meta.url),'utf8');
+  assert.match(sql,/\\(16,'audit-alert-email-six-sectors'\\)/);
+  assert.match(sql,/where saved\\.job_id in \\(4,9,11,12,13,14,16\\)/);
+});
