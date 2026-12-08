@@ -135,12 +135,12 @@ type SupportRating = {
   source: 'movidesk' | 'manual';
 };
 
-async function supportRatings(from: string, to: string): Promise<SupportRating[]> {
+async function supportRatings(from: string, to: string, rowLimit = 25000): Promise<SupportRating[]> {
   const [surveys, manual] = await Promise.all([
     list('audit_movidesk_survey_responses',
-      `?select=ticket_id,response_date,owner_name,channel,score&owner_team=eq.Suporte&response_date=gte.${from}&response_date=lte.${to}&score=gte.0&score=lte.10&order=response_date.desc,ticket_id.asc,response_id.asc,question_id.asc`),
+      `?select=ticket_id,response_date,owner_name,channel,score&owner_team=eq.Suporte&response_date=gte.${from}&response_date=lte.${to}&score=gte.0&score=lte.10&order=response_date.desc,ticket_id.asc,response_id.asc,question_id.asc`, rowLimit),
     list('audit_support_quality_ratings',
-      `?select=ticket_id,service_date,collaborator_name,channel,score&service_date=gte.${from}&service_date=lte.${to}&score=gte.0&score=lte.10&order=service_date.desc,id.asc`)
+      `?select=ticket_id,service_date,collaborator_name,channel,score&service_date=gte.${from}&service_date=lte.${to}&score=gte.0&score=lte.10&order=service_date.desc,id.asc`, rowLimit)
   ]);
   const channel = (value: unknown) => { const v=norm(value); return ['voz','telefonia','telefone','ligacao','voice'].includes(v)?'voz':v==='chat'?'chat':'outros'; };
   const imported: SupportRating[] = surveys.map(row => ({
@@ -182,7 +182,7 @@ function ratingSummary(ratings: SupportRating[]) {
   };
 }
 
-async function supportQualityMetrics(payload: R) {
+async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating[]) {
   const from = String(payload.from ?? '');
   const to = String(payload.to ?? '');
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -190,10 +190,13 @@ async function supportQualityMetrics(payload: R) {
   if (!validDate(from) || !validDate(to) || from > to || to > shift(from, 369))
     return json({ ok: false, error: 'Selecione um período válido de até 370 dias.' }, 400);
 
+  // Bound the report-only reads; if the cap is reached, list() fails closed instead of truncating.
+  const SUPPORT_QUALITY_ROW_LIMIT = 2500;
   const [ratings, ignored, appointments] = await Promise.all([
-    supportRatings(from, to), holidays(),
+    Array.isArray(ratingsOverride) ? Promise.resolve(ratingsOverride) : supportRatings(from, to, SUPPORT_QUALITY_ROW_LIMIT),
+    holidays(),
     list('audit_direct_appointments',
-      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
+      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`, SUPPORT_QUALITY_ROW_LIMIT)
   ]);
   const team = new Map<string, { person: string; minutes: number; appointments: number; tickets: Set<string>; ratings: number; excellent: number }>();
   const personFor = (name: unknown) => {
@@ -225,9 +228,13 @@ async function supportQualityMetrics(payload: R) {
   }
   const chatTimes: R[] = [];
   const ticketIds = [...tickets].filter(id => /^\d+$/.test(id));
-  for (let offset = 0; offset < ticketIds.length; offset += 150) {
-    chatTimes.push(...await list('audit_support_chat_times',
-      `?select=talk_seconds,wait_seconds&ticket_id=in.(${ticketIds.slice(offset, offset + 150).join(',')})`));
+  const MAX_CHAT_TIME_TICKETS = 300;
+  const chatTimingVolumeLimited = ticketIds.length > MAX_CHAT_TIME_TICKETS;
+  if (!chatTimingVolumeLimited) {
+    for (let offset = 0; offset < ticketIds.length; offset += 150) {
+      chatTimes.push(...await list('audit_support_chat_times',
+        `?select=talk_seconds,wait_seconds&ticket_id=in.(${ticketIds.slice(offset, offset + 150).join(',')})`, 1000));
+    }
   }
   const seconds = (field: string) => chatTimes
     .filter(row => row[field] != null && Number.isFinite(Number(row[field])) && Number(row[field]) >= 0)
@@ -243,7 +250,7 @@ async function supportQualityMetrics(payload: R) {
       movidesk: csat.movidesk, manual: csat.manual, unclassified: ratings.length - csat.total },
     superadores: ratingSummary(ratings).superadores,
     ratings: ratings.slice(0, 100),
-    measuredChat: { tmaSeconds: average(talk), tmeSeconds: average(wait), tmaSamples: talk.length, tmeSamples: wait.length },
+    measuredChat: { tmaSeconds: chatTimingVolumeLimited ? null : average(talk), tmeSeconds: chatTimingVolumeLimited ? null : average(wait), tmaSamples: talk.length, tmeSamples: wait.length, coverage: chatTimingVolumeLimited ? 'volume_limit' : 'measured' },
     collaborators: [...team.values()].map(row => ({ ...row, tickets: row.tickets.size }))
       .sort((a, b) => b.minutes - a.minutes || a.person.localeCompare(b.person, 'pt-BR'))
   });
