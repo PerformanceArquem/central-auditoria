@@ -81,7 +81,7 @@ A comparação foi feita entre o `index.html` atual da aplicação, os handlers 
 
 Observações relevantes:
 - O login atual da aplicação usa `client.auth.signInWithPassword` após carregar `/api/public-config`. O POST de `/api/auth` verifica uma identidade Google específica, igual à regra já existente em `api/_session.js`; o código atual do navegador não o chama diretamente. Não trocar o login atual por esse endpoint sem uma alteração funcional separada e revisão de autenticação.
-- O handler Movidesk do Worker mantém os seis parâmetros permitidos, paginação máxima de 100 linhas e offset até 1.000.000. Diferentemente do handler Vercel, ele não repete a chamada ao provedor dentro do Worker. A sincronização principal do navegador já espera 20 segundos e tenta novamente em HTTP 429 até seis tentativas; a varredura histórica interrompe em 429. Essa diferença deve ser validada com volume sintético antes de liberar a sincronização real.
+- O handler Movidesk do Worker mantém os seis parâmetros permitidos, paginação máxima de 100 linhas e offset até 1.000.000. Diferentemente do handler Vercel antigo, ele não repete a chamada ao provedor dentro do Worker. O frontend desta branch interrompe a sincronização principal no primeiro HTTP 429, sem repetir automaticamente a página; a varredura histórica também aborta em 429. O comportamento reduz consumo e protege a cota, devendo ser preservado nos testes de volume sintético.
 - As rotas administrativas mantêm a ACL de `admin` ativo e exigem bindings de rate limit. As respostas administrativas têm limite de 1 MB e continuam sem cache.
 - A verificação estrutural de contratos foi adicionada em `tests/cloudflare-frontend-contract.test.mjs` e ao workflow `Validate isolated Cloudflare preview`.
 
