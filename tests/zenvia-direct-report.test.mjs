@@ -222,3 +222,58 @@ test('recipient directory failure keeps a sanitized extension-login fallback nam
  assert.equal(result.byExtension[0].name,'Ana Suporte');
  assert.ok(!JSON.stringify(result).includes('provider-fixture'));
 });
+
+
+test('chamada report accepts documented response without total and stops at the short page',async()=>{
+ let outboundRequests=0;
+ const http=async(input,options={})=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   assert.equal(options.method,'GET');
+   if(url.pathname==='/chamada/relatorio'){
+    outboundRequests++;
+    assert.equal(url.searchParams.get('limite'),'200');
+    return json({sucesso:true,dados:{relatorio:[{
+     id:301,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:2000,
+     destino:{status:'atendida',duracao_falada_segundos:25}
+    }]}});
+   }
+   if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[]}});
+  }
+  if(url.hostname==='project.supabase.co')return json([]);
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ assert.equal(outboundRequests,1);
+ assert.equal(result.summary.outbound,1);
+ assert.equal(result.summary.answered,1);
+ assert.equal(result.summary.tmaSeconds,25);
+});
+
+test('chamada report without total probes the next offset after a full page',async()=>{
+ const offsets=[];
+ const http=async(input)=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   if(url.pathname==='/chamada/relatorio'){
+    const offset=Number(url.searchParams.get('posicao'));offsets.push(offset);
+    const relatorio=offset===0?Array.from({length:200},(_,i)=>({
+     id:i+500,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:2000,
+     destino:{status:'atendida',duracao_falada_segundos:10}
+    })):[];
+    return json({sucesso:true,dados:{relatorio}});
+   }
+   if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[]}});
+  }
+  if(url.hostname==='project.supabase.co')return json([]);
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ assert.deepEqual(offsets,[0,200]);
+ assert.equal(result.summary.outbound,200);
+ assert.equal(result.summary.tmaSamples,200);
+});
