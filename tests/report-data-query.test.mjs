@@ -28,7 +28,7 @@ test('invalid calendar dates are rejected before building a database filter',()=
 test('dispatcher no longer downloads the full client view or unbounded ticket histories',()=>{
  const source=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
  assert.doesNotMatch(source,/clientSource\(\)/);
- assert.match(source,/ticket_id=in\.\('\+batch\)/);
+ assert.match(source,/ticket_id=in\.\('\+batch\+'\)/);
  assert.match(source,/comparisonHistoryFilter\(start\)/);
  assert.match(source,/withPhase\('comparativos\/histórico de chamados'/);
  assert.match(source,/withPhase\('métricas de Voz\/Chat'/);
