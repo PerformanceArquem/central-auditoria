@@ -1416,7 +1416,6 @@ async function manualOfficial(payload: R) {
   // A permissao coletiva global permanece exigida pelo Cron automatico.
   const report = buildReport(reportRecipient, appts, from, to, kind, hol, true, clients);
   if (customPreviewSector) {
-    const selectedAppointments = appts.filter(a => norm(a.sector) === norm(customPreviewSector));
     return json({
       ok:true, preview:true, previewOnly:true, readOnly:true,
       release:RELEASE_ID, recipient:target, kind, sector:customPreviewSector,
@@ -1424,7 +1423,8 @@ async function manualOfficial(payload: R) {
       empty:!report.metrics.appointments,
       reportSections:reportSectionFlags(reportRecipient),
       metrics:report.metrics, teamJourney:report.teamJourney,
-      sourceAppointments:selectedAppointments.length,
+      // Reutiliza a métrica do buildReport para manter a contagem idêntica ao relatório.
+      sourceAppointments:report.metrics.appointments,
       message:'Prévia somente leitura. Nenhum e-mail enviado e nenhum disparo registrado.'
     });
   }
