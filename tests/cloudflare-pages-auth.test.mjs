@@ -27,7 +27,7 @@ const publicConfig = await loadFunction('../functions/api/public-config.js');
 
 const publicKey = 'sb_publishable_testKey_123456789';
 const baseEnv = {
-  SUPABASE_URL: 'https://dvaaicqajlppuigeyejr.supabase.co',
+  SUPABASE_URL: 'https://sample-project.supabase.co',
   SUPABASE_PUBLISHABLE_KEY: publicKey
 };
 const request = (path, method='GET', headers={}) =>
