@@ -41,3 +41,25 @@ Para evitar criar uma RPC que falhe em produção ou apague apontamentos válido
 - Nenhum e-mail enviado.
 - Nenhuma alteração em Produção ou na Vercel.
 - PR #250 permanece independente e intocado.
+
+
+## Atualização da revisão — branch `homologacao/movidesk-sync-window-fix`
+
+- PR de revisão: #252, em rascunho, com base na branch `homologacao/movidesk-checkpoint-safety`.
+- `movidesk-recent-appointments`: a extração agora recebe o período reivindicado e persiste somente apontamentos em `[period_start, period_end)`; o payload completo do chamado continua armazenado em `audit_direct_tickets`.
+- `audit_incremental_finish`: a coluna `window_seconds` preserva a duração definida pela primeira janela. Ao concluir uma página com menos de cinco itens, a próxima janela começa no limite anterior e seu fim é limitado a `clock_timestamp()`, sem avançar para o futuro.
+- Migração `movidesk_incremental_checkpoint_progression` aplicada somente no projeto Supabase de homologação `yrergpnmxxcuggiassem`.
+- Teste transacional da função executado e revertido; confirmou avanço, offset zero, liberação do lease e ausência de janela futura.
+- Verificação posterior confirmou zero linhas em `audit_incremental_state`, `audit_recent_reconcile_state`, `audit_direct_tickets` e `audit_direct_appointments`.
+- A função permanece `SECURITY INVOKER`; execução permitida a `service_role`, negada a `anon` e `authenticated`.
+- O workflow de validação passou a cobrir o filtro da conciliação recente e o SQL do checkpoint. A execução automatizada ainda está pendente.
+
+### Não realizado nesta atualização
+
+- Nenhuma Edge Function implantada.
+- Nenhuma publicação no Cloudflare Pages.
+- Nenhum checkpoint inicializado.
+- Nenhum cron ativado.
+- Nenhuma chamada à API Movidesk.
+- Nenhum e-mail enviado.
+- Nenhuma alteração na branch `main`, Produção ou configurações da Vercel.
