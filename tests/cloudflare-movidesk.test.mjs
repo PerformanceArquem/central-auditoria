@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const helperSource = read('../lib/cloudflare-supabase-config.js');
 const helper = await import('data:text/javascript;base64,' + Buffer.from(helperSource).toString('base64'));
-let source = read('../functions/api/movidesk.js');
+let source = read('../workers/routes/movidesk.js');
 source = source.replace(
   "import { publicSupabaseConfig, jsonResponse } from '../../lib/cloudflare-supabase-config.js';",
   ''
@@ -78,7 +78,7 @@ test('returns 503 when the Movidesk per-user rate-limit binding is absent',async
       {MOVIDESK_RATE_LIMIT:undefined}
     ));
     assert.equal(response.status,503);
-    assert.equal(calls,1,'only the Supabase identity validation is performed');
+    assert.equal(calls,0,'a missing rate-limit binding must fail before any Supabase request');
   }finally{restore();}
 });
 
@@ -275,4 +275,28 @@ test('documents the required Pages rate-limit binding and fail-closed daily quot
   assert.match(docs,/Fail closed/);
   assert.match(docs,/duas chamadas HTTP externas/);
   assert.match(docs,/1,5 MB/);
+});
+
+
+test('missing Movidesk limiter is rejected before any auth or provider request',async()=>{
+  let calls=0;
+  const restore=installFetch(async()=>{calls++;throw Error('unexpected external request');});
+  try{
+    const response=await onRequest(context(
+      makeRequest('/api/movidesk','GET',{Authorization:'Bearer synthetic.jwt.token'}),
+      {MOVIDESK_RATE_LIMIT:undefined}
+    ));
+    assert.equal(response.status,503);
+    assert.match((await response.json()).error,/Proteção de volume/);
+    assert.equal(calls,0);
+  }finally{restore();}
+});
+
+test('Worker route requires at most two external HTTP requests and performs no automatic retry',()=>{
+  const source=read('../workers/routes/movidesk.js');
+  const externalFetchCalls=(source.match(/await fetch\\(/g)||[]).length;
+  assert.equal(externalFetchCalls,2);
+  assert.doesNotMatch(source,/for\\s*\\(\\s*let attempt|while\\s*\\(/);
+  assert.match(source,/MAX_PAGE_SIZE = 100/);
+  assert.match(source,/MAX_RESPONSE_BYTES = 1500000/);
 });
