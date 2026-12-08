@@ -54,3 +54,20 @@ A rota ainda delega `monitoria=reviews`, `candidates`, `movidesk` e `zenvia` par
 ## Critério de aceite
 
 A migração só pode ser considerada homologada quando os testes sintéticos e os testes de integração no projeto isolado passarem, nenhuma chamada alcançar produção, as operações de gravação forem verificadas e o limite de consumo estiver configurado. A publicação operacional e qualquer corte da Vercel exigem autorização explícita separada.
+
+
+## Resultado da investigação do histórico Git
+
+Consulta realizada no histórico do caminho `api/ticket-manager.js` e na árvore completa de arquivos de `main`:
+
+- A API foi introduzida no histórico em **03/11/2026**, inicialmente nos commits `8b5b09c8` e `2fbf4d7b`; a autenticação foi adicionada em `9a12939a` (04/11/2026).
+- A versão atual evoluiu com correções de validação/diagnóstico JSON, Unicode e sincronização do histórico de Inteligência.
+- A pasta versionada `supabase/migrations` contém migrations de recursos posteriores (histórico de cobranças, monitoria, inspeção de chamados e auditoria), mas **não contém migration de criação das tabelas base `tm_tickets` ou `tm_state`**.
+- A busca pela árvore atual do repositório não encontrou arquivo SQL de instalação ou schema com essas duas tabelas.
+- Portanto, o histórico versionado confirma a evolução da API, mas não revela o DDL original nem prova quando/como as tabelas foram criadas no projeto Supabase. A hipótese mais provável é criação manual ou por SQL não versionado, mas isso ainda precisa ser confirmado; não tratar como fato.
+
+### Próxima evidência necessária
+
+Obter o DDL somente por leitura da estrutura do projeto Supabase de produção, sem executar SQL de alteração. Isso exige acesso autorizado à definição das tabelas ou exportação do schema. Se essa leitura não estiver disponível, solicitar o SQL original ao responsável pelo projeto. Depois, revisar o DDL e criar uma migration nova e mínima para o projeto Supabase de homologação isolado, com nomes e credenciais separados e dados inteiramente sintéticos.
+
+**Não consultar nem copiar registros de produção. Não executar DDL no projeto de produção.**
