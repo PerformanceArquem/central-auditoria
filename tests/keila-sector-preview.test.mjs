@@ -45,7 +45,9 @@ test('custom preview validates ISO dates, ordering, future dates and 370-day max
 
 test('report is scoped in memory to exactly the selected sector', () => {
   assert.match(manual, /\{\.\.\.rec, scope:'management', sector:null, sectors:\[customPreviewSector\]\}/);
-  assert.match(manual, /norm\(a\.sector\) === norm\(customPreviewSector\)/);
+  const build = buildReportSource();
+  assert.match(build, /sameSector\(a\.sector\)/);
+  assert.match(build, /const sameSector = \(sourceSector: unknown\) =>/);
 });
 
 test('preview response is read-only and returns before any delivery or dispatch write', () => {
