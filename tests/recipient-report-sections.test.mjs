@@ -5,13 +5,13 @@ import {stripTypeScriptTypes} from 'node:module';
 
 async function loadTs(path, exportName) {
   let source = readFileSync(new URL(path, import.meta.url), 'utf8');
-  if (path.endsWith('report-comparisons.ts')) {
+  if (['report-comparisons.ts','late-adjustments.ts','dashboard-report.ts'].some(name => path.endsWith(name))) {
     let shared = readFileSync(
       new URL('../supabase/functions/audit-email-dispatch/recipient-appointment-scope.ts', import.meta.url), 'utf8'
     );
     shared = shared.split(String.fromCharCode(10)).filter(line => !line.startsWith('type Row =')).join(String.fromCharCode(10));
     const importLine = 'import {recipientScopeMatches} from "./recipient-appointment-scope.ts";';
-    if (!source.includes(importLine)) throw new Error('Comparison scope import anchor missing');
+    if (!source.includes(importLine)) throw new Error('Shared recipient scope import missing in ' + path);
     source = source.replace(importLine, shared);
   }
   source = stripTypeScriptTypes(source);
@@ -24,6 +24,8 @@ const indexSource = readFileSync(new URL('../supabase/functions/audit-email-disp
 const comparisonsSource = readFileSync(new URL('../supabase/functions/audit-email-dispatch/report-comparisons.ts', import.meta.url), 'utf8');
 const canReceiveCsat = await loadTs('../supabase/functions/audit-email-dispatch/email-visuals.ts', 'canReceiveCsat');
 const forecastReportEligible = await loadTs('../supabase/functions/audit-email-dispatch/forecast-variance.ts', 'forecastReportEligible');
+const allowedAppointment = await loadTs('../supabase/functions/audit-email-dispatch/late-adjustments.ts', 'allowedAppointment');
+const dashboardReport = await loadTs('../supabase/functions/audit-email-dispatch/dashboard-report.ts', 'dashboardReport');
 
 const intelligence = {
   id:'e8dd72ee-0c53-49ec-9a5e-6a771c6e3c2d',
@@ -122,4 +124,50 @@ test('Intelligence and Support balancetes remain outside the Production-only for
   assert.equal(forecastReportEligible(intelligence),false);
   assert.equal(forecastReportEligible(support),false);
   assert.equal(forecastReportEligible({scope:'management',sectors:['Produção']}),true);
+});
+
+test('late adjustment details use the same five-sector boundary as the balancete', () => {
+  const allowed = appointments.map(row => allowedAppointment(intelligence,row));
+  assert.deepEqual(allowed,[true,true,true,true,true,false,false,false]);
+  assert.equal(allowedAppointment({...intelligence,collaborator_names:['Quality One']},appointments[1]),true);
+  assert.equal(allowedAppointment({...intelligence,collaborator_names:['Quality One']},appointments[2]),false);
+});
+
+test('administrative collaborator preview applies sector and collaborator filters together', async () => {
+  const profile = {...intelligence,collaborator_names:[]};
+  const result = await dashboardReport(
+    {period:'day',date:'2026-12-08',recipientId:profile.id},
+    {
+      source:async()=>appointments,
+      recipients:async()=>[profile],
+      holidays:async()=>new Set(),
+      state:async()=>({completed:true}),
+      recentCoverage:async()=>({ready:true,lastSuccess:'2026-12-08T12:00:00.000Z'}),
+      norm:value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase(),
+      today:()=> '2026-12-08'
+    }
+  );
+  assert.deepEqual(result.rows.map(row=>row.collaborator),[
+    'QA One','Quality One','Implant One','Success One','Training One'
+  ]);
+  assert.deepEqual(result.sectors.sort(),[
+    'Testes (QA)','Qualidade','Implantação','Sucesso do Cliente','Treinamento'
+  ].sort());
+});
+
+test('administrative preview cannot widen a collaborator-restricted management profile', async () => {
+  const profile = {...intelligence,sectors:['Qualidade'],collaborator_names:['Quality One']};
+  const result = await dashboardReport(
+    {period:'day',date:'2026-12-08',recipientId:profile.id},
+    {
+      source:async()=>appointments,
+      recipients:async()=>[profile],
+      holidays:async()=>new Set(),
+      state:async()=>({completed:true}),
+      recentCoverage:async()=>({ready:true,lastSuccess:'2026-12-08T12:00:00.000Z'}),
+      norm:value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase(),
+      today:()=> '2026-12-08'
+    }
+  );
+  assert.deepEqual(result.rows.map(row=>row.collaborator),['Quality One']);
 });
