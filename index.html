@@ -3047,14 +3047,11 @@ async function sync(auto){
   const filter=full?`lastUpdate ge ${ini}T00:00:00.00z`:`lastUpdate ge ${new Date(lastSync-3e5).toISOString().slice(0,19)}.00z`;
   const url=(exp,skip)=>'/api/movidesk?'+new URLSearchParams({$select:SEL,$expand:exp,$filter:filter,$orderby:'lastUpdate desc',$top:'100',$skip:String(skip)});
   const get=async(exp,skip)=>{
-    for(let i=0;i<6;i++){
-      const r=await window.tmFetch(url(exp,skip));
-      if(r.status===401||r.status===403){const e=new Error('A API Movidesk recusou a requisição ('+r.status+'). Verifique a autorização do backend /api/movidesk; seu login no Supabase foi mantido.');e.status=r.status;throw e}
-      if(r.status===429){log('Limite da API atingido, aguardando 20s e continuando...');await sleep(20000);continue}
-      if(!r.ok){const body=await r.json().catch(()=>null);const e=new Error(body?.error||('Erro '+r.status));e.status=r.status;throw e}
-      return r.json();
-    }
-    throw new Error('API com limite de requisições excedido. Tente de novo em 1 minuto.');
+    const r=await window.tmFetch(url(exp,skip));
+    if(r.status===401||r.status===403){const e=new Error('A API Movidesk recusou a requisição ('+r.status+'). Verifique a autorização do backend /api/movidesk; seu login no Supabase foi mantido.');e.status=r.status;throw e}
+    if(r.status===429){const e=new Error('Limite da API Movidesk atingido. A sincronização foi interrompida para evitar novas chamadas; tente novamente mais tarde.');e.status=429;throw e}
+    if(!r.ok){const body=await r.json().catch(()=>null);const e=new Error(body?.error||('Erro '+r.status));e.status=r.status;throw e}
+    return r.json();
   };
   try{
     log(full?'Conectando...':'Buscando alterações...');
