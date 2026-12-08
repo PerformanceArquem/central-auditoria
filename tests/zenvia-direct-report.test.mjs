@@ -369,6 +369,7 @@ test('report-scoped collector reads Support directory once across multiple 31-da
  const collector=createZenviaWindowCollector(env,http);
  const first=await collector('2026-10-01','2026-10-31').then(async()=>collector('2026-11-01','2026-11-16'));
  assert.equal(first.summary.total,0);
+ assert.deepEqual(first.supportRoster,['Bruno Oliveira']);
  assert.equal(directoryRequests,1);
  assert.equal(recipientRequests,1);
  assert.equal(reportRequests,6);
@@ -394,4 +395,21 @@ test('without a configured Support roster, collector skips Supabase recipient an
  assert.deepEqual(result.byExtension,[]);
  assert.equal(directoryReads,0);
  assert.equal(supabaseReads,0);
+});
+
+
+test('voice/chat report applies explicit Supabase row budgets and avoids a second recipient roster query',()=>{
+ const dispatcher=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
+ const qualityStart=dispatcher.indexOf('async function supportQualityMetrics(');
+ const qualityEnd=dispatcher.indexOf('function supportRatingCache()',qualityStart);
+ const quality=dispatcher.slice(qualityStart,qualityEnd);
+ const voiceStart=dispatcher.indexOf('async function voiceChatSection(');
+ const voiceEnd=dispatcher.indexOf('async function voiceChatPreview',voiceStart);
+ const voiceSection=dispatcher.slice(voiceStart,voiceEnd);
+ assert.ok(quality.includes('SUPPORT_QUALITY_ROW_LIMIT = 2500'));
+ assert.ok(quality.includes('MAX_CHAT_TIME_TICKETS = 300'));
+ assert.ok(quality.includes('}), 1000)'));
+ assert.ok(!quality.includes('holidays()'));
+ assert.ok(!voiceSection.includes('audit_email_recipients'));
+ assert.ok(voiceSection.includes('voice.approvedSupportRoster'));
 });
