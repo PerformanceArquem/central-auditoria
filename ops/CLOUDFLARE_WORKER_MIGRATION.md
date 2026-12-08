@@ -34,7 +34,7 @@ A rota falha imediatamente com 503 se não houver configuração pública de Sup
 
 Rate Limiting API está disponível no runtime Workers e requer Wrangler 4.36.0+. O binding deve ser adicionado ao `wrangler.worker.toml` somente depois que a conta Cloudflare for conectada e o namespace ID (inteiro positivo, exclusivo da conta) for escolhido.
 
-Limite inicial de proteção contra uso excessivo: 10 consultas por usuário por 60 segundos. Esse contador é aproximado e separado por localidade; pode haver ultrapassagens breves enquanto contagens se propagam. Não é proteção rígida para cota global do Movidesk. Para um teto estrito em escala global, a Cloudflare orienta usar Durable Objects, mas esse componente não será adicionado ao plano inicial por custo/quota/complexidade.
+Limite inicial Movidesk: 250 consultas por usuário por 60 segundos, suficiente para uma sincronização completa limitada a 20.000 chamados (até 200 páginas de 100 registros, mais tentativas de expansão). As duas rotas administrativas ficam em 10 consultas por IP por 60 segundos. Os contadores são aproximados e separados por localidade; pode haver ultrapassagens breves enquanto contagens se propagam. Não é proteção rígida para cota global do Movidesk. Para um teto estrito em escala global, a Cloudflare orienta usar Durable Objects, mas esse componente não será adicionado ao plano inicial por custo/quota/complexidade.
 
 O teto rígido de Workers Free é 100.000 chamadas diárias, 10 ms de CPU e 50 subrequests por invocação. O projeto configura 10 ms de CPU e 20 subrequests. Movidesk usa até duas chamadas HTTP externas por consulta válida; as duas rotas administrativas usam até três chamadas sequenciais, sempre somente leitura. Nenhuma delas cria sincronização ou cron no Worker. Configurar Fail Closed para requisições de Pages Functions é uma configuração do projeto Pages; no Worker, as rotas de API já são invocadas pelo Worker e não fazem fallback para assets.
 
@@ -94,3 +94,6 @@ A rota `GET /api/audit-ticket-lookup?id=...` foi migrada para `workers/routes/au
 - Somente leitura; não grava, altera, sincroniza ou busca histórico amplo.
 
 A chave `SUPABASE_SERVICE_ROLE_KEY` não foi configurada. Não utilizar o projeto Supabase de produção como sandbox para esta rota administrativa.
+
+
+A interface Movidesk não repete automaticamente uma página após HTTP 429. Ela interrompe a sincronização e deixa o mecanismo normal de nova tentativa/ação do usuário decidir quando retomar, para não gerar seis novas chamadas sobre a mesma página.
