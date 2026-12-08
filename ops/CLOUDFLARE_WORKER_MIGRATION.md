@@ -60,3 +60,22 @@ namespace_id = "<ID_INTEIRO_UNICO_DA_CONTA>"
 limit = 10
 period = 60
 ```
+
+
+## Rota administrativa de auditoria de previsões
+
+A rota `GET /api/audit-forecast-variances` foi migrada para `workers/routes/audit-forecast-variances.js` com as mesmas condições de autorização do handler anterior:
+
+- JWT do usuário validado pelo Supabase.
+- Perfil `admin` ativo conferido em `audit_users`.
+- Rate limit obrigatório por IP Cloudflare no binding `AUDIT_FORECAST_RATE_LIMIT`; sem binding, a rota responde 503 antes de qualquer chamada externa.
+- No máximo três chamadas HTTP externas e sequenciais por solicitação válida: autenticação, ACL e leitura dos snapshots.
+- Consulta somente leitura à tabela `audit_forecast_variance_snapshots`, `limit=500`, campos estritamente permitidos, ordenação por maior variação e sem loop/paginação.
+- Corpo de resposta Supabase limitado a 1 MB, textos delimitados e resposta `no-store`.
+- Nenhuma escrita, sincronização, cron, atualização de tabela ou chamada à API Movidesk nesta rota.
+
+A variável `SUPABASE_SERVICE_ROLE_KEY` é um secret de backend. Não a configurar com o valor de produção nesta fase; somente em um ambiente Supabase de homologação isolado e após a validação de segurança. As demais rotas ainda não migradas continuam respondendo 404.
+
+### Namespaces de rate limit
+
+O `wrangler.worker.toml` contém dois bindings comentados e separados. Ao conectar a conta, escolher namespace IDs inteiros positivos, distintos e exclusivos para `MOVIDESK_RATE_LIMIT` e `AUDIT_FORECAST_RATE_LIMIT`. O limite inicial é de 10 solicitações por IP por 60 segundos em cada rota. O contador é aproximado e não substitui o limite rígido diário de Workers Free.
