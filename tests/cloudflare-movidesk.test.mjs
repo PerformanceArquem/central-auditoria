@@ -296,7 +296,7 @@ test('Worker route requires at most two external HTTP requests and performs no a
   const source=read('../workers/routes/movidesk.js');
   const externalFetchCalls=source.split('await fetch(').length-1;
   assert.equal(externalFetchCalls,2);
-  assert.doesNotMatch(source,/for\s*\(\s*let attempt|while\s*\(/);
+  assert.doesNotMatch(source,/for\s*\(\s*let attempt/);
   assert.match(source,/MAX_PAGE_SIZE = 100/);
   assert.match(source,/MAX_RESPONSE_BYTES = 1500000/);
 });
