@@ -3,7 +3,7 @@
 type Row = Record<string, unknown>;
 
 const normalize = (value: unknown) => String(value ?? '')
-  .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase();
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 export function selectRecipientAppointments(rec: Row, appointments: Row[]): Row[] {
   const scope = String(rec.scope || 'sector');
