@@ -99,7 +99,9 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
   const fetchAll = async (path: string) => {
     const all: Row[] = [];
     let offset = 0;
-    for (let page = 0; page < MAX_PAGES; page++) {
+    // Some documented Zenvia report responses omit dados.total. In that case,
+    // a short page is the end marker; a full page requires another offset probe.
+    for (let page = 0; page <= MAX_PAGES; page++) {
       const url = new URL(BASE + path);
       url.searchParams.set("data_inicio", from);
       url.searchParams.set("data_fim", to);
@@ -109,12 +111,21 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
       if (body?.sucesso === false || !Array.isArray(body?.dados?.relatorio))
         throw new Error("Formato de relatório Zenvia não reconhecido");
       const rows = body.dados.relatorio;
+      if (rows.length > PAGE) throw new Error("Página Zenvia excede o limite solicitado");
       all.push(...rows);
-      const total = Number(body.dados.total);
-      if (!Number.isInteger(total) || total < 0 || total > PAGE * MAX_PAGES)
-        throw new Error("Total inválido na paginação Zenvia");
-      if (offset + rows.length >= total) return all;
-      if (!rows.length) throw new Error("Paginação Zenvia incompleta");
+      const rawTotal = body.dados.total;
+      const hasTotal = rawTotal !== undefined && rawTotal !== null && rawTotal !== "";
+      if (hasTotal) {
+        const total = Number(rawTotal);
+        if (!Number.isInteger(total) || total < 0 || total > PAGE * MAX_PAGES)
+          throw new Error("Total inválido na paginação Zenvia");
+        if (offset + rows.length >= total) return all;
+        if (!rows.length) throw new Error("Paginação Zenvia incompleta");
+      } else if (rows.length < PAGE) {
+        return all;
+      } else if (page === MAX_PAGES) {
+        throw new Error("Relatório Zenvia excede o limite seguro; reduza o período");
+      }
       offset += rows.length;
     }
     throw new Error("Relatório Zenvia excede o limite seguro; reduza o período");
