@@ -39,8 +39,8 @@ Documentação oficial:
 | /api/public-config | Implementada em Worker | Entrega somente URL e chave pública Supabase |
 | /api/movidesk | Implementada em Worker | GET somente leitura, allowlist de e-mail, limite 100/página, 1,5 MB, no máximo duas chamadas HTTP externas, sem retry |
 | /api/ticket-manager | Pendente | Escritas e leituras Supabase via service_role; não portar sem ambiente Supabase de homologação isolado |
-| /api/audit-ticket-lookup | Pendente | Acesso admin e service_role; uma consulta limitada, mas depende de autorização e testes isolados |
-| /api/audit (inspection/forecast/production-flow) | Pendente | Subrotas devem ser migradas uma a uma, com testes de leitura/escrita e CPU |
+| /api/audit-ticket-lookup | Implementada em Worker (não publicada) | GET por ID; admin ativo; até 3 leituras sequenciais; 1 registro; payload máximo 1 MB; binding de rate limit obrigatório |
+| /api/audit (inspection/forecast/production-flow) | Pendente | Subrotas restantes devem ser migradas uma a uma, com testes de leitura/escrita e CPU |
 | /api/audit-direct-report-preview | Bloqueada até reprojeto | Até 20.000 linhas em páginas de 1.000; não portar como está |
 | /api/audit-direct-comparisons | Bloqueada até reprojeto | Até 100.000 linhas por tabela, potencialmente excede orçamento de subrequests |
 | /api/audit-production-metrics | Bloqueada até reprojeto | Pode ler 20.000 tickets e 20.000 apontamentos; janelas/agregados obrigatórios |
@@ -69,19 +69,19 @@ As rotas em falta retornam 404 no Worker. Não há fallback silencioso para a Ve
 ## O que já foi preparado
 
 - Prévia estática de balancetes em `cloudflare-preview/`, com dados exclusivamente fictícios.
-- Worker de API em `workers/index.js`, com allowlist explícita somente para /api/auth, /api/public-config e /api/movidesk.
+- Worker de API em `workers/index.js`, com allowlist explícita para /api/auth, /api/public-config, /api/movidesk, /api/audit-forecast-variances e /api/audit-ticket-lookup.
 - Rotas Cloudflare separadas em `workers/routes/`.
 - Assets são entregues pelo binding `ASSETS`; só /api/* executa lógica Worker.
-- `wrangler.worker.toml` configura Static Assets e teto de 20 subrequests por invocação.
-- O binding `MOVIDESK_RATE_LIMIT` está deliberadamente não configurado até existir uma conta Cloudflare conectada e um namespace ID validado. Sem o binding, Movidesk retorna 503.
-- Testes sintéticos cobrem autenticação, allowlist, rejeição de service_role, rate limit, paginação, 429, tamanho de resposta, não exposição de tokens e roteamento.
+- `wrangler.worker.toml` configura Static Assets, `cpu_ms = 10` e teto de 20 subrequests por invocação.
+- Os bindings `MOVIDESK_RATE_LIMIT`, `AUDIT_FORECAST_RATE_LIMIT` e `AUDIT_LOOKUP_RATE_LIMIT` estão deliberadamente não configurados até existir uma conta Cloudflare conectada e namespace IDs únicos validados. Sem os bindings, as rotas protegidas retornam 503.
+- Testes sintéticos cobrem autenticação Google, allowlist de e-mail Movidesk, ACL admin ativo, consultas administrativas, rate limit, paginação, 429, payloads limitados, não exposição de tokens e roteamento. O último workflow completo antes da inclusão da rota de lookup passou com 41 testes; a nova suíte aguarda CI.
 - Workflow local valida Pages estático e Worker separadamente, sem secrets.
 
 ## Pendências antes de publicar
 
 1. Conectar conta Cloudflare ao repositório com permissões mínimas.
 2. Habilitar proteção Cloudflare Access nas prévias antes de compartilhar URL.
-3. Definir `MOVIDESK_RATE_LIMIT` em Wrangler com namespace ID inteiro único da conta (limite inicial sugerido 2 chamadas por usuário/60s).
+3. Definir `MOVIDESK_RATE_LIMIT`, `AUDIT_FORECAST_RATE_LIMIT` e `AUDIT_LOOKUP_RATE_LIMIT` com namespace IDs inteiros distintos e únicos da conta; adotar inicialmente 10 consultas por IP em 60 segundos para cada rota.
 4. Configurar secrets apenas no ambiente Preview; nunca copiar variáveis de produção sem revisão.
 5. Executar smoke test local com Wrangler e deploy preview de Worker somente depois de configurar secrets de homologação.
 6. Migrar e validar cada endpoint restante com fixtures e ambiente isolado para gravações.
@@ -98,3 +98,11 @@ As rotas em falta retornam 404 no Worker. Não há fallback silencioso para a Ve
 - Nenhuma chamada real ao Supabase, Movidesk ou Zenvia foi feita por estes testes.
 - Nenhum SQL, deploy de Edge Function, e-mail ou cron foi executado.
 - PR #250 continua aberto, em rascunho e sem merge.
+
+
+### Busca administrativa individual de chamado
+- Migrada para `workers/routes/audit-ticket-lookup.js`; lookup somente leitura por ID exato, no máximo 1 registro e payload de até 1 MB.
+- Preserva a validação da sessão e o perfil `admin` ativo em `audit_users`.
+- Exige o binding `AUDIT_LOOKUP_RATE_LIMIT`; sem o binding, IP ou credenciais, retorna 503 sem abrir o acesso.
+- Faz no máximo três leituras externas sequenciais (auth, ACL e lookup); não escreve nem varre histórico.
+- Testes específicos foram adicionados em `tests/cloudflare-ticket-lookup.test.mjs`; aguardam conclusão do workflow.
