@@ -30,6 +30,7 @@ const dashboardReport = await loadTs('../supabase/functions/audit-email-dispatch
 const intelligence = {
   id:'e8dd72ee-0c53-49ec-9a5e-6a771c6e3c2d',
   email:'inteligencia.gerencia@arquem.com.br',
+  active:true,
   scope:'management',
   sectors:['Testes (QA)','Qualidade','Implantação','Sucesso do Cliente','Treinamento'],
   collaborator_names:[]
