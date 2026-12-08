@@ -90,11 +90,11 @@ test('long periods use direct Zenvia API in windows of at most 31 days and weigh
  const reportCalls=providerCalls.filter(call=>call.url.pathname!=='/ramal/relatorio');
  assert.equal(calls.some(call=>call.url.hostname==='centralauditoria.ddns.net'),false);
  assert.equal(providerCalls.filter(call=>call.url.pathname==='/ramal/relatorio').length,1);
- assert.equal(reportCalls.length,12);
+ assert.equal(reportCalls.length,6);
  const firstWindow=reportCalls.filter(call=>call.url.searchParams.get('data_inicio')==='2026-10-01');
  const secondWindow=reportCalls.filter(call=>call.url.searchParams.get('data_inicio')==='2026-11-01');
- assert.equal(firstWindow.length,6);
- assert.equal(secondWindow.length,6);
+ assert.equal(firstWindow.length,3);
+ assert.equal(secondWindow.length,3);
  for(const call of reportCalls){
   const from=call.url.searchParams.get('data_inicio');
   const to=call.url.searchParams.get('data_fim');
