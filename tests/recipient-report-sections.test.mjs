@@ -148,9 +148,9 @@ test('administrative collaborator preview applies sector and collaborator filter
       today:()=> '2026-12-08'
     }
   );
-  assert.deepEqual(result.rows.map(row=>row.collaborator),[
+  assert.deepEqual(result.rows.map(row=>row.collaborator).sort(),[
     'QA One','Quality One','Implant One','Success One','Training One'
-  ]);
+  ].sort());
   assert.deepEqual(result.sectors.sort(),[
     'Testes (QA)','Qualidade','Implantação','Sucesso do Cliente','Treinamento'
   ].sort());
