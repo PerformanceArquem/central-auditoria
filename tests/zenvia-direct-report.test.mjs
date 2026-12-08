@@ -179,3 +179,46 @@ test('ramal directory uses required date filters and continues pagination withou
  assert.deepEqual(directoryOffsets,[0,200]);
  assert.equal(result.byExtension[0].name,'Pessoa da Última Página');
 });
+
+
+test('provider throttling and API-level errors block the report instead of returning partial totals',async()=>{
+ const throttled=async(input)=>{
+  const url=new URL(String(input));
+  if(url.pathname==='/chamada/relatorio')return json({message:'rate limit'},429);
+  if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+   return json({sucesso:true,dados:{total:0,relatorio:[]}});
+  throw Error('Unexpected request '+url.href);
+ };
+ await assert.rejects(()=>collectZenviaWindow('2026-11-10','2026-11-10',env,throttled),/HTTP 429/);
+
+ const rejected=async(input)=>{
+  const url=new URL(String(input));
+  if(url.pathname==='/chamada/relatorio')
+   return json({sucesso:false,motivo:403,mensagem:'sem permissão',dados:{relatorio:[]}});
+  if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+   return json({sucesso:true,dados:{total:0,relatorio:[]}});
+  throw Error('Unexpected request '+url.href);
+ };
+ await assert.rejects(()=>collectZenviaWindow('2026-11-10','2026-11-10',env,rejected),/Formato de relatório Zenvia não reconhecido/);
+});
+
+test('recipient directory failure keeps a sanitized extension-login fallback name',async()=>{
+ const http=async(input)=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   if(url.pathname==='/chamada/relatorio')return json({sucesso:true,dados:{total:1,relatorio:[
+    {id:92,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:2222,
+     destino:{status:'atendida',duracao_falada_segundos:30}}
+   ]}});
+   if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio')
+    return json({sucesso:true,dados:{relatorio:[{id:2222,login:'ana.suporte@example.invalid'}]}});
+  }
+  if(url.hostname==='project.supabase.co')return json({message:'unavailable'},503);
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ assert.equal(result.byExtension[0].name,'Ana Suporte');
+ assert.ok(!JSON.stringify(result).includes('provider-fixture'));
+});
