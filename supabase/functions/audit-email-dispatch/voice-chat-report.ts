@@ -183,8 +183,10 @@ export function voiceReportEligible(rec:Row,canReceiveCsat:(rec:Row)=>boolean){
  return !individual&&canReceiveCsat(rec)&&sectors.includes('suporte');
 }
 export async function collectVoiceReport(from:string,to:string,config:VoiceReportConfig,http:typeof fetch=fetch){
- if(!validDay(from)||!validDay(to)||from>to||next(from,370)<to||!config?.token||!config?.serviceKey||!config?.supabaseUrl)
-  throw Error('Período ou conexão de voz inválidos');
+ if(!config?.token)throw Error('Credencial Zenvia não configurada no ambiente Supabase');
+ if(!config?.serviceKey||!config?.supabaseUrl)throw Error('Conexão privada do Supabase não configurada');
+ if(!validDay(from)||!validDay(to)||from>to||next(from,370)<to)
+  throw Error('Período de voz inválido');
  const names=await loadZenviaExtensionNames(config,http).catch(()=>new Map<string,string>());
  const sum:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:0};
  const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
