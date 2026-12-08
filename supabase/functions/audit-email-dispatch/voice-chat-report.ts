@@ -13,9 +13,9 @@ export async function collectVoiceReport(from:string,to:string,serviceKey:string
  const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
  for(let start=from;start<=to;start=next(start,31)){
   const end=next(start,30)<to?next(start,30):to;
-  // Use the project's verified Vercel hostname for service-to-service requests.
-  // The DDNS alias failed DNS resolution from Supabase Edge Runtime on 07/12/2026.
-  const url='https://central-auditoria-iota.vercel.app/api/audit-production-metrics?'+new URLSearchParams({mode:'zenvia',start,end});
+  // Keep the custom domain until DNS is repaired or a protected-host bypass
+  // secret is explicitly configured for the Supabase Edge Function.
+  const url='https://centralauditoria.ddns.net/api/audit-production-metrics?'+new URLSearchParams({mode:'zenvia',start,end});
   const response=await http(url,{method:'GET',headers:{Authorization:'Bearer '+serviceKey,Accept:'application/json'},signal:AbortSignal.timeout(50000),redirect:'error'});
   if(!response.ok){const reason=await response.json().catch(()=>({}));throw Error('Métricas de voz indisponíveis (HTTP '+response.status+': '+String(reason.error||'conexão recusada').slice(0,120)+'); relatório completo não liberado');}
   const body=await response.json();if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
