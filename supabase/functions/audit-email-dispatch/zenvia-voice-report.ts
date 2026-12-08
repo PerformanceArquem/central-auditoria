@@ -40,7 +40,7 @@ const requestJson = async (url: URL | string, headers: Record<string, string>, h
 async function extensionNames(base: string, key: string, token: string, http: typeof fetch) {
   const headers = { apikey: key, Authorization: "Bearer " + key };
   const recipientsPromise = requestJson(
-    base + "/rest/v1/audit_email_recipients?select=email,name,collaborator_name,collaborator_names,sector,active&sector=eq.Suporte&active=eq.true&limit=500",
+    base + "/rest/v1/audit_email_recipients?select=email,collaborator_name,collaborator_names,sector,active&sector=eq.Suporte&active=eq.true&limit=50",
     headers, http
   ).catch(() => null);
   const directoryRows: Row[] = [];
@@ -70,6 +70,8 @@ async function extensionNames(base: string, key: string, token: string, http: ty
   }
   if (!complete) throw new Error("Cadastro de ramais excede o limite seguro de paginação");
   const recipients = await recipientsPromise;
+  if (Array.isArray(recipients) && recipients.length >= 50)
+    throw new Error("Cadastro ativo do Suporte excede o limite seguro de leitura");
   const supportNames = Array.isArray(recipients) ? recipients.flatMap((item: Row) => {
     if (String(item.sector || "").trim().toLowerCase() !== "suporte" || item.active !== true) return [];
     const values = [
@@ -102,7 +104,10 @@ async function extensionNames(base: string, key: string, token: string, http: ty
 }
 
 /** Read-only Zenvia aggregation for one inclusive window of at most 31 calendar days. */
-export async function collectZenviaWindow(from: string, to: string, env: Env, http: typeof fetch = fetch) {
+export async function collectZenviaWindow(
+  from: string, to: string, env: Env, http: typeof fetch = fetch,
+  directoryNames?: Promise<Map<string, string>>
+) {
   const startMs = Date.parse(from + "T12:00:00Z");
   const endMs = Date.parse(to + "T12:00:00Z");
   if (!validDay(from) || !validDay(to) || endMs < startMs || endMs - startMs > 30 * 86400000)
@@ -258,7 +263,9 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
     summary.tmeSeconds = queue.tmeSeconds;
   }
 
-  const names = await extensionNames(base, key, token, http).catch(() => new Map<string, string>());
+  const names = supportSet
+    ? await (directoryNames ?? extensionNames(base, key, token, http).catch(() => new Map<string, string>()))
+    : new Map<string, string>();
   for (const person of extensions.values()) person.name = names.get(person.extension) || "Nome não cadastrado";
   return {
     ok: true, provider: "Zenvia Voice", from, to,
@@ -275,5 +282,30 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
       "Chamadas em andamento e com status desconhecido não são classificadas como não atendidas",
       "Nenhum número, áudio ou gravação é exposto"
     ]
+  };
+}
+
+
+/**
+ * Reuse the small Support directory lookup across the 31-day windows of one
+ * report. A collector instance must be scoped to a single report invocation.
+ * No module-global cache is used, so roster changes are visible on the next run.
+ */
+export function createZenviaWindowCollector(env: Env, http: typeof fetch = fetch) {
+  let directoryNames: Promise<Map<string, string>> | undefined;
+  return async (from: string, to: string) => {
+    const configured = String(env("ZENVIA_SUPPORT_EXTENSION_IDS") || "").trim();
+    if (configured && !directoryNames) {
+      const base = String(env("SUPABASE_URL") || "").replace(/\\/$/, "");
+      const key = env("SUPABASE_SERVICE_ROLE_KEY");
+      const token = env("ZENVIA_VOICE_ACCESS_TOKEN");
+      if (base && key && token) {
+        directoryNames = extensionNames(base, key, token, http)
+          .catch(() => new Map<string, string>());
+      } else {
+        directoryNames = Promise.resolve(new Map<string, string>());
+      }
+    }
+    return collectZenviaWindow(from, to, env, http, directoryNames);
   };
 }
