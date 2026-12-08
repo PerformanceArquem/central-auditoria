@@ -265,3 +265,14 @@ test('rejects unsupported methods before external requests',async()=>{
     assert.equal(calls,0);
   }finally{restore();}
 });
+
+
+test('documents the required Pages rate-limit binding and fail-closed daily quota behavior',()=>{
+  const docs=readFileSync(new URL('../cloudflare-preview/CLOUDFLARE.md',import.meta.url),'utf8');
+  assert.match(docs,/MOVIDESK_RATE_LIMIT/);
+  assert.match(docs,/limit = 2/);
+  assert.match(docs,/period = 60/);
+  assert.match(docs,/Fail closed/);
+  assert.match(docs,/duas chamadas HTTP externas/);
+  assert.match(docs,/1,5 MB/);
+});
