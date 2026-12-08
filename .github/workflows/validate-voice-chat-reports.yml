@@ -1,7 +1,9 @@
 name: Validate real voice and chat reports
 on:
+  push:
+    paths: ['index.html', 'lib/zenvia-voice.js', 'supabase/functions/audit-email-dispatch/**', 'tests/voice-chat-report.test.mjs', 'tests/zenvia-direct-report.test.mjs']
   pull_request:
-    paths: ['index.html', 'lib/zenvia-voice.js', 'supabase/functions/audit-email-dispatch/**', 'tests/voice-chat-report.test.mjs']
+    paths: ['index.html', 'lib/zenvia-voice.js', 'supabase/functions/audit-email-dispatch/**', 'tests/voice-chat-report.test.mjs', 'tests/zenvia-direct-report.test.mjs']
 permissions:
   contents: read
 jobs:
@@ -14,4 +16,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/zenvia-voice-metrics.test.mjs tests/voice-chat-report.test.mjs tests/email-admin-ui.test.mjs
+      - run: node --test tests/zenvia-voice-metrics.test.mjs tests/voice-chat-report.test.mjs tests/zenvia-direct-report.test.mjs tests/email-admin-ui.test.mjs
