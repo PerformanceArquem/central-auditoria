@@ -48,7 +48,9 @@ A Vercel e o domínio oficial permanecem intactos até haver paridade funcional,
 
 ## Proteção da prévia visual
 
-Cloudflare Access já está configurado para o padrão `*.central-auditoria-homologacao.pages.dev`, com autenticação One-time PIN e política Allow restrita a `performance@arquem.com.br`. A verificação anônima retornou `login_required`. A proteção deve ser validada novamente antes de compartilhar novos aliases. Não incluir secrets de produção na prévia.
+### Cloudflare Access Policy
+
+A Access Policy já está configurada para o padrão `*.central-auditoria-homologacao.pages.dev`, com autenticação One-time PIN e política Allow restrita a `performance@arquem.com.br`. A verificação anônima retornou `login_required`. A proteção deve ser validada novamente antes de compartilhar novos aliases. Não incluir secrets de produção na prévia.
 
 Configuração de proteção de consultas Movidesk (depois de obter namespace ID inteiro exclusivo na conta):
 
