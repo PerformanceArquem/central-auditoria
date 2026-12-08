@@ -48,7 +48,7 @@ test('TMA keeps measured calls and labels missing coverage instead of imputing z
   count++;
   const summary=count===1?stats({tmaSamples:1,tmaMissingSamples:1,talkSeconds:120}):
    stats({tmaSamples:1,tmaMissingSamples:0,talkSeconds:60});
-  return windowBody(from,to,{missingTalkSamples:count===1?1:0});
+  return {...windowBody(from,to,{missingTalkSamples:count===1?1:0}),summary,support:{metrics:summary}};
  });
  assert.equal(count,2);assert.equal(result.answered,4);assert.equal(result.tmaSamples,2);
  assert.equal(result.tmaMissingSamples,1);assert.equal(result.tmaSeconds,90);
