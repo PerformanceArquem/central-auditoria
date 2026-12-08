@@ -60,6 +60,10 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
 });
 const err = (x: unknown) => x instanceof Error ? x.message : String(x);
+async function withPhase<T>(name:string,work:()=>Promise<T>):Promise<T>{
+ try{return await work();}
+ catch(cause){throw new Error('['+name+'] '+err(cause));}
+}
 const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const safe = (v: unknown) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, 140);
 const dateBR = (d = new Date()) => {
@@ -1044,7 +1048,8 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     if(!current)throw Error('Destinatário atual indisponível para os comparativos.');
     const comparisonRecipient=reportData.productionFlow&&Array.isArray(current.production_flow_collaborators)&&current.production_flow_collaborators.length
       ?{...current,collaborator_name:null,collaborator_names:current.production_flow_collaborators}:current;
-    const comparisons=await comparisonData(comparisonRecipient,String(reportData.from),String(reportData.to));
+    const comparisons=await withPhase('comparativos/histórico de chamados',
+       ()=>comparisonData(comparisonRecipient,String(reportData!.from),String(reportData!.to)));
     const section=renderComparisons(comparisons);text+=section.text;
     html=appendReportSection(html,section.html);
     reportData={...reportData,comparisons};
@@ -1052,7 +1057,8 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   if(reportData&&!reportData.productionFlow){
     const rec=(await recipientList()).find(r=>String(r.id)===String(reportData!.recipientId||''));
     if(rec){
-      const channels=await voiceChatSection(rec,String(reportData.from),String(reportData.to));
+      const channels=await withPhase('métricas de Voz/Chat',
+         ()=>voiceChatSection(rec,String(reportData!.from),String(reportData!.to)));
       if(channels){
         text+=channels.text;
         html=appendReportSection(html,channels.html);
@@ -1084,11 +1090,12 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const endpoint=validUrl();
   if(withAttachments) {
     // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
-    const cap=await fetch(endpoint,{
-      method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-      signal:AbortSignal.timeout(12000)
-    });
+    const cap=await withPhase('validação do gerador PDF/Excel',
+       ()=>fetch(endpoint,{
+       method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
+       body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
+       signal:AbortSignal.timeout(12000)
+     }));
     if(!cap.ok)throw new Error('Verificação de anexos indisponível (HTTP '+cap.status+')');
     const capabilities=await cap.json().catch(()=>null) as R|null;
     if(cleanReportData?.comparisons&&capabilities?.comparisonVersion!==COMPARISON_POLICY)
@@ -1116,13 +1123,13 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     cleanText+=acknowledgement.text;
     cleanHtml=appendReceiptHtml(cleanHtml,acknowledgement.html);
   }
-  const res = await fetch(endpoint, {
-    method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+  const res = await withPhase('conexão Apps Script/Gmail',()=>fetch(endpoint, {
+     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
       texto: cleanText, html: cleanHtml, ...(cc.length?{cc}:{}),
       ...(withAttachments?{reportData:cleanReportData}:{}) }),
     signal: AbortSignal.timeout(60000)
-  });
+   }));
   if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
