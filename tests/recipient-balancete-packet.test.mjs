@@ -54,7 +54,7 @@ const buildReport=new Function(
   sections.reportSectionOn,journey.calculateJourneyGaps
 );
 
-const packetSource=extractFunction('function reportPacket(', '\\nasync function voiceChatSection(');
+const packetSource=extractFunction('function reportPacket(', '\nasync function voiceChatSection(');
 const reportPacket=new Function(
   'REPORT_LABEL','safe','reportSectionFlags','canReceiveCsat','reportSectionOn','FORECAST_POLICY',
   packetSource+'; return reportPacket;'
