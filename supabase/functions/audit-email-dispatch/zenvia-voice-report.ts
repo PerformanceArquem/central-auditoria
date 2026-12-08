@@ -85,7 +85,7 @@ async function extensionNames(base: string, key: string, token: string, http: ty
   const names = new Map<string, string>();
   for (const row of directoryRows) {
     const id = String(row.id || "");
-    if (!/^\\d{1,12}$/.test(id)) continue;
+    if (!/^\d{1,12}$/.test(id)) continue;
     const login = String(row.login || "").trim().toLowerCase();
     const person = Array.isArray(recipients) ? recipients.find((item: Row) =>
       String(item.email || "").trim().toLowerCase() === login) : null;
