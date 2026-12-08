@@ -91,6 +91,7 @@ export function composeVoiceChat(voice:Row,chat:Row,approvedSupport:string[]=[])
  const note='Voz: toda a conta Zenvia. Chat: Suporte no mesmo período. A distribuição usa a identificação atual do cadastro Zenvia. '+
   (voice.tmaMissingSamples?'TMA voz é PARCIAL: '+voice.tmaSamples+' chamadas com duração entre '+voice.answered+' atendidas; tempo falado identificado é subtotal, não o total do período. ':'')+
   (voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?'TME da fila é PARCIAL: '+voice.queueWaitSamples+' tempos de espera válidos entre '+voice.queueCalls+' chamadas da fila. ':'')+
+  (chat.measuredChat?.coverage==='volume_limit'?'TMA/TME do chat não foram consultados porque o período ultrapassou o limite seguro de volume; os indicadores ficam indisponíveis, sem buscar mais registros. ':'')+
   'A distribuição por pessoa mostra apenas a equipe autorizada do Suporte, sem Kassio; os totais acima continuam da conta inteira da Zenvia. Sem medição significa indisponível, nunca zero.';
  const heading='Voz × Chat';
  const text='\n\n'+heading+'\n'+rows.map(r=>r.join(' | ')).join('\n')+'\n'+note;
