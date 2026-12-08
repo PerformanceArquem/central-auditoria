@@ -335,8 +335,9 @@ async function clientSource(ticketIds:string[]) {
  // A view expands the JSONB clients array. Query only IDs used by this report.
  for(let offset=0;offset<ids.length;offset+=100){
   const batch=ids.slice(offset,offset+100).join(',');
-  rows.push(...await list('audit_ticket_client_summary',
-   '?select=ticket_id,client_name&ticket_id=in.('+batch+')',100));
+  rows.push(...await withPhase('consulta de clientes por chamados',
+   ()=>list('audit_ticket_client_summary',
+    '?select=ticket_id,client_name&ticket_id=in.('+batch+')',100)));
  }
  return rows;
 }
@@ -1933,7 +1934,9 @@ async function dispatch(payload:R = {}) {
       let annual = {text:'',html:''};
       if (t.kind==='annual') {
         const year = t.from.slice(0,4), prior = String(Number(year)-1);
-        const previous = buildReport(t.r,await source(prior+'-01-01',prior+'-12-31',100000),prior+'-01-01',prior+'-12-31','annual',hol,false,clients);
+        const priorAppts=await source(prior+'-01-01',prior+'-12-31',100000);
+        const priorClients=await clientSource(reportClientTicketIds(priorAppts));
+        const previous = buildReport(t.r,priorAppts,prior+'-01-01',prior+'-12-31','annual',hol,false,priorClients);
         const december = t.includeDecember
           ? buildReport(t.r,appts.filter(x=>String(x.appointment_date).startsWith(year+'-12-')),year+'-12-01',t.to,'monthly',hol,false,clients).metrics
           : null;
