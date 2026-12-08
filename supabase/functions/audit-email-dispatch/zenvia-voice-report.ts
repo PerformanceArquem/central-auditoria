@@ -39,14 +39,39 @@ const requestJson = async (url: URL | string, headers: Record<string, string>, h
 };
 async function extensionNames(base: string, key: string, token: string, http: typeof fetch) {
   const headers = { apikey: key, Authorization: "Bearer " + key };
-  const [directory, recipients] = await Promise.all([
-    requestJson(BASE + "/ramal/relatorio", { "Access-Token": token, Accept: "application/json" }, http),
-    requestJson(base + "/rest/v1/audit_email_recipients?select=email,name,collaborator_name&limit=500", headers, http)
-  ]);
-  if (directory?.sucesso === false || !Array.isArray(directory?.dados?.relatorio) || directory.dados.relatorio.length > 500)
-    throw new Error("Cadastro de ramais incompatível");
+  const recipientsPromise = requestJson(
+    base + "/rest/v1/audit_email_recipients?select=email,name,collaborator_name&limit=500",
+    headers, http
+  );
+  const directoryRows: Row[] = [];
+  const directoryStart = "2000-01-01";
+  const directoryEnd = new Date().toISOString().slice(0, 10);
+  let offset = 0;
+  let complete = false;
+  // Zenvia requires a creation-date range for its ramal directory and caps each page at 200.
+  // The broad start date keeps older, still-used ramais in the lookup; stop only on a short page.
+  for (let page = 0; page <= MAX_PAGES; page++) {
+    const url = new URL(BASE + "/ramal/relatorio");
+    url.searchParams.set("data_inicio", directoryStart);
+    url.searchParams.set("data_fim", directoryEnd);
+    url.searchParams.set("posicao", String(offset));
+    url.searchParams.set("limite", String(PAGE));
+    const body = await requestJson(url, { "Access-Token": token, Accept: "application/json" }, http);
+    if (body?.sucesso === false || !Array.isArray(body?.dados?.relatorio) || body.dados.relatorio.length > PAGE)
+      throw new Error("Cadastro de ramais incompatível");
+    const rows = body.dados.relatorio;
+    directoryRows.push(...rows);
+    if (rows.length < PAGE) {
+      complete = true;
+      break;
+    }
+    if (page === MAX_PAGES) break;
+    offset += rows.length;
+  }
+  if (!complete) throw new Error("Cadastro de ramais excede o limite seguro de paginação");
+  const recipients = await recipientsPromise;
   const names = new Map<string, string>();
-  for (const row of directory.dados.relatorio) {
+  for (const row of directoryRows) {
     const id = String(row.id || "");
     if (!/^\d{1,12}$/.test(id)) continue;
     const login = String(row.login || "").trim().toLowerCase();
