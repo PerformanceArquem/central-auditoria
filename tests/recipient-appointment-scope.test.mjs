@@ -59,6 +59,14 @@ test('legacy Sucesso sector maps only to Movidesk Sucesso do Cliente', () => {
   );
 });
 
+test('accent normalization preserves matches for configured sector labels', () => {
+  const recipient = {scope:'management',sectors:['Implantacao','Qualidade'],collaborator_names:[]};
+  assert.deepEqual(
+    selectRecipientAppointments(recipient, rows).map(row => row.id),
+    [2,3]
+  );
+});
+
 test('explicit collaborator filters remain restrictive inside an allowed sector', () => {
   const recipient = {
     scope:'management',
@@ -81,5 +89,5 @@ test('management recipient without configured sectors retains its existing all-s
 });
 
 test('official report builder uses the tested recipient selector', () => {
-  assert.match(dispatchSource, /selectRecipientAppointments\\(rec, appts\\)/);
+  assert.ok(dispatchSource.includes('selectRecipientAppointments(rec, appts)'));
 });
