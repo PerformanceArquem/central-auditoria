@@ -1,4 +1,4 @@
-import {collectZenviaWindow} from "./zenvia-voice-report.ts";
+import {createZenviaWindowCollector} from "./zenvia-voice-report.ts";
 type Row=Record<string,any>;
 const next=(day:string,n:number)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -8,13 +8,14 @@ export function voiceReportEligible(rec:Row,canReceiveCsat:(rec:Row)=>boolean){
  const individual=rec.scope!=='management'&&(!!rec.collaborator_name||(Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length===1));
  return !individual&&canReceiveCsat(rec)&&sectors.includes('suporte');
 }
-export async function collectVoiceReport(from:string,to:string,env:(name:string)=>string,windowFetcher:(start:string,end:string)=>Promise<Row>=(start,end)=>collectZenviaWindow(start,end,env)){
+export async function collectVoiceReport(from:string,to:string,env:(name:string)=>string,windowFetcher?:(start:string,end:string)=>Promise<Row>){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||next(from,370)<to)throw Error('Período de voz inválido');
+ const fetchWindow=windowFetcher??createZenviaWindowCollector(env);
  const sum:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:0};
  const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
  for(let start=from;start<=to;start=next(start,31)){
   const end=next(start,30)<to?next(start,30):to;
-  const body=await windowFetcher(start,end);
+  const body=await fetchWindow(start,end);
   if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
   for(const [target,source]of [[sum,body.summary],[support,body.support?.metrics]]){
    if(!source){if(target===support){supportReady=false;continue;}throw Error('Resumo de voz ausente');}
