@@ -22,4 +22,8 @@ A função `audit-email-dispatch` consulta a Zenvia em modo somente leitura, sem
 
 A listagem de ramais usa `GET /ramal/relatorio` com `data_inicio`, `data_fim`, `posicao` e `limite=200`, conforme a [documentação da API de Voz](https://totalvoice.github.io/totalvoice-docs/). O intervalo cadastral parte de `2000-01-01` até a data atual; a paginação falha de forma fechada se ultrapassar o teto seguro, em vez de entregar silenciosamente um diretório incompleto. Esse comportamento está coberto por mocks; a resposta real da conta ainda não foi consultada nesta homologação.
 
+`/chamada/relatorio` pode retornar o array `dados.relatorio` sem `dados.total` no formato documentado. Nesse caso, a paginação só encerra ao receber uma página menor que 200; depois de 4.000 registros, faz uma consulta de verificação e falha de forma fechada se ainda houver dados. Quando `total` é informado, ele continua validado e respeitado.
+
+A distribuição individual só inclui os IDs presentes em `ZENVIA_SUPPORT_EXTENSION_IDS` e, em seguida, cruza os nomes com a relação ativa de colaboradores autorizados do Suporte. Não há corte dos 30 ou 100 maiores ramais gerais antes desse filtro. Sem a configuração homologada, as linhas individuais ficam vazias. O TME é média apenas dos campos `tempo_espera` efetivamente retornados pela fila; lacunas permanecem explícitas como cobertura parcial, não como zero.
+
 Sem token, a geração combinada deve falhar de forma fechada. Sem IDs homologados de ramais do Suporte, os indicadores específicos do grupo permanecem indisponíveis; sem ID de fila, o TME permanece indisponível. A homologação usa mocks e não chama o provedor de e-mail.
