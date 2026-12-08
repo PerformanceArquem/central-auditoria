@@ -65,6 +65,8 @@ test('switch stays disabled when status is unknown; cancelling resume makes no w
 
 test('six-sector alert cron is registered in the central pause and resume control',()=>{
   const sql=readFileSync(new URL('../ops/sql/email-delivery-control.sql',import.meta.url),'utf8');
-  assert.match(sql,/\\(16,'audit-alert-email-six-sectors'\\)/);
-  assert.match(sql,/\\$sync_jobs\\$/);\n  assert.match(sql,/active:=\\(not current_paused and j\\.enabled_on_resume\\)/);\n  assert.match(sql,/join cron\\.job actual on actual\\.jobid=saved\\.job_id and actual\\.jobname=saved\\.job_name/);
+  assert.match(sql,/\(16,'audit-alert-email-six-sectors'\)/);
+  assert.match(sql,/\$sync_jobs\$/);
+  assert.match(sql,/active:=\(not current_paused and j\.enabled_on_resume\)/);
+  assert.match(sql,/join cron\.job actual on actual\.jobid=saved\.job_id and actual\.jobname=saved\.job_name/);
 });
