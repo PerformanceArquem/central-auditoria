@@ -20,4 +20,6 @@ Banco: `ops/sql/email-delivery-control.sql`. RPC exposta somente ao papel intern
 
 A função `audit-email-dispatch` consulta a Zenvia em modo somente leitura, sem passar pela API da Vercel. Antes de qualquer implantação, confirmar no ambiente de secrets da Edge Function a presença de `ZENVIA_VOICE_ACCESS_TOKEN` e, quando aplicável, `ZENVIA_SUPPORT_EXTENSION_IDS` e `ZENVIA_VOICE_QUEUE_ID`. Nunca registrar ou copiar os valores para o repositório, logs, navegador ou mensagens.
 
+A listagem de ramais usa `GET /ramal/relatorio` com `data_inicio`, `data_fim`, `posicao` e `limite=200`, conforme a [documentação da API de Voz](https://totalvoice.github.io/totalvoice-docs/). O intervalo cadastral parte de `2000-01-01` até a data atual; a paginação falha de forma fechada se ultrapassar o teto seguro, em vez de entregar silenciosamente um diretório incompleto. Esse comportamento está coberto por mocks; a resposta real da conta ainda não foi consultada nesta homologação.
+
 Sem token, a geração combinada deve falhar de forma fechada. Sem IDs homologados de ramais do Suporte, os indicadores específicos do grupo permanecem indisponíveis; sem ID de fila, o TME permanece indisponível. A homologação usa mocks e não chama o provedor de e-mail.
