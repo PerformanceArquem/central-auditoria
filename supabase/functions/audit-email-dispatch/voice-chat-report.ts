@@ -59,7 +59,7 @@ export async function collectVoiceReport(from:string,to:string,env:(name:string)
  sum.queueCalls=queueCalls;
  sum.queueWaitMissingSamples=queueCalls>waitSamples?queueCalls-waitSamples:0;
  sum.queueWaitCoverageComplete=queueReady&&queueCalls>0&&waitSamples===queueCalls;
- return {...sum,supportMetrics:supportReady?support:null,byDay:days,byExtension:[...people.values()].map((p):Row=>({...p,talkCoverageComplete:p.answered>0&&!p.missingTalkSamples})).sort((a,b)=>b.total-a.total).slice(0,30),source:'Zenvia Voice',coverageVerified:true};
+ return {...sum,supportMetrics:supportReady?support:null,byDay:days,byExtension:[...people.values()].map((p):Row=>({...p,talkCoverageComplete:p.answered>0&&!p.missingTalkSamples})).sort((a,b)=>b.total-a.total),source:'Zenvia Voice',coverageVerified:true};
 }
 // Department roster is supplied from the existing authorized support-report configuration.
 // Match Movidesk abbreviated surnames to Zenvia full names only when the initial agrees.
