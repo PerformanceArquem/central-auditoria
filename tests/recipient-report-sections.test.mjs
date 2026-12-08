@@ -9,11 +9,10 @@ async function loadTs(path, exportName) {
     let shared = readFileSync(
       new URL('../supabase/functions/audit-email-dispatch/recipient-appointment-scope.ts', import.meta.url), 'utf8'
     );
-    shared = shared.replace(/^type Row = Record<string, unknown>;\\s*/m, '');
-    source = source.replace(
-      'import {recipientScopeMatches} from "./recipient-appointment-scope.ts";',
-      shared
-    );
+    shared = shared.split('\\n').filter(line => !line.startsWith('type Row =')).join('\\n');
+    const importLine = 'import {recipientScopeMatches} from "./recipient-appointment-scope.ts";';
+    if (!source.includes(importLine)) throw new Error('Comparison scope import anchor missing');
+    source = source.replace(importLine, shared);
   }
   source = stripTypeScriptTypes(source);
   const loaded = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
