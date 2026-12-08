@@ -20,10 +20,11 @@ A página raiz deve responder 200. Sem variáveis, /api/auth, /api/public-config
 ## Secrets e variáveis necessários (não configurar em preview público)
 
 - SUPABASE_URL
-- SUPABASE_PUBLISHABLE_KEY ou SUPABASE_ANON_KEY
+- SUPABASE_PUBLISHABLE_KEY ou SUPABASE_ANON_KEY (auth e Movidesk)
+- SUPABASE_SERVICE_ROLE_KEY (somente rotas administrativas de leitura, e apenas no projeto Supabase de homologação isolado)
 - MOVIDESK_TOKEN
 - SUPABASE_ALLOWED_EMAILS
-- Binding MOVIDESK_RATE_LIMIT
+- Bindings MOVIDESK_RATE_LIMIT, AUDIT_FORECAST_RATE_LIMIT e AUDIT_LOOKUP_RATE_LIMIT
 
 A rota Movidesk valida autenticação com Supabase, permite apenas e-mails previamente autorizados, exige o binding de Rate Limiting, faz no máximo uma leitura de usuário e uma página de dados externa por solicitação válida, nunca repete automaticamente a consulta e limita cada página a 100 registros / 1,5 MB.
 
@@ -35,7 +36,7 @@ Rate Limiting API está disponível no runtime Workers e requer Wrangler 4.36.0+
 
 Limite inicial de proteção contra uso excessivo: 10 consultas por usuário por 60 segundos. Esse contador é aproximado e separado por localidade; pode haver ultrapassagens breves enquanto contagens se propagam. Não é proteção rígida para cota global do Movidesk. Para um teto estrito em escala global, a Cloudflare orienta usar Durable Objects, mas esse componente não será adicionado ao plano inicial por custo/quota/complexidade.
 
-O teto rígido de Workers Free é 100.000 chamadas diárias, 10 ms de CPU e 50 subrequests por invocação. O projeto limita logicamente cada rota a, no máximo, duas chamadas HTTP externas e não cria sincronização ou polling no Worker. Configurar Fail Closed para requisições de Pages Functions é uma configuração do projeto Pages; no Worker, as rotas de API já são invocadas pelo Worker e não fazem fallback para assets.
+O teto rígido de Workers Free é 100.000 chamadas diárias, 10 ms de CPU e 50 subrequests por invocação. O projeto configura 10 ms de CPU e 20 subrequests. Movidesk usa até duas chamadas HTTP externas por consulta válida; as duas rotas administrativas usam até três chamadas sequenciais, sempre somente leitura. Nenhuma delas cria sincronização ou cron no Worker. Configurar Fail Closed para requisições de Pages Functions é uma configuração do projeto Pages; no Worker, as rotas de API já são invocadas pelo Worker e não fazem fallback para assets.
 
 ## Migração da aplicação completa
 
@@ -79,3 +80,17 @@ A variável `SUPABASE_SERVICE_ROLE_KEY` é um secret de backend. Não a configur
 ### Namespaces de rate limit
 
 O `wrangler.worker.toml` contém dois bindings comentados e separados. Ao conectar a conta, escolher namespace IDs inteiros positivos, distintos e exclusivos para `MOVIDESK_RATE_LIMIT` e `AUDIT_FORECAST_RATE_LIMIT`. O limite inicial é de 10 solicitações por IP por 60 segundos em cada rota. O contador é aproximado e não substitui o limite rígido diário de Workers Free.
+
+
+## Rota administrativa de busca individual de chamado
+
+A rota `GET /api/audit-ticket-lookup?id=...` foi migrada para `workers/routes/audit-ticket-lookup.js`:
+
+- Aceita exatamente um ID numérico de até 12 dígitos; valores ausentes, duplicados ou inválidos retornam 400 sem chamadas externas.
+- Exige JWT válido e perfil `admin` ativo em `audit_users`, mantendo a regra do handler anterior.
+- Exige binding `AUDIT_LOOKUP_RATE_LIMIT` e cabeçalho de IP Cloudflare; sem proteção, retorna 503 antes de consultar Supabase.
+- Faz no máximo três chamadas externas sequenciais: auth, ACL e lookup por `ticket_id` com `limit=1`.
+- Resposta Supabase limitada a 1 MB. A resposta ao frontend mantém o contrato `{found, ticket:{id,subject,client,status}}` ou `{found:false,id}`.
+- Somente leitura; não grava, altera, sincroniza ou busca histórico amplo.
+
+A chave `SUPABASE_SERVICE_ROLE_KEY` não foi configurada. Não utilizar o projeto Supabase de produção como sandbox para esta rota administrativa.
