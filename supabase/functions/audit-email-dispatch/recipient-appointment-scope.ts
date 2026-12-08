@@ -5,8 +5,10 @@ type Row = Record<string, unknown>;
 const normalize = (value: unknown) => String(value ?? '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-export function selectRecipientAppointments(rec: Row, appointments: Row[]): Row[] {
+export function recipientScopeMatches(rec: Row, sector: unknown, person: unknown): boolean {
   const scope = String(rec.scope || 'sector');
+  if (scope !== 'management' && scope !== 'sector') return false;
+
   const people = new Set(
     (Array.isArray(rec.collaborator_names) && rec.collaborator_names.length
       ? rec.collaborator_names
@@ -18,16 +20,19 @@ export function selectRecipientAppointments(rec: Row, appointments: Row[]): Row[
       .map(normalize).filter(Boolean)
   )];
 
-  return appointments.filter(appointment => {
-    const sourceSector = normalize(appointment.sector);
-    const sectorMatches = scope === 'management' && sectors.length === 0
-      ? true
-      : sectors.some(sector =>
-          sourceSector === sector ||
-          (sector === 'sucesso' && sourceSector === 'sucesso do cliente')
-        );
-    const personMatches = people.size === 0 ||
-      people.has(normalize(appointment.collaborator_name));
-    return sectorMatches && personMatches;
-  });
+  const sourceSector = normalize(sector);
+  const sectorMatches = scope === 'management' && sectors.length === 0
+    ? true
+    : sectors.some(allowed =>
+        sourceSector === allowed ||
+        (allowed === 'sucesso' && sourceSector === 'sucesso do cliente')
+      );
+  const personMatches = people.size === 0 || people.has(normalize(person));
+  return sectorMatches && personMatches;
+}
+
+export function selectRecipientAppointments(rec: Row, appointments: Row[]): Row[] {
+  return appointments.filter(appointment =>
+    recipientScopeMatches(rec, appointment.sector, appointment.collaborator_name)
+  );
 }
