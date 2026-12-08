@@ -118,4 +118,10 @@ test('ambiguous Support surname initials never assign one extension to multiple 
   ['Bruno O.','Bruno O.']
  );
  assert.equal(duplicated.length,1);
+ const exact=supportVoicePeople(
+  [{extension:'2',name:'Bruno Osório',total:2,answered:2,unanswered:0}],
+  ['Bruno O.','Bruno Osório']
+ );
+ assert.equal(exact.length,1);
+ assert.equal(exact[0].extension,'2');
 });
