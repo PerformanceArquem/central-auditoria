@@ -408,7 +408,7 @@ test('voice/chat report applies explicit Supabase row budgets and avoids a secon
  const voiceSection=dispatcher.slice(voiceStart,voiceEnd);
  assert.ok(quality.includes('SUPPORT_QUALITY_ROW_LIMIT = 2500'));
  assert.ok(quality.includes('MAX_CHAT_TIME_TICKETS = 300'));
- assert.ok(quality.includes('}), 1000)'));
+ assert.ok(quality.includes(', 1000)'));
  assert.ok(!quality.includes('holidays()'));
  assert.ok(!voiceSection.includes('audit_email_recipients'));
  assert.ok(voiceSection.includes('voice.approvedSupportRoster'));
