@@ -5,7 +5,7 @@ import {stripTypeScriptTypes} from 'node:module';
 
 const helper=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/audit-email-dispatch/zenvia-voice-report.ts',import.meta.url),'utf8'));
 const report=readFileSync(new URL('../supabase/functions/audit-email-dispatch/voice-chat-report.ts',import.meta.url),'utf8')
- .replace(/^import \\{collectZenviaWindow\\} from ["']\\.\\/zenvia-voice-report\\.ts["'];\\s*/,'');
+ .replace(/^import \{collectZenviaWindow\} from ["']\.\/zenvia-voice-report\.ts["'];\s*/,'');
 const code=helper+'\n'+stripTypeScriptTypes(report);
 const {collectVoiceReport,composeVoiceChat,voiceReportEligible}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 
