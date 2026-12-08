@@ -1,3 +1,4 @@
+import {recipientScopeMatches} from "./recipient-appointment-scope.ts";
 // Read-only collaborator preview: no dispatch, no email or write.
 type R=Record<string,any>;
 type Dependencies={
@@ -38,8 +39,7 @@ export async function dashboardReport(payload:R,deps:Dependencies):Promise<R>{
  if(selected&&!configured.length)throw new Error('Gestor sem setores configurados.');
  const labels=(Array.isArray(selected?.sectors)&&selected.sectors.length?selected.sectors:[selected?.sector]).filter(Boolean);
  const [appointments,holidays]=await Promise.all([deps.source(start,end),deps.holidays()]);
- const allowed=new Set(configured);
- const filtered=appointments.filter(a=>!selected||allowed.has(deps.norm(a.sector)));
+ const filtered=appointments.filter(a=>!selected||recipientScopeMatches(selected,a.sector,a.collaborator_name));
  const records=new Map<string,{collaborator:string;sectors:Set<string>;ticketIds:Set<string>;entries:number;minutes:number}>();
  for(const a of filtered){
   const collaborator=String(a.collaborator_name||'').trim(),sector=String(a.sector||'').trim();
