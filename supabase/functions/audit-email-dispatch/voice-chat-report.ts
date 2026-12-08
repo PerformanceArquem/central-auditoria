@@ -12,11 +12,12 @@ export async function collectVoiceReport(from:string,to:string,env:(name:string)
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||next(from,370)<to)throw Error('Período de voz inválido');
  const fetchWindow=windowFetcher??createZenviaWindowCollector(env);
  const sum:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:0};
- const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
+ const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>(),supportRoster=new Set<string>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
  for(let start=from;start<=to;start=next(start,31)){
   const end=next(start,30)<to?next(start,30):to;
   const body=await fetchWindow(start,end);
   if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
+  for(const name of Array.isArray(body.supportRoster)?body.supportRoster:[]){if(typeof name==='string'&&name.trim())supportRoster.add(name.trim());}
   for(const [target,source]of [[sum,body.summary],[support,body.support?.metrics]]){
    if(!source){if(target===support){supportReady=false;continue;}throw Error('Resumo de voz ausente');}
    for(const key of ['total','inbound','outbound','answered','unanswered','inProgress','unclassified','tmaSamples','tmaMissingSamples']){
@@ -60,7 +61,7 @@ export async function collectVoiceReport(from:string,to:string,env:(name:string)
  sum.queueCalls=queueCalls;
  sum.queueWaitMissingSamples=queueCalls>waitSamples?queueCalls-waitSamples:0;
  sum.queueWaitCoverageComplete=queueReady&&queueCalls>0&&waitSamples===queueCalls;
- return {...sum,supportMetrics:supportReady?support:null,byDay:days,byExtension:[...people.values()].map((p):Row=>({...p,talkCoverageComplete:p.answered>0&&!p.missingTalkSamples})).sort((a,b)=>b.total-a.total),source:'Zenvia Voice',coverageVerified:true};
+ return {...sum,supportMetrics:supportReady?support:null,byDay:days,byExtension:[...people.values()].map((p):Row=>({...p,talkCoverageComplete:p.answered>0&&!p.missingTalkSamples})).sort((a,b)=>b.total-a.total),approvedSupportRoster:[...supportRoster],source:'Zenvia Voice',coverageVerified:true};
 }
 // Department roster is supplied from the existing authorized support-report configuration.
 // Match Movidesk abbreviated surnames to Zenvia full names only when the initial agrees.
