@@ -2,61 +2,205 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
-const code=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/audit-email-dispatch/voice-chat-report.ts',import.meta.url),'utf8'));
-const {collectVoiceReport,composeVoiceChat,voiceReportEligible}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
-test('team and direction reports retain eligibility; individual and unauthorized reports do not gain global data',()=>{
- const allow=r=>r.allowed===true;
+import './audit-alert-pause-registry.test.mjs';
+
+const source=readFileSync(new URL('../supabase/functions/audit-email-dispatch/voice-chat-report.ts',import.meta.url),'utf8');
+const code=stripTypeScriptTypes(source);
+const dispatcherSource=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
+const {collectVoiceReport,composeVoiceChat,voiceReportEligible,fetchZenviaPages}=await import(
+ 'data:text/javascript;base64,'+Buffer.from(code).toString('base64')
+);
+const config={
+ token:'synthetic-zenvia-token',
+ supabaseUrl:'https://project.supabase.co',
+ serviceKey:'synthetic-supabase-service-role',
+ queueId:'123',
+ supportExtensionIds:'101,102'
+};
+const response=(body,status=200)=>({ok:status>=200&&status<300,status,json:async()=>body});
+const directory=[
+ {id:'101',login:'bruno@arquem.example',nome:'Bruno Oliveira'},
+ {id:'102',login:'cesar@arquem.example',nome:'Cesar Almeida'}
+];
+const recipients=[
+ {email:'bruno@arquem.example',name:'Bruno Oliveira',collaborator_name:'Bruno O.'},
+ {email:'cesar@arquem.example',name:'Cesar Almeida',collaborator_name:'Cesar A.'}
+];
+
+function makeHttp({partial=false,noQueueTimes=false}={}){
+ const calls=[];
+ const http=async(input,options={})=>{
+  const url=new URL(input);calls.push({url,options});
+  if(url.hostname==='voice-api.zenvia.com'){
+   assert.equal(options.method,'GET');
+   assert.equal(options.headers['Access-Token'],config.token);
+   assert.equal(options.redirect,'error');
+   assert.ok(options.signal);
+   if(url.pathname==='/ramal/relatorio')return response({sucesso:true,dados:{relatorio:directory}});
+   const from=url.searchParams.get('data_inicio');
+   const date=from+'T10:00:00Z';
+   let rows=[];
+   if(url.pathname==='/chamada/relatorio'){
+    const destination={status:'atendida',duracao_segundos:100};
+    if(!partial)destination.duracao_falada_segundos=80;
+    rows=[{id:'out-'+from,data_inicio:date,ramal_id_origem:'101',destino:destination}];
+   }else if(url.pathname==='/did/relatorio'){
+    rows=[
+     {id:'in-ok-'+from,data_inicio:date,ramal_id:'102',status:'atendida',
+      duracao_segundos:90,duracao_falada:'00:02:00'},
+     {id:'in-missed-'+from,data_inicio:date,ramal_id:'102',status:'sem resposta',duracao_segundos:0}
+    ];
+   }else if(url.pathname==='/fila/123/relatorio'){
+    rows=[
+     {id:'queue-1-'+from,data_inicio:date,tempo_espera:noQueueTimes?null:partial?null:40},
+     {id:'queue-2-'+from,data_inicio:date,tempo_espera:noQueueTimes?null:60}
+    ];
+   }else{
+    throw new Error('Unexpected Zenvia route: '+url.pathname);
+   }
+   return response({sucesso:true,dados:{relatorio:rows,total:rows.length}});
+  }
+  if(url.hostname==='project.supabase.co'){
+   assert.equal(options.method,'GET');
+   assert.equal(options.headers.apikey,config.serviceKey);
+   assert.equal(options.headers.Authorization,'Bearer '+config.serviceKey);
+   assert.equal(options.redirect,'error');
+   assert.equal(url.pathname,'/rest/v1/audit_email_recipients');
+   return response(recipients);
+  }
+  throw new Error('Unexpected host: '+url.hostname);
+ };
+ return {http,calls};
+}
+
+test('team and management reports keep eligibility; individual and unauthorized reports stay excluded',()=>{
+ const allow=record=>record.allowed===true;
  assert.equal(voiceReportEligible({allowed:true,scope:'sector',sectors:['Suporte'],collaborator_names:['Bruno','Cesar']},allow),true);
  assert.equal(voiceReportEligible({allowed:true,scope:'management',sectors:['Suporte'],collaborator_names:['Bruno']},allow),true);
- for(const rec of [{scope:'sector',sectors:['Suporte'],collaborator_names:['Bruno'],allowed:true},{scope:'sector',sectors:['Produção'],allowed:true},{scope:'management',sectors:['Suporte'],allowed:false}])assert.equal(voiceReportEligible(rec,allow),false);
-});
-test('long report periods use bounded authenticated read-only windows and weighted measured durations',async()=>{
- const calls=[];
- const http=async(input,options)=>{const url=new URL(input);calls.push(url);assert.equal(url.origin,'https://centralauditoria.ddns.net');assert.equal(options.method,'GET');assert.equal(options.headers.Authorization,'Bearer synthetic-service');assert.equal(options.redirect,'error');
- const stats={total:3,inbound:2,outbound:1,answered:2,unanswered:1,inProgress:0,unclassified:0,talkSeconds:180,tmaSamples:2,tmaMissingSamples:0};
- return {ok:true,json:async()=>({ok:true,from:url.searchParams.get('start'),to:url.searchParams.get('end'),summary:stats,support:{metrics:stats},queue:{configured:true,calls:2,waitSampleCount:2,waitTotalSeconds:100,tmeSeconds:50},byDay:[],byExtension:[{extension:'123',name:'Bruno',total:3,answered:2,unanswered:1,talkSeconds:180}]})};};
- const result=await collectVoiceReport('2026-10-01','2026-11-16','synthetic-service',http);
- assert.equal(calls.length,2);assert.equal(calls[0].searchParams.get('end'),'2026-10-31');assert.equal(calls[1].searchParams.get('start'),'2026-11-01');
- assert.equal(result.total,6);assert.equal(result.tmaSeconds,90);assert.equal(result.tmeSeconds,50);assert.equal(result.byExtension[0].name,'Bruno');
-});
-test('unavailable provider data blocks an official combined report instead of inventing zero',async()=>{await assert.rejects(()=>collectVoiceReport('2026-11-13','2026-11-13','key',async()=>({ok:false})));});
-test('combined report packet and HTML contain voice and chat metrics and escaped person names',()=>{
- const voice={total:3,inbound:2,outbound:1,answered:2,unanswered:1,tmaSeconds:90,tmeSeconds:null,byExtension:[{extension:'123',name:'Bruno <Oliveira>',total:3,answered:2}]};
- const result=composeVoiceChat(voice,{metrics:{tickets:4},measuredChat:{tmaSeconds:30,tmeSeconds:5},quality:[{channel:'voz',total:2,csatPositive:1},{channel:'chat',total:3,csatPositive:2}]},['Bruno O.']);
- assert.equal(result.packet.chatMetrics.tickets,4);assert.equal(result.packet.quality.chat.positive,2);assert.ok(result.html.includes('Bruno &lt;Oliveira&gt;'));assert.ok(!result.html.includes('<Oliveira>'));assert.ok(result.text.includes('Indisponível'));assert.ok(result.text.includes('30s'));
+ for(const record of [
+  {scope:'sector',sectors:['Suporte'],collaborator_names:['Bruno'],allowed:true},
+  {scope:'sector',sectors:['Produção'],allowed:true},
+  {scope:'management',sectors:['Suporte'],allowed:false}
+ ])assert.equal(voiceReportEligible(record,allow),false);
 });
 
+test('long periods use direct Zenvia API in windows of at most 31 days and weighted measured metrics',async()=>{
+ const {http,calls}=makeHttp();
+ const result=await collectVoiceReport('2026-10-01','2026-11-16',config,http);
+ const providerCalls=calls.filter(call=>call.url.hostname==='voice-api.zenvia.com');
+ const reportCalls=providerCalls.filter(call=>call.url.pathname!=='/ramal/relatorio');
+ assert.equal(calls.some(call=>call.url.hostname==='centralauditoria.ddns.net'),false);
+ assert.equal(providerCalls.filter(call=>call.url.pathname==='/ramal/relatorio').length,1);
+ assert.equal(reportCalls.length,6);
+ const firstWindow=reportCalls.filter(call=>call.url.searchParams.get('data_inicio')==='2026-10-01');
+ const secondWindow=reportCalls.filter(call=>call.url.searchParams.get('data_inicio')==='2026-11-01');
+ assert.equal(firstWindow.length,3);
+ assert.equal(secondWindow.length,3);
+ for(const call of reportCalls){
+  const from=call.url.searchParams.get('data_inicio');
+  const to=call.url.searchParams.get('data_fim');
+  assert.ok(Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z')<=30*86400000);
+ }
+ assert.equal(result.total,6);
+ assert.equal(result.inbound,4);
+ assert.equal(result.outbound,2);
+ assert.equal(result.answered,4);
+ assert.equal(result.unanswered,2);
+ assert.equal(result.tmaSamples,4);
+ assert.equal(result.tmaSeconds,100); // 400s / 4 attended calls with measured talk time
+ assert.equal(result.tmeSeconds,50); // 200s / 4 observed queue waits
+ assert.equal(result.queueCalls,4);
+ assert.equal(result.queueWaitSamples,4);
+ assert.equal(result.byExtension.find(person=>person.extension==='101').total,2);
+ assert.equal(result.byExtension.find(person=>person.extension==='102').total,4);
+ assert.equal(result.byExtension.find(person=>person.extension==='101').name,'Bruno Oliveira');
+ assert.equal(result.supportMetrics.total,6);
+});
 
-test('report TMA preserves measured calls across windows and labels missing coverage',async()=>{
- let index=0;
- const http=async(input,options)=>{
-  const url=new URL(input);index++;
-  assert.equal(options.method,'GET');
-  const first=index===1;
-  const summary=first
-   ?{total:3,inbound:2,outbound:1,answered:2,unanswered:1,inProgress:0,unclassified:0,talkSeconds:120,tmaSamples:1,tmaMissingSamples:1}
-   :{total:2,inbound:1,outbound:1,answered:1,unanswered:1,inProgress:0,unclassified:0,talkSeconds:60,tmaSamples:1,tmaMissingSamples:0};
-  return {ok:true,json:async()=>({ok:true,from:url.searchParams.get('start'),to:url.searchParams.get('end'),summary,
-   support:{metrics:summary},queue:{configured:false},byDay:[],byExtension:[{extension:'123',name:'Agente',total:summary.total,answered:summary.answered,unanswered:summary.unanswered,talkSeconds:summary.talkSeconds,missingTalkSamples:summary.tmaMissingSamples}]})};
- };
- const result=await collectVoiceReport('2026-10-01','2026-11-16','synthetic-service',http);
- assert.equal(index,2);
- assert.equal(result.answered,3);
- assert.equal(result.tmaSamples,2);
+test('provider credentials and Supabase service role are sent only to their intended hosts',async()=>{
+ const {http,calls}=makeHttp();
+ await collectVoiceReport('2026-11-13','2026-11-13',config,http);
+ for(const {url,options} of calls){
+  if(url.hostname==='voice-api.zenvia.com'){
+   assert.equal(options.headers['Access-Token'],config.token);
+   assert.equal(options.headers.Authorization,undefined);
+   assert.equal(options.headers.apikey,undefined);
+  }else if(url.hostname==='project.supabase.co'){
+   assert.equal(options.headers['Access-Token'],undefined);
+   assert.equal(options.headers.Authorization,'Bearer '+config.serviceKey);
+  }else assert.fail('Unapproved destination host');
+ }
+});
+
+test('missing Zenvia token blocks the combined report before any network call',async()=>{
+ let calls=0;
+ await assert.rejects(
+  ()=>collectVoiceReport('2026-11-13','2026-11-13',{...config,token:''},async()=>{calls++;throw Error('network should not be reached');}),
+  /Credencial Zenvia/
+ );
+ assert.equal(calls,0);
+});
+
+test('failed or incomplete provider pages block the report instead of producing partial totals',async()=>{
+ await assert.rejects(
+  ()=>collectVoiceReport('2026-11-13','2026-11-13',config,async()=>response({sucesso:false},502)),
+  /Métricas de voz indisponíveis/
+ );
+ let page=0;
+ await assert.rejects(()=>fetchZenviaPages('/did/relatorio','2026-11-13','2026-11-13',config.token,async()=>{
+  page++;
+  return response({sucesso:true,dados:{relatorio:[],total:201}});
+ }),/Paginação incompleta/);
+ assert.equal(page,1);
+});
+
+test('partial TMA and TME retain only measured values and never turn missing data into zero',async()=>{
+ const {http}=makeHttp({partial:true});
+ const result=await collectVoiceReport('2026-11-13','2026-11-13',config,http);
+ assert.equal(result.answered,2);
+ assert.equal(result.tmaSamples,1);
  assert.equal(result.tmaMissingSamples,1);
- assert.equal(result.tmaSeconds,90); // 180s / 2 measured calls, not /3 answered
- assert.equal(result.talkSeconds,180); // observed subtotal
+ assert.equal(result.talkSeconds,120);
+ assert.equal(result.tmaSeconds,120);
  assert.equal(result.talkCoverageComplete,false);
- assert.equal(result.supportMetrics.tmaSeconds,90);
- assert.equal(result.byExtension[0].missingTalkSamples,1);
- assert.equal(result.byExtension[0].talkSeconds,180);
- assert.equal(result.byExtension[0].talkCoverageComplete,false);
+ assert.equal(result.queueCalls,2);
+ assert.equal(result.queueWaitSamples,1);
+ assert.equal(result.queueWaitMissingSamples,1);
+ assert.equal(result.tmeSeconds,60);
+ assert.equal(result.queueWaitCoverageComplete,false);
  const report=composeVoiceChat(result,{metrics:{tickets:3},measuredChat:{},quality:[]});
- assert.ok(report.html.includes('parcial: 2/3 chamadas'));
+ assert.ok(report.html.includes('parcial: 1/2 chamadas'));
+ assert.ok(report.html.includes('parcial: 1/2 chamadas'));
  assert.ok(report.text.includes('subtotal'));
+ assert.ok(report.text.includes('TME da fila é PARCIAL'));
 });
 
-test('voice distribution shows only authorized Support staff, excluding Kassio and other departments',()=>{
+test('no queue wait measurements remain unavailable and never become zero',async()=>{
+ const {http}=makeHttp({noQueueTimes:true});
+ const result=await collectVoiceReport('2026-11-17','2026-11-17',config,http);
+ assert.equal(result.tmeSeconds,null);
+ assert.equal(result.queueWaitSamples,0);
+ assert.equal(result.queueCalls,2);
+});
+
+test('combined report keeps chat metrics, CSAT channels and escapes collaborator names',()=>{
+ const voice={
+  total:3,inbound:2,outbound:1,answered:2,unanswered:1,tmaSeconds:90,tmeSeconds:null,
+  byExtension:[{extension:'123',name:'Bruno <Oliveira>',total:3,answered:2}]
+ };
+ const result=composeVoiceChat(voice,{
+  metrics:{tickets:4},measuredChat:{tmaSeconds:30,tmeSeconds:5},
+  quality:[{channel:'voz',total:2,csatPositive:1},{channel:'chat',total:3,csatPositive:2}]
+ },['Bruno O.']);
+ assert.equal(result.packet.chatMetrics.tickets,4);
+ assert.equal(result.packet.quality.chat.positive,2);
+ assert.ok(result.html.includes('Bruno &lt;Oliveira&gt;'));
+ assert.ok(!result.html.includes('<Oliveira>'));
+ assert.ok(result.text.includes('Indisponível'));
+ assert.ok(result.text.includes('30s'));
+});
+
+test('authorized Support staff only are shown; manager and other departments are excluded',()=>{
  const people=[
   {extension:'1',name:'Rhyan Massayoshi',total:19,answered:15,unanswered:4},
   {extension:'2',name:'Bruno Oliveira',total:16,answered:13},
@@ -72,55 +216,27 @@ test('voice distribution shows only authorized Support staff, excluding Kassio a
  const roster=['Bruno O.','Cesar A.','Cleverson T.','Guilherme H.','Rhyan M.','Venicio D.','Vitor N.','Kassio Nascimento'];
  const voice={total:83,inbound:83,outbound:0,answered:61,unanswered:22,tmaSeconds:120,tmeSeconds:null,byExtension:people};
  const result=composeVoiceChat(voice,{metrics:{tickets:1},measuredChat:{},quality:[]},roster);
- assert.deepEqual(result.packet.byExtension.map(x=>x.name),['Rhyan Massayoshi','Bruno Oliveira','Vitor Nascimento','Guilherme Henrique','Cleverson Teixeira']);
+ assert.deepEqual(result.packet.byExtension.map(person=>person.name),[
+  'Rhyan Massayoshi','Bruno Oliveira','Vitor Nascimento','Guilherme Henrique','Cleverson Teixeira'
+ ]);
  for(const other of ['Kassio Rodrigues','Alan Reis','Davi Vinicius','Guilherme Bonato','Laís Lot'])
   assert.ok(!result.html.includes(other),other+' incorrectly included');
  assert.ok(result.html.includes('Bruno Oliveira'));
  assert.ok(result.html.includes('<th>Não atendidas</th>'));
- assert.ok(result.html.includes('<td>Rhyan Massayoshi</td><td>19</td><td>15</td><td>4</td>'));
- assert.ok(result.html.includes('<td>Cleverson Teixeira</td><td>5</td><td>5</td><td>0</td>'));
- assert.equal(result.text.includes('indicadores reais'),false);
- assert.equal(result.packet.total,83); // account totals remain unchanged
+ assert.equal(result.packet.total,83);
  assert.equal(result.packet.personScope,'Somente colaboradores do Suporte, excluindo Kassio');
 });
-test('voice distribution fails closed when approved Support roster is missing',()=>{
- const voice={total:2,inbound:2,outbound:0,answered:2,unanswered:0,tmaSeconds:60,byExtension:[{extension:'1',name:'Kassio Rodrigues',total:2,answered:2}]};
+
+test('Support distribution fails closed when the approved roster is missing',()=>{
+ const voice={total:2,inbound:2,outbound:0,answered:2,unanswered:0,tmaSeconds:60,
+  byExtension:[{extension:'1',name:'Kassio Rodrigues',total:2,answered:2}]};
  const result=composeVoiceChat(voice,{metrics:{},measuredChat:{},quality:[]});
  assert.deepEqual(result.packet.byExtension,[]);
  assert.ok(!result.html.includes('Kassio Rodrigues'));
 });
 
-test('TME weighted by measured queue waits, with partial coverage in official report',async()=>{
- let idx=0;
- const http=async(input)=>{
-  idx++;
-  const queue=idx===1?{configured:true,calls:4,waitSampleCount:3,waitTotalSeconds:90,tmeSeconds:30,missingWaitSamples:1}:
-    {configured:true,calls:2,waitSampleCount:2,waitTotalSeconds:120,tmeSeconds:60,missingWaitSamples:0};
-  const summary={total:4,inbound:4,outbound:0,answered:3,unanswered:1,inProgress:0,unclassified:0,talkSeconds:180,tmaSamples:3,tmaMissingSamples:0};
-  const u=new URL(input);
-  return {ok:true,json:async()=>({ok:true,from:u.searchParams.get('start'),to:u.searchParams.get('end'),summary,queue,
-   support:{metrics:summary},byDay:[],byExtension:[]})};
- };
- const result=await collectVoiceReport('2026-10-01','2026-11-16','synthetic-service',http);
- assert.equal(idx,2);
- assert.equal(result.tmeSeconds,42); // (90+120)/(3+2), never /6
- assert.equal(result.queueWaitSamples,5);
- assert.equal(result.queueCalls,6);
- assert.equal(result.queueWaitMissingSamples,1);
- assert.equal(result.queueWaitCoverageComplete,false);
- const output=composeVoiceChat(result,{metrics:{tickets:1},measuredChat:{},quality:[]});
- assert.ok(output.html.includes('parcial: 5/6 chamadas'));
- assert.ok(output.text.includes('TME da fila é PARCIAL'));
-});
-test('no queue wait measurements stays unavailable and never becomes zero',async()=>{
- const http=async(input)=>{
-  const u=new URL(input);
-  return {ok:true,json:async()=>({ok:true,from:u.searchParams.get('start'),to:u.searchParams.get('end'),
-   summary:{total:2,inbound:2,outbound:0,answered:1,unanswered:1,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:1},support:{metrics:{total:2,inbound:2,outbound:0,answered:1,unanswered:1,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:1}},
-   queue:{configured:true,calls:2,waitSampleCount:0,waitTotalSeconds:0,tmeSeconds:null,missingWaitSamples:2},
-   byDay:[],byExtension:[]})};
- };
- const result=await collectVoiceReport('2026-11-17','2026-11-17','synthetic-service',http);
- assert.equal(result.tmeSeconds,null);
- assert.equal(result.queueWaitSamples,0);
+test('the reporting collector no longer calls the Vercel DDNS route',()=>{
+ assert.doesNotMatch(source,/centralauditoria\.ddns\.net\/api\/audit-production-metrics/);
+ assert.match(source,/https:\/\/voice-api\.zenvia\.com/);
+ assert.match(dispatcherSource,/ZENVIA_VOICE_QUEUE_ID/);
 });

@@ -971,9 +971,16 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
 }
 
 async function voiceChatSection(rec:R,from:string,to:string){
+ // Secrets are read server-side; Zenvia and Supabase credentials stay on their own hosts.
  if(!voiceReportEligible(rec,canReceiveCsat))return null;
  const [voice,chatResponse]=await Promise.all([
-  collectVoiceReport(from,to,E('SUPABASE_SERVICE_ROLE_KEY')),
+  collectVoiceReport(from,to,{
+    token:E('ZENVIA_VOICE_ACCESS_TOKEN'),
+    supabaseUrl:E('SUPABASE_URL'),
+    serviceKey:E('SUPABASE_SERVICE_ROLE_KEY'),
+    queueId:E('ZENVIA_VOICE_QUEUE_ID'),
+    supportExtensionIds:E('ZENVIA_SUPPORT_EXTENSION_IDS')
+   }),
   supportQualityMetrics({from,to})
  ]);
  const chat=await chatResponse.json();if(chat.ok!==true)throw Error('Métricas do chat indisponíveis');
