@@ -1,5 +1,7 @@
 type Row = Record<string, any>;
 type Env = (name: string) => string;
+type DirectoryData = { names: Map<string, string>; supportNames: string[] };
+const emptyDirectory = (): DirectoryData => ({ names: new Map<string, string>(), supportNames: [] });
 const BASE = "https://voice-api.zenvia.com";
 const PAGE = 200;
 const MAX_PAGES = 20;
@@ -37,7 +39,7 @@ const requestJson = async (url: URL | string, headers: Record<string, string>, h
   if (!response.ok) throw new Error("Consulta Zenvia indisponível (HTTP " + response.status + ")");
   return await response.json();
 };
-async function extensionNames(base: string, key: string, token: string, http: typeof fetch) {
+async function extensionNames(base: string, key: string, token: string, http: typeof fetch): Promise<DirectoryData> {
   const headers = { apikey: key, Authorization: "Bearer " + key };
   const recipientsPromise = requestJson(
     base + "/rest/v1/audit_email_recipients?select=email,collaborator_name,collaborator_names,sector,active&sector=eq.Suporte&active=eq.true&limit=50",
@@ -100,13 +102,13 @@ async function extensionNames(base: string, key: string, token: string, http: ty
     const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\p{L}/gu, (letter: string) => letter.toUpperCase());
     if (label || fallback) names.set(id, (label || fallback).replace(/[\r\n\t]/g, " ").slice(0, 80));
   }
-  return names;
+  return { names, supportNames: [...new Set(supportNames)] };
 }
 
 /** Read-only Zenvia aggregation for one inclusive window of at most 31 calendar days. */
 export async function collectZenviaWindow(
   from: string, to: string, env: Env, http: typeof fetch = fetch,
-  directoryNames?: Promise<Map<string, string>>
+  directoryNames?: Promise<DirectoryData>
 ) {
   const startMs = Date.parse(from + "T12:00:00Z");
   const endMs = Date.parse(to + "T12:00:00Z");
@@ -263,15 +265,16 @@ export async function collectZenviaWindow(
     summary.tmeSeconds = queue.tmeSeconds;
   }
 
-  const names = supportSet
-    ? await (directoryNames ?? extensionNames(base, key, token, http).catch(() => new Map<string, string>()))
-    : new Map<string, string>();
-  for (const person of extensions.values()) person.name = names.get(person.extension) || "Nome não cadastrado";
+  const directory = supportSet
+    ? await (directoryNames ?? extensionNames(base, key, token, http).catch(() => emptyDirectory()))
+    : emptyDirectory();
+  for (const person of extensions.values()) person.name = directory.names.get(person.extension) || "Nome não cadastrado";
   return {
     ok: true, provider: "Zenvia Voice", from, to,
     summary,
     support: { configured: !!supportSet, scope: supportSet ? "Ramais do Suporte homologados" : "Não homologado",
       metrics: supportSet ? supportMetrics : null },
+    supportRoster: directory.supportNames,
     queue,
     byDay: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
     // Only emit explicitly configured Support extensions for the individual Support report.
@@ -292,7 +295,7 @@ export async function collectZenviaWindow(
  * No module-global cache is used, so roster changes are visible on the next run.
  */
 export function createZenviaWindowCollector(env: Env, http: typeof fetch = fetch) {
-  let directoryNames: Promise<Map<string, string>> | undefined;
+  let directoryNames: Promise<DirectoryData> | undefined;
   return async (from: string, to: string) => {
     const configured = String(env("ZENVIA_SUPPORT_EXTENSION_IDS") || "").trim();
     if (configured && !directoryNames) {
@@ -302,9 +305,9 @@ export function createZenviaWindowCollector(env: Env, http: typeof fetch = fetch
       const token = env("ZENVIA_VOICE_ACCESS_TOKEN");
       if (base && key && token) {
         directoryNames = extensionNames(base, key, token, http)
-          .catch(() => new Map<string, string>());
+          .catch(() => emptyDirectory());
       } else {
-        directoryNames = Promise.resolve(new Map<string, string>());
+        directoryNames = Promise.resolve(emptyDirectory());
       }
     }
     return collectZenviaWindow(from, to, env, http, directoryNames);
