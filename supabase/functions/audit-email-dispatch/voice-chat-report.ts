@@ -106,7 +106,8 @@ export async function collectZenviaPeriod(from:string,to:string,config:VoiceRepo
  const summary:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,durationSeconds:0,talkSeconds:0,tmaSeconds:null,tmeSeconds:null,unclassified:0,inProgress:0};
  const seen=new Set<string>();let validTalkSamples=0,missingTalkSamples=0;
  const supportMetrics:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,inProgress:0,unclassified:0,talkSeconds:0,tmaSeconds:null,tmaSamples:0,tmaMissingSamples:0};
- for(const [direction,list] of [['outbound',outbound],['inbound',inbound]] as [string,Row[]][]){
+ const directions:[string,Row[]][]=[['outbound',outbound],['inbound',inbound]];
+ for(const [direction,list] of directions){
   for(const call of list){
    const identity=String(call.id??'');
    if(identity){const key=direction+':'+identity;if(seen.has(key))continue;seen.add(key);}
