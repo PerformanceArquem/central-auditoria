@@ -10,6 +10,8 @@ async function loadTs(path, exportName) {
 }
 
 const buildComparisons = await loadTs('../supabase/functions/audit-email-dispatch/report-comparisons.ts', 'buildComparisons');
+const indexSource = readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts', import.meta.url), 'utf8');
+const comparisonsSource = readFileSync(new URL('../supabase/functions/audit-email-dispatch/report-comparisons.ts', import.meta.url), 'utf8');
 const canReceiveCsat = await loadTs('../supabase/functions/audit-email-dispatch/email-visuals.ts', 'canReceiveCsat');
 const forecastReportEligible = await loadTs('../supabase/functions/audit-email-dispatch/forecast-variance.ts', 'forecastReportEligible');
 
@@ -76,6 +78,12 @@ test('out-of-scope Support, Production and Commercial appointments do not affect
   );
   assert.deepEqual(allowed.sectors,withoutOtherSectors.sectors);
   assert.deepEqual(allowed.monthly,withoutOtherSectors.monthly);
+});
+
+test('ticket alerts and comparisons both call the shared recipient scope policy', () => {
+  assert.ok(indexSource.includes('if(!recipientScopeMatches(rec,sector,owner))continue;'));
+  assert.ok(comparisonsSource.includes('import {recipientScopeMatches} from "./recipient-appointment-scope.ts";'));
+  assert.ok(comparisonsSource.includes('recipientScopeMatches(rec,sector,owner)'));
 });
 
 test('Keila Support balancete does not silently gain the separate CSAT permission', () => {
