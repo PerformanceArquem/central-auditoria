@@ -172,6 +172,8 @@ test('Worker Static Assets invokes the API router only for API paths and uses an
   const worker = read('../workers/index.js');
   const docs = read('../ops/CLOUDFLARE_WORKER_MIGRATION.md');
   assert.match(config,/directory = "\.\/cloudflare-preview"/);
+  assert.match(config,/cpu_ms = 10/);
+  assert.match(config,/subrequests = 20/);
   assert.match(config,/run_worker_first = \["\/api\/\*"\]/);
   assert.match(worker,/\['\/api\/auth', authRoute\]/);
   assert.match(worker,/\['\/api\/public-config', publicConfigRoute\]/);
