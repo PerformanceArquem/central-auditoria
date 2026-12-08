@@ -1,0 +1,19 @@
+name = "central-auditoria-worker-homologacao"
+main = "./workers/index.js"
+compatibility_date = "2026-12-08"
+
+[assets]
+directory = "./cloudflare-preview"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Configure this binding only after the Cloudflare account is connected and
+# a unique positive integer namespace ID is confirmed for that account.
+# Rate Limiting is approximate per location; it is NOT a strict global quota.
+#
+# [[ratelimits]]
+# name = "MOVIDESK_RATE_LIMIT"
+# namespace_id = "REPLACE_WITH_UNIQUE_ACCOUNT_INTEGER"
+# [ratelimits.simple]
+# limit = 2
+# period = 60
