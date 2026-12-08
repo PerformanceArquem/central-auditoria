@@ -7,6 +7,7 @@ export type VoiceReportConfig={
  supportExtensionIds?:string;
 };
 // Read-only collection runs inside Supabase; no Vercel proxy is used.
+// Provider pagination and reporting windows are bounded to keep each request finite.
 const VOICE_API='https://voice-api.zenvia.com';
 const PAGE=200,MAX_PAGES=20,MAX_PROVIDER_DAYS=31;
 const next=(day:string,n:number)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
