@@ -40,7 +40,7 @@ const requestJson = async (url: URL | string, headers: Record<string, string>, h
 async function extensionNames(base: string, key: string, token: string, http: typeof fetch) {
   const headers = { apikey: key, Authorization: "Bearer " + key };
   const recipientsPromise = requestJson(
-    base + "/rest/v1/audit_email_recipients?select=email,name,collaborator_name&limit=500",
+    base + "/rest/v1/audit_email_recipients?select=email,name,collaborator_name,collaborator_names,sector,active&sector=eq.Suporte&active=eq.true&limit=500",
     headers, http
   ).catch(() => null);
   const directoryRows: Row[] = [];
@@ -70,17 +70,33 @@ async function extensionNames(base: string, key: string, token: string, http: ty
   }
   if (!complete) throw new Error("Cadastro de ramais excede o limite seguro de paginação");
   const recipients = await recipientsPromise;
+  const supportNames = Array.isArray(recipients) ? recipients.flatMap((item: Row) => {
+    if (String(item.sector || "").trim().toLowerCase() !== "suporte" || item.active !== true) return [];
+    const values = [
+      ...(Array.isArray(item.collaborator_names) ? item.collaborator_names : []),
+      item.collaborator_name
+    ];
+    return values.filter((value: unknown): value is string =>
+      typeof value === "string" && value.trim().length > 0
+    );
+  }) : [];
+  const canonicalPerson = (value: unknown) => String(value || "").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const names = new Map<string, string>();
   for (const row of directoryRows) {
     const id = String(row.id || "");
-    if (!/^\d{1,12}$/.test(id)) continue;
+    if (!/^\\d{1,12}$/.test(id)) continue;
     const login = String(row.login || "").trim().toLowerCase();
     const person = Array.isArray(recipients) ? recipients.find((item: Row) =>
       String(item.email || "").trim().toLowerCase() === login) : null;
+    const loginKey = canonicalPerson(login.split("@")[0]);
+    // Only an exact normalized match maps a Zenvia login to the approved Support roster.
+    // Nicknames and partial-name guesses are deliberately not used.
+    const rosterName = supportNames.find(name => canonicalPerson(name) === loginKey);
     const label = String(row.nome || row.nome_exibicao || row.name ||
-      person?.collaborator_name || person?.name || "").trim();
-    const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\p{L}/gu, (letter: string) => letter.toUpperCase());
-    if (label || fallback) names.set(id, (label || fallback).replace(/[\r\n\t]/g, " ").slice(0, 80));
+      rosterName || person?.collaborator_name || person?.name || "").trim();
+    const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\p{L}/gu, (letter: string) => letter.toUpperCase());
+    if (label || fallback) names.set(id, (label || fallback).replace(/[\\r\\n\\t]/g, " ").slice(0, 80));
   }
   return names;
 }
