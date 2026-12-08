@@ -12,6 +12,7 @@ on:
       - 'tests/cloudflare-movidesk.test.mjs'
       - 'tests/cloudflare-forecast-variances.test.mjs'
       - 'tests/cloudflare-ticket-lookup.test.mjs'
+      - 'tests/cloudflare-movidesk-client.test.mjs'
       - '.github/workflows/validate-cloudflare-preview.yml'
   pull_request:
     paths:
@@ -25,6 +26,7 @@ on:
       - 'tests/cloudflare-movidesk.test.mjs'
       - 'tests/cloudflare-forecast-variances.test.mjs'
       - 'tests/cloudflare-ticket-lookup.test.mjs'
+      - 'tests/cloudflare-movidesk-client.test.mjs'
       - '.github/workflows/validate-cloudflare-preview.yml'
 permissions:
   contents: read
@@ -38,7 +40,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/cloudflare-preview-static.test.mjs tests/cloudflare-pages-auth.test.mjs tests/cloudflare-movidesk.test.mjs tests/cloudflare-forecast-variances.test.mjs tests/cloudflare-ticket-lookup.test.mjs
+      - run: node --test tests/cloudflare-preview-static.test.mjs tests/cloudflare-pages-auth.test.mjs tests/cloudflare-movidesk.test.mjs tests/cloudflare-forecast-variances.test.mjs tests/cloudflare-ticket-lookup.test.mjs tests/cloudflare-movidesk-client.test.mjs
       - name: Smoke-test Cloudflare Pages locally without secrets
         shell: bash
         run: |
