@@ -959,7 +959,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
 async function voiceChatSection(rec:R,from:string,to:string){
  if(!voiceReportEligible(rec,canReceiveCsat))return null;
  const [voice,chatResponse]=await Promise.all([
-  collectVoiceReport(from,to,E('SUPABASE_SERVICE_ROLE_KEY')),
+  collectVoiceReport(from,to,E),
   supportQualityMetrics({from,to})
  ]);
  const chat=await chatResponse.json();if(chat.ok!==true)throw Error('Métricas do chat indisponíveis');
