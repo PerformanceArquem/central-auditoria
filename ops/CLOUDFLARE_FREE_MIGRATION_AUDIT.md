@@ -45,7 +45,7 @@ Configuração confirmada pela API Cloudflare em 08/12/2026:
 - Comentários automáticos em PR desativados.
 - O deployment atual é ambiente `preview`, build e deploy concluídos com sucesso.
 - O projeto informa `uses_functions=false`: esta entrega é somente estática e não contém Pages Functions/Worker.
-- Lista de deployments consultada em 08/12/2026: **12 registros de preview**; 1 deployment concluído com sucesso e 11 registros ignorados por `path_config` (alterações fora de `cloudflare-preview/*`); **0 deployments de produção**. O alias funcional permanece vinculado ao deployment concluído.
+- Lista de deployments consultada em 08/12/2026: **14 registros de preview**; 1 deployment concluído com sucesso e 13 registros ignorados por `path_config` (alterações fora de `cloudflare-preview/*`); **0 deployments de produção**. O alias funcional permanece vinculado ao deployment concluído.
 - Nenhuma variável de ambiente foi configurada no Pages.
 
 ## Proteção da prévia
@@ -105,7 +105,7 @@ A comparação foi feita entre o `index.html` atual da aplicação, os handlers 
 
 Observações relevantes:
 - O login atual da aplicação usa `client.auth.signInWithPassword` após carregar `/api/public-config`. O POST de `/api/auth` verifica uma identidade Google específica, igual à regra já existente em `api/_session.js`; o código atual do navegador não o chama diretamente. Não trocar o login atual por esse endpoint sem uma alteração funcional separada e revisão de autenticação.
-- O handler Movidesk do Worker mantém os seis parâmetros permitidos, paginação máxima de 100 linhas e offset até 1.000.000. Diferentemente do handler Vercel, ele não repete a chamada ao provedor dentro do Worker. A sincronização principal do navegador já espera 20 segundos e tenta novamente em HTTP 429 até seis tentativas; a varredura histórica interrompe em 429. Essa diferença deve ser validada com volume sintético antes de liberar a sincronização real.
+- O handler Movidesk do Worker mantém os seis parâmetros permitidos, paginação máxima de 100 linhas e offset até 1.000.000. Diferentemente do handler Vercel antigo, ele não repete a chamada ao provedor dentro do Worker. O frontend desta branch interrompe a sincronização principal no primeiro HTTP 429, sem repetir automaticamente a página; a varredura histórica também aborta em 429. O comportamento reduz consumo e protege a cota.
 - As rotas administrativas mantêm a ACL de `admin` ativo e exigem bindings de rate limit. As respostas administrativas têm limite de 1 MB e continuam sem cache.
 - A verificação estrutural de contratos foi adicionada em `tests/cloudflare-frontend-contract.test.mjs` e ao workflow `Validate isolated Cloudflare preview`.
 
@@ -174,8 +174,9 @@ Não executar SQL ou alterar Edge Functions para esse redesenho sem ambiente iso
 
 ## Testes e validações conhecidos
 
-- Suíte Cloudflare anterior: 53 testes aprovados, zero falhas — run 48134671512.
-- Nova verificação de contratos do frontend adicionada em `tests/cloudflare-frontend-contract.test.mjs`; a execução do workflow para essa mudança está pendente nesta revisão.
+- Suíte Cloudflare completa: **61 testes aprovados, 0 falhas** — [run 48137186193](https://github.com/PerformanceArquem/central-auditoria/actions/runs/48137186193).
+- Smoke test local do Pages estático e smoke test do Worker Static Assets: ambos aprovados.
+- A suíte verifica contratos de APIs, dependências estáticas, allowlist e comportamento fail-closed sem secrets.
 - Os testes usam dados sintéticos. Não equivalem a validação visual final de relatórios PDF/XLSX nem a homologação da aplicação operacional completa.
 
 ## Próximas etapas seguras
