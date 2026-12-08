@@ -50,9 +50,11 @@ jobs:
           done
           if [ "$ready" != true ]; then cat /tmp/cloudflare-pages.log; exit 1; fi
           grep -q 'Prévia dos balancetes' /tmp/cloudflare-home.html
+          grep -q 'Recurso não disponível nesta prévia' cloudflare-preview/404.html
           status=$(curl -s -o /tmp/cloudflare-pages-api.json -w '%{http_code}' http://127.0.0.1:8788/api/auth)
           echo "Pages API response: $status"
           test "$status" = "404"
+          grep -q 'Recurso não disponível nesta prévia' /tmp/cloudflare-pages-api.json
           echo "Pages preview is static-only; no Pages Functions or backend routes are exposed."
       - name: Smoke-test Worker Static Assets locally without secrets
         shell: bash
