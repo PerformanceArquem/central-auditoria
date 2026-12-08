@@ -78,7 +78,7 @@ A entrega atual é uma demonstração visual com dados sintéticos:
 | `/api/audit-ticket-lookup?id=...` | Implementada na branch; não publicada | Admin ativo; um chamado exato/1 MB; rate limit obrigatório |
 | `/api/ticket-manager` | Pendente | Usa service-role e operações de leitura/escrita; exige Supabase isolado para homologação |
 | `/api/audit?route=inspection` | Pendente/bloqueada | Tem leitura e escrita; depende de ambiente isolado |
-| `/api/audit?route=production-flow` | Bloqueada para port direto | Pior caso estimado em 134 chamadas externas e processamento de até 20.000 tickets |
+| `/api/audit?route=production-flow` | **Bloqueada até redesenho; não portar diretamente** | Pior caso estimado em 134 chamadas externas e processamento de até 20.000 tickets |
 | `/api/audit-direct-report-preview` | Bloqueada até reprojeto | Até 20.000 apontamentos; agregar no banco |
 | `/api/audit-direct-comparisons` | Bloqueada até reprojeto | Pode ler até 100.000 linhas |
 | `/api/audit-production-metrics` | Bloqueada até reprojeto | Pode ler até 20.000 tickets e 20.000 apontamentos |
