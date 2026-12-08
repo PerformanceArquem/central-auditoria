@@ -179,6 +179,7 @@ test('Worker Static Assets invokes the API router only for API paths and uses an
   assert.match(worker,/\['\/api\/public-config', publicConfigRoute\]/);
   assert.match(worker,/\['\/api\/movidesk', movideskRoute\]/);
   assert.match(worker,/\['\/api\/audit-forecast-variances', forecastVariancesRoute\]/);
+  assert.match(worker,/\['\/api\/audit-ticket-lookup', ticketLookupRoute\]/);
   assert.match(worker,/if \(!handler\)/);
   assert.match(worker,/return env\.ASSETS\.fetch\(request\)/);
   assert.match(docs,/Pages: somente prévia visual/);
