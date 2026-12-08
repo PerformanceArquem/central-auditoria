@@ -4,12 +4,12 @@ const BASE = "https://voice-api.zenvia.com";
 const PAGE = 200;
 const MAX_PAGES = 20;
 const validDay = (value: string) => {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T12:00:00Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 const status = (value: unknown) => String(value || "").normalize("NFD")
-  .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+  .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const attended = (value: unknown) => ["atendida", "atendido", "answered", "completada"].includes(status(value));
 const missed = (value: unknown) => ["sem resposta", "nao atendida", "nao atendido", "nao_atendida",
   "ocupado", "ocupada", "congestionado", "falha", "cancelada", "cancelado",
@@ -28,7 +28,7 @@ const talkSeconds = (leg: Row) => {
   const value = measuredSeconds(leg?.duracao_falada_segundos);
   if (value !== null) return value;
   const text = leg?.duracao_falada;
-  if (typeof text !== "string" || !/^\\d{1,3}:[0-5]\\d:[0-5]\\d$/.test(text)) return null;
+  if (typeof text !== "string" || !/^\d{1,3}:[0-5]\d:[0-5]\d$/.test(text)) return null;
   const [hours, minutes, secs] = text.split(":").map(Number);
   return hours * 3600 + minutes * 60 + secs;
 };
@@ -48,14 +48,14 @@ async function extensionNames(base: string, key: string, token: string, http: ty
   const names = new Map<string, string>();
   for (const row of directory.dados.relatorio) {
     const id = String(row.id || "");
-    if (!/^\\d{1,12}$/.test(id)) continue;
+    if (!/^\d{1,12}$/.test(id)) continue;
     const login = String(row.login || "").trim().toLowerCase();
     const person = Array.isArray(recipients) ? recipients.find((item: Row) =>
       String(item.email || "").trim().toLowerCase() === login) : null;
     const label = String(row.nome || row.nome_exibicao || row.name ||
       person?.collaborator_name || person?.name || "").trim();
-    const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\p{L}/gu, (letter: string) => letter.toUpperCase());
-    if (label || fallback) names.set(id, (label || fallback).replace(/[\\r\\n\\t]/g, " ").slice(0, 80));
+    const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\p{L}/gu, (letter: string) => letter.toUpperCase());
+    if (label || fallback) names.set(id, (label || fallback).replace(/[\r\n\t]/g, " ").slice(0, 80));
   }
   return names;
 }
@@ -66,10 +66,10 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
   const endMs = Date.parse(to + "T12:00:00Z");
   if (!validDay(from) || !validDay(to) || endMs < startMs || endMs - startMs > 30 * 86400000)
     throw new Error("Período Zenvia inválido (máximo de 31 dias)");
-  const base = String(env("SUPABASE_URL") || "").replace(/\\/$/, "");
+  const base = String(env("SUPABASE_URL") || "").replace(/\/$/, "");
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
   const token = env("ZENVIA_VOICE_ACCESS_TOKEN");
-  if (!/^https:\\/\\//.test(base) || !key || !token) throw new Error("Integração Zenvia não configurada no Supabase");
+  if (!/^https:\/\//.test(base) || !key || !token) throw new Error("Integração Zenvia não configurada no Supabase");
 
   const fetchAll = async (path: string) => {
     const all: Row[] = [];
@@ -96,7 +96,7 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
   };
 
   const queueId = String(env("ZENVIA_VOICE_QUEUE_ID") || "").trim();
-  const queueConfigured = /^[1-9]\\d{0,11}$/.test(queueId);
+  const queueConfigured = /^[1-9]\d{0,11}$/.test(queueId);
   const [outbound, inbound, queueRows] = await Promise.all([
     fetchAll("/chamada/relatorio"), fetchAll("/did/relatorio"),
     queueConfigured ? fetchAll("/fila/" + queueId + "/relatorio") : Promise.resolve(null)
@@ -109,7 +109,7 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
   const configuredRaw = String(env("ZENVIA_SUPPORT_EXTENSION_IDS") || "").trim();
   const ids = configuredRaw ? configuredRaw.split(",").map(value => value.trim()) : [];
   const supportValid = ids.length > 0 && ids.length <= 100 &&
-    ids.every(value => /^\\d{1,12}$/.test(value)) && new Set(ids).size === ids.length;
+    ids.every(value => /^\d{1,12}$/.test(value)) && new Set(ids).size === ids.length;
   const supportSet = supportValid ? new Set(ids) : null;
   const seen = new Set<string>();
   const days = new Map<string, Row>();
@@ -153,7 +153,7 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
           else { supportMetrics.tmaSamples++; supportMetrics.talkSeconds += talk; }
         }
       }
-      if (/^\\d{1,12}$/.test(extension)) {
+      if (/^\d{1,12}$/.test(extension)) {
         const person = extensions.get(extension) || { extension, total: 0, answered: 0, unanswered: 0,
           inProgress: 0, unclassified: 0, talkSeconds: 0, missingTalkSamples: 0 };
         person.total++; person[kind]++;
