@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Central de Auditoria — Homologação</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#182235;background:#f3f5f9}
+*{box-sizing:border-box}body{margin:0}header{background:#14213d;color:#fff;padding:22px max(22px,calc((100% - 1080px)/2))}
+main{max-width:1080px;margin:28px auto;padding:0 20px}.tag{display:inline-block;background:#e7f5ec;color:#17623a;border-radius:20px;padding:5px 11px;font-size:12px;font-weight:700}
+h1{font-size:22px;margin:0 0 5px}header p{margin:0;color:#cbd5e1}h2{font-size:17px;margin:0 0 12px}
+.card{background:#fff;border:1px solid #e1e6ee;border-radius:12px;padding:20px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.item{background:#f8fafc;border:1px solid #e5eaf1;border-radius:9px;padding:14px}
+.item b{display:block;margin-bottom:5px}.muted{color:#64748b;font-size:13px;line-height:1.5}
+.status{font-weight:700;color:#17623a}.warn{color:#925b0a}
+a{color:#2457d6;font-weight:600}footer{max-width:1080px;margin:30px auto;padding:0 20px 30px;color:#64748b;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <span class="tag">AMBIENTE DE HOMOLOGAÇÃO</span>
+  <h1>Central de Auditoria · Validação Movidesk</h1>
+  <p>Prévia isolada para conferência técnica — não é o ambiente de Produção.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Objetivo desta etapa</h2>
+    <p>Validar duas proteções no processamento de apontamentos: respeitar o intervalo de datas solicitado e avançar o checkpoint incremental somente após concluir uma página com sucesso.</p>
+    <p class="muted">Esta página é uma capa estática de homologação. Não consulta Supabase, não chama Movidesk, não dispara e-mails e não executa rotinas agendadas.</p>
+  </section>
+  <section class="card">
+    <h2>Escopo técnico preparado</h2>
+    <div class="grid">
+      <div class="item"><b>Filtro de apontamentos</b><span class="status">Implementado no branch</span><p class="muted">Descarta registros fora do intervalo [início, fim) antes de persistir.</p></div>
+      <div class="item"><b>Checkpoint incremental</b><span class="status">Implementado no branch</span><p class="muted">Avança a janela ao terminar a página; mantém o offset durante páginas cheias.</p></div>
+      <div class="item"><b>Testes automatizados</b><span class="status">Validação do workflow aprovada</span><p class="muted">Testes de origem dos apontamentos e das regras de checkpoint no PR.</p></div>
+      <div class="item"><b>Integrações reais</b><span class="warn">Desativadas nesta prévia</span><p class="muted">Nenhuma credencial ou configuração de Produção é carregada nesta página.</p></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Controles de segurança</h2>
+    <ul>
+      <li>Produção Vercel: preservada, sem publicação por este fluxo.</li>
+      <li>Banco de Produção: sem novas alterações nesta etapa.</li>
+      <li>Movidesk: nenhuma chamada de sincronização.</li>
+      <li>E-mails e agendamentos: não executados.</li>
+      <li>PR permanece em rascunho, sem merge.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>Revisão do código</h2>
+    <p><a href="https://github.com/PerformanceArquem/central-auditoria/pull/252" target="_blank" rel="noopener noreferrer">Abrir PR #252 no GitHub</a></p>
+    <p class="muted">Branch: homologacao/movidesk-sync-window-fix</p>
+  </section>
+</main>
+<footer>Arquem · Central de Auditoria · Página estática de homologação. Não utilizar como painel operacional.</footer>
+</body>
+</html>
