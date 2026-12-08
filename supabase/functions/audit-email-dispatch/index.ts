@@ -265,7 +265,7 @@ function supportRatingCache() {
     const key = from+':'+to;
     let pending = periods.get(key);
     if (!pending) {
-      pending = supportRatings(from,to).catch(error => {
+      pending = supportRatings(from,to,2500).catch(error => {
         console.error('Avaliações de Suporte indisponíveis:',err(error));
         return null;
       });
@@ -319,7 +319,7 @@ function supportRatingCache() {
       (eligible?' Notas 1–7: abaixo do padrão. Sem avaliação não equivale a nota zero.':'');
     return {text:'\n\n'+text+detail,
       html:renderCsatChart(metric,rec)+'<p><strong>'+emailEsc(text)+'</strong></p>'+table,
-      metric,ratings:eligible?ratings:[],csatFullCount:selected.length,
+      metric,ratings:eligible?ratings:[],allRatings:rows,csatFullCount:selected.length,
       csatByChannel:{voz:voiceSummary,chat:chatSummary}};
 
   };
@@ -963,11 +963,11 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
  };
 }
 
-async function voiceChatSection(rec:R,from:string,to:string){
+async function voiceChatSection(rec:R,from:string,to:string,ratingsOverride?:SupportRating[]){
  if(!voiceReportEligible(rec,canReceiveCsat))return null;
  const [voice,chatResponse]=await Promise.all([
   collectVoiceReport(from,to,E),
-  supportQualityMetrics({from,to})
+  supportQualityMetrics({from,to},ratingsOverride)
  ]);
  const chat=await chatResponse.json();if(chat.ok!==true)throw Error('Métricas do chat indisponíveis');
  // The approved Support roster is read once by the report-scoped Zenvia collector.
@@ -1022,7 +1022,7 @@ async function ccProviderSupported():Promise<boolean>{
   // Preserve the fail-closed send gate, with the same read-only probe.
   return (await ccProviderDiagnostic()).supported;
 }
-async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = []) {
+async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = [], supportRatingsOverride?:SupportRating[]) {
   if(cc.length){
     if(cc.length>10||new Set(cc).size!==cc.length||cc.some(x=>!/^[^@\s]+@arquem\.com\.br$/.test(x)||x===email.toLowerCase()))
       throw new Error('Cópias inválidas: use até dez contatos corporativos distintos do destinatário.');
@@ -1044,7 +1044,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   if(reportData&&!reportData.productionFlow){
     const rec=(await recipientList()).find(r=>String(r.id)===String(reportData!.recipientId||''));
     if(rec){
-      const channels=await voiceChatSection(rec,String(reportData.from),String(reportData.to));
+      const channels=await voiceChatSection(rec,String(reportData.from),String(reportData.to),supportRatingsOverride);
       if(channels){
         text+=channels.text;
         html=appendReportSection(html,channels.html);
@@ -1929,7 +1929,7 @@ async function dispatch(payload:R = {}) {
         const label = t.includeDecember?'Anual e fechamento de dezembro':REPORT_LABEL[t.kind];
         await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{detail:label}), report.text+annual.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
           reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html),
-          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to));
+          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to),[],Array.isArray(quality.allRatings)?quality.allRatings:undefined);
         await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`, {
           method: 'PATCH', body: JSON.stringify({ status: 'sent', sent_at: new Date().toISOString(), provider_id: 'gmail-apps-script' }) });
         results.push({ recipientId: id, kind: t.kind, status: 'sent', ...report.metrics });
