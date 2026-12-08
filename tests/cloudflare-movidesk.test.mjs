@@ -267,12 +267,12 @@ test('rejects unsupported methods before external requests',async()=>{
 });
 
 
-test('documents the required Pages rate-limit binding and fail-closed daily quota behavior',()=>{
-  const docs=readFileSync(new URL('../cloudflare-preview/CLOUDFLARE.md',import.meta.url),'utf8');
+test('documents the required Worker rate-limit binding and fail-closed daily quota behavior',()=>{
+  const docs=readFileSync(new URL('../ops/CLOUDFLARE_WORKER_MIGRATION.md',import.meta.url),'utf8');
   assert.match(docs,/MOVIDESK_RATE_LIMIT/);
   assert.match(docs,/limit = 2/);
   assert.match(docs,/period = 60/);
-  assert.match(docs,/Fail closed/);
+  assert.match(docs,/fail immediately with 503|falha imediatamente com 503/i);
   assert.match(docs,/duas chamadas HTTP externas/);
   assert.match(docs,/1,5 MB/);
 });
@@ -294,9 +294,9 @@ test('missing Movidesk limiter is rejected before any auth or provider request',
 
 test('Worker route requires at most two external HTTP requests and performs no automatic retry',()=>{
   const source=read('../workers/routes/movidesk.js');
-  const externalFetchCalls=(source.match(/await fetch\\(/g)||[]).length;
+  const externalFetchCalls=(source.split('await fetch(')||[]).length;
   assert.equal(externalFetchCalls,2);
-  assert.doesNotMatch(source,/for\\s*\\(\\s*let attempt|while\\s*\\(/);
+  assert.doesNotMatch(source,/for\s*\(\s*let attempt|while\s*\(/);
   assert.match(source,/MAX_PAGE_SIZE = 100/);
   assert.match(source,/MAX_RESPONSE_BYTES = 1500000/);
 });
