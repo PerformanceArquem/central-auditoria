@@ -1,7 +1,7 @@
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
 import {isExcludedPersonalAppointmentRecipient} from "./personal-report-exclusions.ts";
 import {isAuthorizedSupportBalanceteRecipient} from "./support-balancete-policy.ts";
-import {selectRecipientAppointments} from "./recipient-appointment-scope.ts";
+import {selectRecipientAppointments,recipientScopeMatches} from "./recipient-appointment-scope.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
 import {voiceReportEligible,collectVoiceReport,composeVoiceChat} from "./voice-chat-report.ts";
@@ -347,15 +347,7 @@ type TicketAlert = {
   sla:string|null;lastAction:string|null;ageDays:number;url:string;
 };
 function ticketAlerts(rec:R,records:R[]) {
-  const scope=String(rec.scope||'sector');
-  const people=new Set((Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length?rec.collaborator_names:(rec.collaborator_name?[rec.collaborator_name]:[])).map(norm).filter(Boolean));
-  const sectorNames=Array.isArray(rec.sectors)&&rec.sectors.length
-    ?rec.sectors.map((s:unknown)=>norm(s)).filter(Boolean)
-    :[norm(rec.sector)].filter(Boolean);
-  const matchesSector=(v:unknown)=>{
-    const s=norm(v);
-    return sectorNames.some(n=>n===s||(n==='sucesso'&&s==='sucesso do cliente'));
-  };
+  // Alertas usam o mesmo escopo de setor/responsável dos apontamentos e comparativos.
   // O "atraso" é atraso de SLA válido, não antiguidade do ticket.
   // Exclui fechado/resolvido/cancelado/concluído. Status do ticket é o estado atual.
   const closedStatuses=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)']);
@@ -372,15 +364,7 @@ function ticketAlerts(rec:R,records:R[]) {
     const ownerData=(t.owner && typeof t.owner==='object')?t.owner as R:{} as R;
     const owner=String(ownerData.businessName||ownerData.name||'Sem responsável');
     const sector=String(t.ownerTeam||'Sem setor');
-    if(scope==='management'){
-      if(sectorNames.length&&!matchesSector(sector))continue;
-      if(people.size&&!people.has(norm(owner)))continue;
-    }else{
-      if(!matchesSector(sector))continue;
-      // Relatório individual: somente tickets atualmente atribuídos à pessoa,
-      // não todos os tickets nos quais ela já apontou horas.
-      if(people.size&&!people.has(norm(owner)))continue;
-    }
+    if(!recipientScopeMatches(rec,sector,owner))continue;
     const id=String(r.ticket_id||t.id||'');
     if(!/^\d+$/.test(id))continue;
     const sla=typeof t.slaSolutionDate==='string'&&/^\d{4}-\d{2}-\d{2}/.test(t.slaSolutionDate)?t.slaSolutionDate.slice(0,10):null;
