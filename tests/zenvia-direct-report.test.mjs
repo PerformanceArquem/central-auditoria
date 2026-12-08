@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 
 const source=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/audit-email-dispatch/zenvia-voice-report.ts',import.meta.url),'utf8'));
-const {collectZenviaWindow}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {collectZenviaWindow,createZenviaWindowCollector}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const env=name=>({
  SUPABASE_URL:'https://project.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'service-fixture',
  ZENVIA_VOICE_ACCESS_TOKEN:'provider-fixture',ZENVIA_SUPPORT_EXTENSION_IDS:'2000',
