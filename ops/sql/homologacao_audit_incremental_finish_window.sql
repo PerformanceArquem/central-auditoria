@@ -42,7 +42,6 @@ AS $function$
 DECLARE
   v_rows integer;
   v_now timestamptz := clock_timestamp();
-  v_window_seconds integer;
 BEGIN
   IF p_token IS NULL
      OR p_count IS NULL
