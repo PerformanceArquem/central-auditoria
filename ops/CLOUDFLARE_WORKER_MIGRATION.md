@@ -58,7 +58,7 @@ name = "MOVIDESK_RATE_LIMIT"
 namespace_id = "<ID_INTEIRO_UNICO_DA_CONTA>"
 
 [ratelimits.simple]
-limit = 10
+limit = 250
 period = 60
 ```
 
@@ -79,7 +79,7 @@ A variável `SUPABASE_SERVICE_ROLE_KEY` é um secret de backend. Não a configur
 
 ### Namespaces de rate limit
 
-O `wrangler.worker.toml` contém dois bindings comentados e separados. Ao conectar a conta, escolher namespace IDs inteiros positivos, distintos e exclusivos para `MOVIDESK_RATE_LIMIT` e `AUDIT_FORECAST_RATE_LIMIT`. O limite inicial é de 10 solicitações por IP por 60 segundos em cada rota. O contador é aproximado e não substitui o limite rígido diário de Workers Free.
+O `wrangler.worker.toml` contém três bindings comentados e separados. Ao conectar a conta, escolher namespace IDs inteiros positivos, distintos e exclusivos para `MOVIDESK_RATE_LIMIT` e `AUDIT_FORECAST_RATE_LIMIT`. O limite inicial é de 10 solicitações por IP por 60 segundos em cada rota. O contador é aproximado e não substitui o limite rígido diário de Workers Free.
 
 
 ## Rota administrativa de busca individual de chamado
