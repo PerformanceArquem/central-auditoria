@@ -17,3 +17,6 @@ run_worker_first = ["/api/*"]
 # [ratelimits.simple]
 # limit = 2
 # period = 60
+
+[limits]
+subrequests = 20
