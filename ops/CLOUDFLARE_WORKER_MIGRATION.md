@@ -44,3 +44,19 @@ O Worker ainda serve a amostra de prévia, não a aplicação operacional comple
 Não copiar chaves service-role, tokens Movidesk/Zenvia, Gemini ou Gmail para este projeto até que a rota correspondente seja migrada, tenha teste de autorização, limite de volume e um ambiente de homologação seguro.
 
 A Vercel e o domínio oficial permanecem intactos até haver paridade funcional, proteção de limite validada, teste de acesso e plano de rollback aprovado.
+
+## Proteção da prévia visual
+
+Antes de divulgar a URL de Pages, configure uma **Access Policy** com autenticação para os usuários internos. A prévia contém apenas dados fictícios e não deve receber secrets de produção.
+
+Configuração de proteção de consultas Movidesk (depois de obter namespace ID inteiro exclusivo na conta):
+
+```toml
+[[ratelimits]]
+name = "MOVIDESK_RATE_LIMIT"
+namespace_id = "<ID_INTEIRO_UNICO_DA_CONTA>"
+
+[ratelimits.simple]
+limit = 2
+period = 60
+```
