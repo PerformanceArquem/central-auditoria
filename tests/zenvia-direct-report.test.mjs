@@ -101,7 +101,11 @@ test('invalid pagination totals and empty pages with remaining rows fail closed'
   const url=new URL(String(input));
   if(url.pathname==='/chamada/relatorio')
    return json({sucesso:true,dados:{total:999999,relatorio:[]}});
-  throw Error('No later request should occur');
+  if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+   return json({sucesso:true,dados:{total:0,relatorio:[]}});
+  if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[]}});
+  if(url.hostname==='project.supabase.co')return json([]);
+  throw Error('Unexpected request '+url.href);
  };
  await assert.rejects(()=>collectZenviaWindow('2026-11-10','2026-11-10',env,invalidTotal),/Total inválido/);
 
@@ -109,7 +113,11 @@ test('invalid pagination totals and empty pages with remaining rows fail closed'
   const url=new URL(String(input));
   if(url.pathname==='/chamada/relatorio')
    return json({sucesso:true,dados:{total:2,relatorio:[]}});
-  throw Error('No later request should occur');
+  if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+   return json({sucesso:true,dados:{total:0,relatorio:[]}});
+  if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[]}});
+  if(url.hostname==='project.supabase.co')return json([]);
+  throw Error('Unexpected request '+url.href);
  };
  await assert.rejects(()=>collectZenviaWindow('2026-11-10','2026-11-10',env,incomplete),/Paginação Zenvia incompleta/);
 });
