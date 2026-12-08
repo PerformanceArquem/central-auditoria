@@ -1,7 +1,7 @@
 name: Validar comparativos e catálogo sem disparos
 on:
   pull_request:
-    paths: ['supabase/functions/audit-email-dispatch/**','email-report-catalog.js','index.html','apps-script/arquem-comparativos.gs','apps-script/install-report-comparisons.mjs','tests/report-comparisons*','tests/email-report-catalog.test.mjs','.github/workflows/*report-comparisons.yml']
+    paths: ['supabase/functions/audit-email-dispatch/**','email-report-catalog.js','index.html','apps-script/arquem-comparativos.gs','apps-script/install-report-comparisons.mjs','tests/report-comparisons*','tests/report-data-query.test.mjs','tests/email-report-catalog.test.mjs','.github/workflows/*report-comparisons.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,4 +29,4 @@ jobs:
         run: |
           node --check email-report-catalog.js
           node --check < apps-script/arquem-comparativos.gs
-          node --test tests/email-report-catalog.test.mjs tests/report-comparisons-appsscript.test.mjs tests/report-comparisons-installer.test.mjs tests/failed-delivery-retry.test.mjs tests/email-admin-ui.test.mjs tests/email-delivery-control.test.mjs
+          node --test tests/email-report-catalog.test.mjs tests/report-comparisons-appsscript.test.mjs tests/report-comparisons-installer.test.mjs tests/failed-delivery-retry.test.mjs tests/report-data-query.test.mjs tests/email-admin-ui.test.mjs tests/email-delivery-control.test.mjs
