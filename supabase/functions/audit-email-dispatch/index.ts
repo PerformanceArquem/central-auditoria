@@ -1345,6 +1345,9 @@ async function manualOfficial(payload: R) {
   const recipients = await db(`audit_email_recipients?id=eq.${encodeURIComponent(id)}&active=eq.true&select=*&limit=1`);
   if (!recipients.length) return json({ error: 'Destinatario nao cadastrado ou inativo' }, 404);
   const rec = recipients[0] as R;
+  // A exclusão de relatórios particulares vale também para testes/prévias manuais.
+  if(isExcludedPersonalAppointmentRecipient(rec))
+    return json({ok:false,error:'Relatório particular de apontamentos desativado para este destinatário.'},403);
   // Reutilizar no envio manual a mesma permissao de relatorio aplicada ao Cron.
   // A autorizacao de administrador no endpoint nao substitui a permissao do destinatario.
   if (!recipientAllows(rec,'general'))
@@ -2598,6 +2601,9 @@ async function failedReportAction(payload:R) {
  if(rows.length!==1)return json({ok:false,error:'Registro não encontrado'},404);
  const row=rows[0],rec=(await recipientList()).find(r=>r.id===row.recipient_id);
  if(!rec)throw Error('Destinatário inativo ou vínculo inválido');
+ // Não permitir revisão ou reenvio de relatório particular que foi retirado da grade.
+ if(isExcludedPersonalAppointmentRecipient(rec))
+  return json({ok:false,error:'Reenvio de relatório particular desativado para este destinatário.'},403);
  assertFailedRetry(row,rec,dateBR());
  const from=String(row.period_from),to=String(row.period_to),kind=row.report_kind as ReportKind;
  if(!(await recentCoverage(from,to)).ready)throw Error('Aguardando conciliação do período; reenvio bloqueado.');
