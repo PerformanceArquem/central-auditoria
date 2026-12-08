@@ -296,7 +296,8 @@ export function createZenviaWindowCollector(env: Env, http: typeof fetch = fetch
   return async (from: string, to: string) => {
     const configured = String(env("ZENVIA_SUPPORT_EXTENSION_IDS") || "").trim();
     if (configured && !directoryNames) {
-      const base = String(env("SUPABASE_URL") || "").replace(/\\/$/, "");
+      const rawBase = String(env("SUPABASE_URL") || "");
+      const base = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
       const key = env("SUPABASE_SERVICE_ROLE_KEY");
       const token = env("ZENVIA_VOICE_ACCESS_TOKEN");
       if (base && key && token) {
