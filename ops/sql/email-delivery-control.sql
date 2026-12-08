@@ -25,7 +25,8 @@ select jobid,jobname,jobid<>11 from cron.job
 where (jobid,jobname) in (
   (4,'audit-email-dispatch-9h'),(9,'audit-report-prepare-8h'),
   (11,'audit-email-partial-12h'),(12,'audit-email-management-8h'),
-  (13,'audit-email-management-retry'),(14,'intelligence-triage-weekdays-09h')
+  (13,'audit-email-management-retry'),(14,'intelligence-triage-weekdays-09h'),
+  (16,'audit-alert-email-six-sectors')
 ) on conflict(job_id) do nothing;
 
 create schema if not exists audit_mail_internal;
@@ -45,7 +46,7 @@ begin
   end if;
   for j in select saved.* from public.audit_email_delivery_jobs saved
     join cron.job actual on actual.jobid=saved.job_id and actual.jobname=saved.job_name
-    where saved.job_id in (4,9,11,12,13,14)
+    where saved.job_id in (4,9,11,12,13,14,16)
   loop
     perform cron.alter_job(job_id:=j.job_id,active:=(not p_paused and j.enabled_on_resume));
   end loop;
