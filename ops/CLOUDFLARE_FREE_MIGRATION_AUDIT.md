@@ -93,7 +93,7 @@ As páginas estáticas usam diretamente /api/auth, /api/movidesk, /api/public-co
 
 ### Etapa C — Portar primeiro rotas pequenas
 - Auth/public-config; Movidesk (somente consultas curtas); ticket-manager com lote pequeno, autorização e idempotência; lookups com janelas curtas.
-- A rota de escrita ticket-manager só pode ser homologada com ambiente Supabase realmente isolado. O projeto conhecido dv aaicqajlppuigeyejr (UUID armazenado no contexto) é produção ativa; não usar suas tabelas mutáveis como sandbox.
+- A rota de escrita ticket-manager só pode ser homologada com ambiente Supabase realmente isolado. O projeto Supabase atualmente conectado é produção ativa; não usar suas tabelas mutáveis como sandbox.
 
 ### Etapa D — Reprojetar rotas pesadas
 - Comparativos, prévias administrativas, métricas e reconciliação passam por otimização baseada em janelas, agregados já sincronizados ou respostas resumidas.
