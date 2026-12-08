@@ -182,7 +182,7 @@ function ratingSummary(ratings: SupportRating[]) {
   };
 }
 
-async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating[]) {
+async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating[] | null) {
   const from = String(payload.from ?? '');
   const to = String(payload.to ?? '');
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -193,7 +193,7 @@ async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating
   // Bound the report-only reads; if the cap is reached, list() fails closed instead of truncating.
   const SUPPORT_QUALITY_ROW_LIMIT = 2500;
   const [ratings, appointments] = await Promise.all([
-    Array.isArray(ratingsOverride) ? Promise.resolve(ratingsOverride) : supportRatings(from, to, SUPPORT_QUALITY_ROW_LIMIT),
+    ratingsOverride !== undefined ? Promise.resolve(ratingsOverride ?? []) : supportRatings(from, to, SUPPORT_QUALITY_ROW_LIMIT),
     list('audit_direct_appointments',
       `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`, SUPPORT_QUALITY_ROW_LIMIT)
   ]);
@@ -242,7 +242,7 @@ async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating
   const talk = seconds('talk_seconds'), wait = seconds('wait_seconds');
   const csat = ratingSummary(ratings.filter(row => row.channel !== 'outros'));
   return json({
-    ok: true,
+    ok: true, qualityAvailable: ratingsOverride !== null,
     metrics: { minutes, appointments: appointments.length, tickets: tickets.size, collaborators: team.size },
     quality: ['voz', 'chat', 'outros'].map(channel => ({ channel, ...ratingSummary(ratings.filter(row => row.channel === channel)) })),
     csat: { percent: csat.csatPercent, positive: csat.csatPositive, total: csat.total,
@@ -962,7 +962,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
  };
 }
 
-async function voiceChatSection(rec:R,from:string,to:string,ratingsOverride?:SupportRating[]){
+async function voiceChatSection(rec:R,from:string,to:string,ratingsOverride?:SupportRating[] | null){
  if(!voiceReportEligible(rec,canReceiveCsat))return null;
  const [voice,chatResponse]=await Promise.all([
   collectVoiceReport(from,to,E),
@@ -1021,7 +1021,7 @@ async function ccProviderSupported():Promise<boolean>{
   // Preserve the fail-closed send gate, with the same read-only probe.
   return (await ccProviderDiagnostic()).supported;
 }
-async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = [], supportRatingsOverride?:SupportRating[]) {
+async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = [], supportRatingsOverride?:SupportRating[] | null) {
   if(cc.length){
     if(cc.length>10||new Set(cc).size!==cc.length||cc.some(x=>!/^[^@\s]+@arquem\.com\.br$/.test(x)||x===email.toLowerCase()))
       throw new Error('Cópias inválidas: use até dez contatos corporativos distintos do destinatário.');
@@ -1928,7 +1928,7 @@ async function dispatch(payload:R = {}) {
         const label = t.includeDecember?'Anual e fechamento de dezembro':REPORT_LABEL[t.kind];
         await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{detail:label}), report.text+annual.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
           reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html),
-          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to),[],Array.isArray(quality.allRatings)?quality.allRatings:undefined);
+          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to),[],Array.isArray(quality.allRatings)?quality.allRatings:quality.allRatings===null?null:undefined);
         await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`, {
           method: 'PATCH', body: JSON.stringify({ status: 'sent', sent_at: new Date().toISOString(), provider_id: 'gmail-apps-script' }) });
         results.push({ recipientId: id, kind: t.kind, status: 'sent', ...report.metrics });
