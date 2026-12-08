@@ -15,7 +15,7 @@ run_worker_first = ["/api/*"]
 # name = "MOVIDESK_RATE_LIMIT"
 # namespace_id = <MOVIDESK_NAMESPACE_ID>
 # [ratelimits.simple]
-# limit = 10
+# limit = 250
 # period = 60
 #
 # [[ratelimits]]
