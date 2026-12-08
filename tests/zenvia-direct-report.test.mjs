@@ -338,3 +338,60 @@ test('Zenvia ramal login maps only by exact normalized name in the active Suppor
  assert.equal(result.byExtension[0].name,'Bruno Oliveira');
  assert.equal(result.support.metrics.total,1);
 });
+
+
+test('report-scoped collector reads Support directory once across multiple 31-day windows',async()=>{
+ const collector=createZenviaWindowCollector(env);
+ let directoryRequests=0,recipientRequests=0,reportRequests=0;
+ const http=async(input,options={})=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   assert.equal(options.method,'GET');
+   if(url.pathname==='/ramal/relatorio'){
+    directoryRequests++;
+    assert.equal(url.searchParams.get('limite'),'200');
+    return json({sucesso:true,dados:{relatorio:[{id:2000,login:'bruno.oliveira@example.invalid',nome:'Bruno Oliveira'}]}});
+   }
+   if(['/chamada/relatorio','/did/relatorio','/fila/430/relatorio'].includes(url.pathname)){
+    reportRequests++;
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   }
+  }
+  if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients'){
+   recipientRequests++;
+   assert.equal(url.searchParams.get('limit'),'50');
+   assert.equal(url.searchParams.get('sector'),'eq.Suporte');
+   assert.equal(url.searchParams.get('active'),'eq.true');
+   return json([{email:'bruno@example.invalid',collaborator_name:'Bruno Oliveira',
+    collaborator_names:['Bruno Oliveira'],sector:'Suporte',active:true}]);
+  }
+  throw Error('Unexpected request '+url.href);
+ };
+ const first=await collector('2026-10-01','2026-10-31').then(async()=>collector('2026-11-01','2026-11-16'));
+ assert.equal(first.summary.total,0);
+ assert.equal(directoryRequests,1);
+ assert.equal(recipientRequests,1);
+ assert.equal(reportRequests,6);
+});
+
+test('without a configured Support roster, collector skips Supabase recipient and ramal directory reads',async()=>{
+ const noRoster=name=>name==='ZENVIA_SUPPORT_EXTENSION_IDS'?'':env(name);
+ const collector=createZenviaWindowCollector(noRoster);
+ let supabaseReads=0,directoryReads=0;
+ const http=async(input)=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   if(url.pathname==='/ramal/relatorio'){directoryReads++;throw Error('must not load ramal directory');}
+   if(['/chamada/relatorio','/did/relatorio','/fila/430/relatorio'].includes(url.pathname))
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+  }
+  if(url.hostname==='project.supabase.co'){supabaseReads++;throw Error('must not read Supabase roster');}
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collector('2026-11-10','2026-11-10');
+ assert.equal(result.summary.total,0);
+ assert.equal(result.support.metrics,null);
+ assert.deepEqual(result.byExtension,[]);
+ assert.equal(directoryReads,0);
+ assert.equal(supabaseReads,0);
+});
