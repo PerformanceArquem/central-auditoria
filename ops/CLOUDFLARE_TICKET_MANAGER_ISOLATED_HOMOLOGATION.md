@@ -1,0 +1,56 @@
+# Homologação isolada do Ticket Manager no Cloudflare
+
+**Estado:** análise somente leitura concluída; nenhuma rota operacional publicada e nenhum banco conectado.
+
+## Conclusão de segurança
+
+A rota Vercel `api/ticket-manager.js` não pode ser copiada diretamente para um Worker operacional. Ela usa `SUPABASE_SERVICE_ROLE_KEY` no servidor e executa operações compartilhadas nas tabelas `tm_tickets` e `tm_state`. O mesmo endpoint também delega as operações de monitoria para quatro handlers distintos.
+
+A migração deve ocorrer somente depois de provisionar um projeto Supabase de homologação separado do projeto de produção. Não reutilizar URL, chaves, tabelas, snapshots ou dados do projeto de produção.
+
+## Contrato identificado na rota principal
+
+| Método | Ação | Operação | Tabela |
+|---|---|---|---|
+| GET | `loadTickets` | Lista páginas de chamados, até 150 por página | `tm_tickets` |
+| GET | `changes` | Lista alterações desde uma data, até 1.000 linhas | `tm_tickets` |
+| GET | `loadState` | Lê configurações compartilhadas | `tm_state` |
+| POST | `upsertTickets` | Grava/atualiza de 1 a 5 chamados por lote | `tm_tickets` |
+| POST | `saveState` | Atualiza configurações compartilhadas filtradas | `tm_state` |
+
+A rota ainda delega `monitoria=reviews`, `candidates`, `movidesk` e `zenvia` para handlers separados. Essas quatro superfícies não devem ser consideradas migradas pelo simples transporte da rota principal.
+
+## Controles existentes que precisam ser preservados
+
+- Validar o JWT no Supabase antes de qualquer operação.
+- Aplicar allowlist de e-mails autorizados.
+- Não expor a service-role key ao navegador; mantê-la exclusivamente como secret do Worker de homologação.
+- Limitar o lote de gravação a cinco chamados e validar cada identificador.
+- Preservar os limites de payload: 250 KB por lote de chamados e 1 MB para estado compartilhado.
+- Remover campos sensíveis de estado (`token`, `key`, `secret`, `password`, `senha`).
+- Manter respostas sem cache e não registrar bearer token, credenciais ou conteúdo dos chamados nos logs.
+- Preservar a normalização Unicode apenas na cópia serializada, sem alterar os objetos em memória.
+- Adicionar rate limiting fail-closed antes de operações de gravação e leitura em lote.
+- Restringir métodos e ações explicitamente; ação desconhecida deve falhar sem acesso ao banco.
+
+## Plano de homologação isolada
+
+1. Criar um projeto Supabase exclusivo de homologação, sem importar dados pessoais ou chamados reais.
+2. Criar nele apenas o esquema mínimo necessário para `tm_tickets` e `tm_state`, com dados sintéticos.
+3. Definir credenciais exclusivas desse projeto; nunca copiar secrets de produção.
+4. Criar handler Worker separado, com validação JWT, allowlist, limites de payload, rate limit e operações estritamente enumeradas.
+5. Executar testes unitários com mocks para autenticação, ACL, limites, Unicode, paginação, gravação e erros.
+6. Executar integração somente contra o Supabase isolado, usando registros sintéticos.
+7. Testar separadamente os quatro handlers de monitoria antes de migrar qualquer um deles.
+8. Manter a rota Vercel e o projeto Supabase de produção sem alterações até aprovação explícita de paridade e rollback.
+
+## Bloqueios para esta etapa
+
+- Não existe ainda um projeto Supabase isolado identificado e autorizado para esta homologação.
+- Não foi encontrada, na lista de migrations versionadas, uma migration explícita que crie o esquema base `tm_tickets` e `tm_state`; confirmar a origem e o DDL dessas tabelas antes de criar o banco de testes.
+- A rota atual usa service-role para acesso compartilhado; é necessário revisar o modelo de autorização e a política de dados antes de reproduzir esse padrão no Worker.
+- Não publicar Worker, configurar secrets, executar SQL ou alterar cron nesta etapa.
+
+## Critério de aceite
+
+A migração só pode ser considerada homologada quando os testes sintéticos e os testes de integração no projeto isolado passarem, nenhuma chamada alcançar produção, as operações de gravação forem verificadas e o limite de consumo estiver configurado. A publicação operacional e qualquer corte da Vercel exigem autorização explícita separada.
