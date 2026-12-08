@@ -4,11 +4,13 @@ on:
     paths:
       - 'cloudflare-preview/**'
       - 'tests/cloudflare-preview-static.test.mjs'
+      - 'tests/cloudflare-pages-auth.test.mjs'
       - '.github/workflows/validate-cloudflare-preview.yml'
   pull_request:
     paths:
       - 'cloudflare-preview/**'
       - 'tests/cloudflare-preview-static.test.mjs'
+      - 'tests/cloudflare-pages-auth.test.mjs'
       - '.github/workflows/validate-cloudflare-preview.yml'
 permissions:
   contents: read
@@ -22,4 +24,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/cloudflare-preview-static.test.mjs
+      - run: node --test tests/cloudflare-preview-static.test.mjs tests/cloudflare-pages-auth.test.mjs
