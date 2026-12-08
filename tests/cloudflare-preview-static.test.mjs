@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../cloudflare-preview/index.html', import.meta.url), 'utf8');
 const headers = readFileSync(new URL('../cloudflare-preview/_headers', import.meta.url), 'utf8');
+const notFound = readFileSync(new URL('../cloudflare-preview/404.html', import.meta.url), 'utf8');
 const docs = readFileSync(new URL('../ops/CLOUDFLARE_WORKER_MIGRATION.md', import.meta.url), 'utf8');
 
 test('Cloudflare visual preview contains both isolated collective balancete samples', () => {
@@ -23,6 +24,8 @@ test('Cloudflare preview has only local interactions and no backend/API integrat
   assert.doesNotMatch(html, /\/api\/(?:movidesk|audit|ticket-manager)/i);
   assert.match(headers, /connect-src 'none'/);
   assert.match(headers, /X-Robots-Tag: noindex, nofollow, noarchive/i);
+  assert.match(notFound,/Recurso não disponível nesta prévia/);
+  assert.match(notFound,/dados fictícios/);
 });
 
 test('Cloudflare preview allows local report switching and browser PDF printing', () => {
