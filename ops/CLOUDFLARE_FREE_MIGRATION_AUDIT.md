@@ -115,6 +115,20 @@ O arquivo `wrangler.worker.toml` ainda define `assets.directory = "./cloudflare-
 
 Antes de qualquer publicação do Worker completo, será necessário criar um diretório de build/saída próprio com os assets operacionais explicitamente permitidos, conferir que não inclui arquivos de servidor, testes, documentação, arquivos internos ou secrets, e validar as rotas de API em conjunto com esse bundle. A prévia atual do Pages continua isolada e não representa o frontend completo.
 
+## Inventário de assets do frontend para o pacote Cloudflare
+
+A leitura do `index.html` da branch identificou 18 arquivos locais referenciados diretamente e os módulos transitivos usados por auditoria, monitoria e painel de alertas. A lista explícita de dependências está protegida pelo teste `tests/cloudflare-frontend-contract.test.mjs`.
+
+- Arquivos de interface: `ui/theme.js`, `ui/workspace.js`, `ui/workspace.css`, `ui/theme.css`, `ui/dashboard.css`, `ui/ticket-inspection.mjs`, `ui/live-management-dashboard.mjs`, `ui/ura-periods.js`, `ui/ura-recording.js`.
+- Relatórios e módulos principais: `ai-reports.js`, `intelligence-triage.js`, `production-flow.js`, `email-delivery-control.js`, `email-report-catalog.js`.
+- Monitoria: `monitoria-official-export.js`, `monitoria-ui.js`, `monitoria-packages.js`, `monitoria-chat-view.js`, `monitoria-chat-pdf.js`, `monitoria-evidence-download.js`, `monitoria-selection.js`, `monitoria-manual.js`, `monitoria-unified-layout.js`.
+- Dependências locais de auditoria: `lib/ticket-manager-insights.mjs`, `lib/sector-traceability.mjs`, `lib/preventive-risk-radar.mjs`, `lib/ticket-inspection.mjs`, `lib/live-management-dashboard.mjs`, `lib/ticket-delay-risk.mjs`.
+- Painel de alertas: `alert-center/preview.html` e seus módulos locais `engine.mjs`, `robot-dashboard.mjs`, `robot-triage.mjs`, `triage-auth.mjs`, `triage-message.mjs`, `schedule.mjs`, `recipient-test.mjs`, `trigger-preview.mjs`, `daily-integration.mjs`, `appointments.mjs`, `triage-history.mjs`, `daily-adapter.mjs` e `report-exclusions.mjs`.
+
+A página também depende de bibliotecas CDN externas: Supabase JS, Chart.js, PapaParse, jsPDF, jsPDF-AutoTable, JSZip e XLSX. Não copiar bibliotecas ou arquivos internos do repositório de forma indiscriminada. O futuro pacote deve ser montado por allowlist, incluindo apenas assets públicos e módulos transitivos, e excluindo código de servidor, funções Supabase, testes, documentação, scripts administrativos, arquivos de CI e quaisquer arquivos de configuração/secrets.
+
+O frontend referencia nove caminhos `/api/*`: `/api/public-config`, `/api/auth`, `/api/movidesk`, `/api/audit-forecast-variances`, `/api/audit-ticket-lookup`, `/api/audit-direct-comparisons`, `/api/audit-production-metrics`, `/api/ticket-manager` e `/api/voice-reconciliation`. Cinco estão preparados no Worker; quatro seguem pendentes/bloqueados. Portanto, mesmo com o pacote estático pronto, a Central completa ainda não pode ser ativada no Cloudflare sem concluir essas rotas.
+
 ## Inventário de rotas para migração
 
 | Rota | Situação | Guardrails |

@@ -2,6 +2,9 @@ name = "central-auditoria-worker-homologacao"
 main = "./workers/index.js"
 compatibility_date = "2026-12-08"
 
+# SMOKE-TEST ONLY: this directory contains the synthetic Cloudflare demo page.
+# Do not deploy this config as the operational Central de Auditoria bundle.
+
 [assets]
 directory = "./cloudflare-preview"
 binding = "ASSETS"
