@@ -63,7 +63,7 @@ function makeHttp({partial=false,noQueueTimes=false}={}){
    assert.equal(options.method,'GET');
    assert.equal(options.headers.apikey,config.serviceKey);
    assert.equal(options.headers.Authorization,'Bearer '+config.serviceKey);
-   assert.equal(options.redirect,undefined);
+   assert.equal(options.redirect,'error');
    assert.equal(url.pathname,'/rest/v1/audit_email_recipients');
    return response(recipients);
   }
