@@ -277,3 +277,31 @@ test('chamada report without total probes the next offset after a full page',asy
  assert.equal(result.summary.outbound,200);
  assert.equal(result.summary.tmaSamples,200);
 });
+
+
+test('individual voice rows retain low-volume Support extensions without exposing other departments',async()=>{
+ const configured=name=>name==='ZENVIA_SUPPORT_EXTENSION_IDS'?'3100':env(name);
+ const outbound=Array.from({length:101},(_,i)=>({
+  id:9000+i,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:3000+i,
+  destino:{status:'atendida',duracao_falada_segundos:20}
+ }));
+ const http=async(input)=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   if(url.pathname==='/chamada/relatorio')
+    return json({sucesso:true,dados:{total:101,relatorio:outbound}});
+   if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio')
+    return json({sucesso:true,dados:{relatorio:[{id:3100,login:'agente.suporte@example.invalid'}]}});
+  }
+  if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients')
+   return json([{email:'agente.suporte@example.invalid',collaborator_name:'Agente Suporte'}]);
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',configured,http);
+ assert.equal(result.byExtension.length,1);
+ assert.equal(result.byExtension[0].extension,'3100');
+ assert.equal(result.byExtension[0].name,'Agente Suporte');
+ assert.equal(result.support.metrics.total,1);
+});
