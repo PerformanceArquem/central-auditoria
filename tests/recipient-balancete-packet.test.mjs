@@ -16,15 +16,15 @@ const journey = await loadTs('../supabase/functions/audit-email-dispatch/journey
 const visuals = await loadTs('../supabase/functions/audit-email-dispatch/email-visuals.ts');
 const index = read('../supabase/functions/audit-email-dispatch/index.ts');
 
-const norm = value => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase();
-const safe = value => String(value ?? '').replace(/[\\r\\n\\t]+/g, ' ').slice(0, 140);
+const norm = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const safe = value => String(value ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, 140);
 const emailEsc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const duration = minutes => {
   const n = Math.max(0, Math.round(minutes));
   return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0') + ':00';
 };
 const weekday = date => new Date(date + 'T12:00:00Z').getUTCDay();
-const displayDate = date => /^\\d{4}-\\d{2}-\\d{2}$/.test(date) ? date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4) : date;
+const displayDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4) : date;
 const workdays = (from, to, holidays) => {
   const result=[];
   for(let date=from;date<=to;){
@@ -41,7 +41,7 @@ function extractFunction(start, end) {
   return stripTypeScriptTypes(index.slice(a,b));
 }
 
-const buildReportSource=extractFunction('function buildReport(', '\\nfunction reportPacket(');
+const buildReportSource=extractFunction('function buildReport(', '\nfunction reportPacket(');
 const buildReport=new Function(
   'selectRecipientAppointments','isAuthorizedSupportBalanceteRecipient','norm','safe','E',
   'workdays','duration','emailEsc','weekday','displayDate','REPORT_LABEL','reportSectionOn',
