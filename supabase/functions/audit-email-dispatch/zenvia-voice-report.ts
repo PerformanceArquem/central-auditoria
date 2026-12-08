@@ -251,7 +251,8 @@ export async function collectZenviaWindow(from: string, to: string, env: Env, ht
       metrics: supportSet ? supportMetrics : null },
     queue,
     byDay: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
-    byExtension: [...extensions.values()].sort((a, b) => b.total - a.total).slice(0, 100),
+    // Only emit explicitly configured Support extensions for the individual Support report.
+    byExtension: supportSet ? [...extensions.values()].filter(person => supportSet.has(person.extension)).sort((a, b) => b.total - a.total) : [],
     limitations: [
       queueConfigured ? "TME disponível somente com cobertura integral de tempo_espera na fila configurada" : "TME indisponível: ID da fila não configurado no servidor",
       "TMA calculado somente sobre chamadas atendidas com duração falada disponível; cobertura parcial explicitada por amostras",
