@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../cloudflare-preview/index.html', import.meta.url), 'utf8');
 const headers = readFileSync(new URL('../cloudflare-preview/_headers', import.meta.url), 'utf8');
-const docs = readFileSync(new URL('../ops/CLOUDFLARE_FREE_MIGRATION_AUDIT.md', import.meta.url), 'utf8');
+const docs = readFileSync(new URL('../ops/CLOUDFLARE_WORKER_MIGRATION.md', import.meta.url), 'utf8');
 
 test('Cloudflare visual preview contains both isolated collective balancete samples', () => {
   assert.match(html, /Balancete de equipe · Inteligência/);
@@ -32,9 +32,10 @@ test('Cloudflare preview allows local report switching and browser PDF printing'
   assert.match(html, /window\.print\(\)/);
 });
 
-test('Cloudflare deployment instructions restrict output and branch scope', () => {
-  assert.match(docs, /Build output directory: `cloudflare-preview`/);
-  assert.match(docs, /Automatic production branch deployments: \*\*desativar\*\*/);
-  assert.match(docs, /homologacao\/\*/);
-  assert.match(docs, /Access policy/i);
+test('Cloudflare preview remains static-only and Worker is the API migration target', () => {
+  assert.match(docs,/Pages: somente prévia visual/);
+  assert.match(docs,/Workers Static Assets/);
+  assert.match(docs,/run_worker_first/);
+  assert.match(docs,/não são encaminhadas para a Vercel/);
+  assert.match(docs,/Access Policy/);
 });
