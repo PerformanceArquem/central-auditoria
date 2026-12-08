@@ -270,7 +270,7 @@ test('rejects unsupported methods before external requests',async()=>{
 test('documents the required Worker rate-limit binding and fail-closed daily quota behavior',()=>{
   const docs=readFileSync(new URL('../ops/CLOUDFLARE_WORKER_MIGRATION.md',import.meta.url),'utf8');
   assert.match(docs,/MOVIDESK_RATE_LIMIT/);
-  assert.match(docs,/limit = 2/);
+  assert.match(docs,/limit = 10/);
   assert.match(docs,/period = 60/);
   assert.match(docs,/fail immediately with 503|falha imediatamente com 503/i);
   assert.match(docs,/duas chamadas HTTP externas/);
