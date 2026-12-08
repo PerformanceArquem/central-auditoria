@@ -3,6 +3,10 @@ on:
   push:
     paths:
       - 'cloudflare-preview/**'
+      - 'workers/**'
+      - 'wrangler.worker.toml'
+      - 'ops/CLOUDFLARE_WORKER_MIGRATION.md'
+      - 'ops/CLOUDFLARE_FREE_MIGRATION_AUDIT.md'
       - 'tests/cloudflare-preview-static.test.mjs'
       - 'tests/cloudflare-pages-auth.test.mjs'
       - 'tests/cloudflare-movidesk.test.mjs'
@@ -42,11 +46,31 @@ jobs:
           done
           if [ "$ready" != true ]; then cat /tmp/cloudflare-pages.log; exit 1; fi
           grep -q 'Prévia dos balancetes' /tmp/cloudflare-home.html
+          status=$(curl -s -o /tmp/cloudflare-pages-api.json -w '%{http_code}' http://127.0.0.1:8788/api/auth)
+          test "$status" = "404"
+          echo "Pages preview is static-only; no Pages Functions or backend routes are exposed."
+      - name: Smoke-test Worker Static Assets locally without secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.36.0 dev --config wrangler.worker.toml --port 8789 --ip 127.0.0.1 > /tmp/cloudflare-worker.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 40); do
+            status=$(curl -s -o /tmp/cloudflare-worker-home.html -w '%{http_code}' http://127.0.0.1:8789/ || true)
+            if [ "$status" = "200" ]; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then cat /tmp/cloudflare-worker.log; exit 1; fi
+          grep -q 'Prévia dos balancetes' /tmp/cloudflare-worker-home.html
           for route in auth public-config movidesk; do
-            status=$(curl -s -o "/tmp/cloudflare-$route.json" -w '%{http_code}' "http://127.0.0.1:8788/api/$route")
+            status=$(curl -s -o "/tmp/cloudflare-worker-$route.json" -w '%{http_code}' "http://127.0.0.1:8789/api/$route")
             test "$status" = "503"
           done
-          grep -q 'Configuração pública do Supabase' /tmp/cloudflare-auth.json
-          grep -q 'Supabase' /tmp/cloudflare-public-config.json
-          grep -q 'MOVIDESK_TOKEN' /tmp/cloudflare-movidesk.json
-          echo "Static asset served; API routes fail closed without preview secrets."
+          status=$(curl -s -o /tmp/cloudflare-worker-unlisted.json -w '%{http_code}' http://127.0.0.1:8789/api/not-migrated)
+          test "$status" = "404"
+          grep -q 'Configuração pública do Supabase' /tmp/cloudflare-worker-auth.json
+          grep -q 'Supabase' /tmp/cloudflare-worker-public-config.json
+          grep -q 'Supabase' /tmp/cloudflare-worker-movidesk.json
+          echo "Worker Static Assets served; API routes fail closed without secrets and unlisted routes return 404."
