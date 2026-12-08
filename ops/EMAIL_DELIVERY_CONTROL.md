@@ -36,4 +36,6 @@ A distribuição individual só inclui os IDs presentes em `ZENVIA_SUPPORT_EXTEN
 
 Esses tetos limitam o tráfego gerado por este módulo; não representam uma medição do consumo mensal da conta ou confirmação de que a franquia atual está abaixo do limite. Antes de homologar dados reais, conferir o painel de uso e egress do projeto Supabase.
 
+As ações `dispatch`, `prepare`, `dispatch_noon_partial` e `dispatch_weekly_preliminary` consultam a chave global de e-mails antes de ler feriados, destinatários, apontamentos ou avaliações. Com a chave pausada, retornam sem montar relatórios. Se a leitura da chave falhar ou o estado for desconhecido, também bloqueiam. O envio mantém a segunda verificação imediatamente antes do provedor para cobrir uma pausa feita durante a montagem do relatório.
+
 Sem token, a geração combinada deve falhar de forma fechada. Sem IDs homologados de ramais do Suporte, os indicadores específicos do grupo permanecem indisponíveis; sem ID de fila, o TME permanece indisponível. A homologação usa mocks e não chama o provedor de e-mail.
