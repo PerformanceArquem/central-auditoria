@@ -963,17 +963,11 @@ async function voiceChatSection(rec:R,from:string,to:string){
   supportQualityMetrics({from,to})
  ]);
  const chat=await chatResponse.json();if(chat.ok!==true)throw Error('Métricas do chat indisponíveis');
- // Use ONLY the approved Suporte management team roster, even when the
- // recipient (e.g. the Director) can see multiple company sectors.
- // No authorized support roster => no individual rows (fail closed).
- const managed=await list('audit_email_recipients',
-  '?select=name,sector,collaborator_names,active&sector=eq.Suporte&active=eq.true');
- const supportRoster:string[]=managed.filter(row=>Array.isArray(row.collaborator_names)&&
-   row.collaborator_names.length>=3&&
-   /gestao do suporte|relatorio setorial de suporte/.test(norm(row.name)))
-   .flatMap(row=>row.collaborator_names)
-   .filter((name:unknown):name is string=>typeof name==='string');
- return composeVoiceChat(voice,chat,supportRoster);
+ // The approved Support roster is read once by the report-scoped Zenvia collector.
+ // Reuse it here instead of querying audit_email_recipients a second time.
+ const supportRoster=Array.isArray(voice.approvedSupportRoster)?voice.approvedSupportRoster:[];
+ const {approvedSupportRoster:_privateRoster,...voicePacket}=voice;
+ return composeVoiceChat(voicePacket,chat,supportRoster);
 }
 async function voiceChatPreview(payload:R){
  const rec=(await recipientList()).find(r=>String(r.id)===String(payload.recipientId||''));
