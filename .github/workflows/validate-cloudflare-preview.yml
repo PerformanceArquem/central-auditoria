@@ -14,6 +14,10 @@ on:
   pull_request:
     paths:
       - 'cloudflare-preview/**'
+      - 'workers/**'
+      - 'wrangler.worker.toml'
+      - 'ops/CLOUDFLARE_WORKER_MIGRATION.md'
+      - 'ops/CLOUDFLARE_FREE_MIGRATION_AUDIT.md'
       - 'tests/cloudflare-preview-static.test.mjs'
       - 'tests/cloudflare-pages-auth.test.mjs'
       - 'tests/cloudflare-movidesk.test.mjs'
