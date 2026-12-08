@@ -10,6 +10,7 @@ on:
       - 'tests/cloudflare-preview-static.test.mjs'
       - 'tests/cloudflare-pages-auth.test.mjs'
       - 'tests/cloudflare-movidesk.test.mjs'
+      - 'tests/cloudflare-forecast-variances.test.mjs'
       - '.github/workflows/validate-cloudflare-preview.yml'
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - 'tests/cloudflare-preview-static.test.mjs'
       - 'tests/cloudflare-pages-auth.test.mjs'
       - 'tests/cloudflare-movidesk.test.mjs'
+      - 'tests/cloudflare-forecast-variances.test.mjs'
       - '.github/workflows/validate-cloudflare-preview.yml'
 permissions:
   contents: read
@@ -34,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/cloudflare-preview-static.test.mjs tests/cloudflare-pages-auth.test.mjs tests/cloudflare-movidesk.test.mjs
+      - run: node --test tests/cloudflare-preview-static.test.mjs tests/cloudflare-pages-auth.test.mjs tests/cloudflare-movidesk.test.mjs tests/cloudflare-forecast-variances.test.mjs
       - name: Smoke-test Cloudflare Pages locally without secrets
         shell: bash
         run: |
@@ -71,7 +73,7 @@ jobs:
           done
           if [ "$ready" != true ]; then cat /tmp/cloudflare-worker.log; exit 1; fi
           grep -q 'Prévia dos balancetes' /tmp/cloudflare-worker-home.html
-          for route in auth public-config movidesk; do
+          for route in auth public-config movidesk audit-forecast-variances; do
             status=$(curl -s -o "/tmp/cloudflare-worker-$route.json" -w '%{http_code}' "http://127.0.0.1:8789/api/$route")
             test "$status" = "503"
           done
@@ -80,4 +82,5 @@ jobs:
           grep -q 'Configuração pública do Supabase' /tmp/cloudflare-worker-auth.json
           grep -q 'Supabase' /tmp/cloudflare-worker-public-config.json
           grep -q 'Supabase' /tmp/cloudflare-worker-movidesk.json
+          grep -q 'Supabase' /tmp/cloudflare-worker-audit-forecast-variances.json
           echo "Worker Static Assets served; API routes fail closed without secrets and unlisted routes return 404."
