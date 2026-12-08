@@ -122,6 +122,13 @@ export async function onRequest(context) {
   const query = readQuery(url);
   if (query.error) return errorResponse(query.status, query.error);
 
+  // Check the protective binding before any Supabase request. A missing binding
+  // must fail immediately and must not consume external calls or provider quota.
+  const limiter = env.MOVIDESK_RATE_LIMIT;
+  if (!limiter || typeof limiter.limit !== 'function') {
+    return errorResponse(503, 'Proteção de volume do Movidesk ainda não configurada no Cloudflare.');
+  }
+
   const authorization = request.headers.get('Authorization') || '';
   const bearer = /^Bearer ([A-Za-z0-9._-]+)$/.exec(authorization);
   if (!bearer || bearer[1].length > MAX_BEARER_LENGTH) {
@@ -156,14 +163,7 @@ export async function onRequest(context) {
       return errorResponse(403, 'Usuário sem autorização para consultar Movidesk.');
     }
 
-    // Fail closed if the account has not configured its per-user rate-limit binding.
-    // Cloudflare Rate Limiting is approximate and location-scoped; the platform daily
-    // quota remains the hard ceiling.
-    const limiter = env.MOVIDESK_RATE_LIMIT;
-    if (!limiter || typeof limiter.limit !== 'function') {
-      return errorResponse(503, 'Proteção de volume do Movidesk ainda não configurada no Cloudflare.');
-    }
-
+    // Per-user Rate Limiting binding check follows identity validation.
     let decision;
     try {
       decision = await limiter.limit({ key: String(user.id) });
