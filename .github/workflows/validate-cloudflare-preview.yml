@@ -27,3 +27,26 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/cloudflare-preview-static.test.mjs tests/cloudflare-pages-auth.test.mjs tests/cloudflare-movidesk.test.mjs
+      - name: Smoke-test Cloudflare Pages locally without secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.36.0 pages dev --port 8788 --ip 127.0.0.1 > /tmp/cloudflare-pages.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in $(seq 1 30); do
+            status=$(curl -s -o /tmp/cloudflare-home.html -w '%{http_code}' http://127.0.0.1:8788/ || true)
+            if [ "$status" = "200" ]; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then cat /tmp/cloudflare-pages.log; exit 1; fi
+          grep -q 'Prévia dos balancetes' /tmp/cloudflare-home.html
+          for route in auth public-config movidesk; do
+            status=$(curl -s -o "/tmp/cloudflare-$route.json" -w '%{http_code}' "http://127.0.0.1:8788/api/$route")
+            test "$status" = "503"
+          done
+          grep -q 'Configuração pública do Supabase' /tmp/cloudflare-auth.json
+          grep -q 'Supabase' /tmp/cloudflare-public-config.json
+          grep -q 'MOVIDESK_TOKEN' /tmp/cloudflare-movidesk.json
+          echo "Static asset served; API routes fail closed without preview secrets."
