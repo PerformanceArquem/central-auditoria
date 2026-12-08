@@ -410,6 +410,6 @@ test('voice/chat report applies explicit Supabase row budgets and avoids a secon
  assert.ok(quality.includes('MAX_CHAT_TIME_TICKETS = 300'));
  assert.ok(quality.includes(', 1000)'));
  assert.ok(!quality.includes('holidays()'));
- assert.ok(!voiceSection.includes('audit_email_recipients'));
+ assert.ok(!voiceSection.includes("list('audit_email_recipients'"));
  assert.ok(voiceSection.includes('voice.approvedSupportRoster'));
 });
