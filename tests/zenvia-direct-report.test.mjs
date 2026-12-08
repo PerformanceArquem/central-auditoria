@@ -34,7 +34,7 @@ test('direct read-only report reconciles inbound, outbound, Support roster and q
    ]}});
   }
   if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients')
-   return json([{email:'bruno@example.invalid',name:'Bruno',collaborator_name:'Bruno Oliveira'}]);
+   return json([{email:'bruno@example.invalid',name:'Bruno',collaborator_name:'Bruno Oliveira',sector:'Suporte',active:true}]);
   throw Error('Unexpected request '+url.href);
  };
  const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
@@ -173,7 +173,7 @@ test('ramal directory uses required date filters and continues pagination withou
    }
   }
   if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients')
-   return json([{email:'ultima.pessoa@example.invalid',collaborator_name:'Pessoa da Última Página'}]);
+   return json([{email:'ultima.pessoa@example.invalid',collaborator_name:'Pessoa da Última Página',sector:'Suporte',active:true}]);
   throw Error('Unexpected request '+url.href);
  };
  const result=await collectZenviaWindow('2026-11-10','2026-11-10',supportEnv,http);
@@ -298,7 +298,7 @@ test('individual voice rows retain low-volume Support extensions without exposin
     return json({sucesso:true,dados:{relatorio:[{id:3100,login:'agente.suporte@example.invalid'}]}});
   }
   if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients')
-   return json([{email:'agente.suporte@example.invalid',collaborator_name:'Agente Suporte'}]);
+   return json([{email:'agente.suporte@example.invalid',collaborator_name:'Agente Suporte',sector:'Suporte',active:true}]);
   throw Error('Unexpected request '+url.href);
  };
  const result=await collectZenviaWindow('2026-11-10','2026-11-10',configured,http);
