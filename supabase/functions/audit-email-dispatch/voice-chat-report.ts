@@ -8,8 +8,8 @@ export function voiceReportEligible(rec:Row,canReceiveCsat:(rec:Row)=>boolean){
  const individual=rec.scope!=='management'&&(!!rec.collaborator_name||(Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length===1));
  return !individual&&canReceiveCsat(rec)&&sectors.includes('suporte');
 }
-export async function collectVoiceReport(from:string,to:string,serviceKey:string,http:typeof fetch=fetch){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||next(from,370)<to||!serviceKey)throw Error('Período ou conexão de voz inválidos');
+export async function collectVoiceReport(from:string,to:string,env:(name:string)=>string,windowFetcher:(start:string,end:string)=>Promise<Row>=(start,end)=>collectZenviaWindow(start,end,env)){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||next(from,370)<to)throw Error('Período de voz inválido');
  const sum:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:0};
  const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
  for(let start=from;start<=to;start=next(start,31)){
