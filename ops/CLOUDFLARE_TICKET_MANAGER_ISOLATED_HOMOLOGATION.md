@@ -71,3 +71,33 @@ Consulta realizada no histórico do caminho `api/ticket-manager.js` e na árvore
 Obter o DDL somente por leitura da estrutura do projeto Supabase de produção, sem executar SQL de alteração. Isso exige acesso autorizado à definição das tabelas ou exportação do schema. Se essa leitura não estiver disponível, solicitar o SQL original ao responsável pelo projeto. Depois, revisar o DDL e criar uma migration nova e mínima para o projeto Supabase de homologação isolado, com nomes e credenciais separados e dados inteiramente sintéticos.
 
 **Não consultar nem copiar registros de produção. Não executar DDL no projeto de produção.**
+
+
+## Contrato estrutural inferido do código (não é DDL confirmado)
+
+A leitura integral da rota api/ticket-manager.js permite delimitar o mínimo que o PostgREST espera. Esta seção separa o que é exigido pelo código do que ainda precisa ser confirmado no banco:
+
+### tm_tickets
+
+| Campo | Evidência no código | Requisito inferido |
+|---|---|---|
+| id | Filtro on_conflict=id, ordenação por id, filtro/identificador de upsert | Coluna obrigatória e única (ou chave primária); tipo compatível com IDs convertidos para texto |
+| data | Seleção select=data; gravação do objeto integral do chamado | Coluna JSON/JSONB adequada para armazenar o objeto |
+| updated_at | Gravado em cada upsert; filtro gt e ordenação em changes | Coluna temporal comparável a timestamp, atualizada em cada gravação |
+
+### tm_state
+
+| Campo | Evidência no código | Requisito inferido |
+|---|---|---|
+| id | Filtro id=eq.shared e on_conflict=id | Coluna única (ou chave primária), compatível com o identificador textual fixo shared |
+| state | Selecionado e gravado como objeto JSON | Coluna JSON/JSONB |
+| updated_at | Selecionado e gravado em cada atualização | Coluna temporal |
+
+### Limites desta inferência
+
+- O código não prova os tipos SQL exatos, nulabilidade, defaults, índices adicionais, constraints, triggers, políticas RLS, grants ou schema onde as tabelas residem.
+- A rota pressupõe que id aceite conflito via on_conflict=id; portanto, precisa haver constraint única/PK compatível em cada tabela.
+- O identificador de estado é exatamente shared; o conteúdo salvo é filtrado para chaves md_* com valores string, excluindo nomes que indiquem segredo.
+- O tamanho máximo aceito pelo handler é de 250.000 bytes por lote de chamados e 1.000.000 bytes para o objeto de estado, mas isso é limite de aplicação, não limite de coluna comprovado.
+
+**Uso permitido:** este contrato serve para orientar revisão e preparar testes/migration no banco isolado. Não deve ser usado para afirmar que o DDL de produção foi descoberto nem para executar qualquer alteração em produção.
