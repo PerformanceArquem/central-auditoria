@@ -1,4 +1,5 @@
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
+import {isExcludedPersonalAppointmentRecipient} from "./personal-report-exclusions.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
 import {voiceReportEligible,collectVoiceReport,composeVoiceChat} from "./voice-chat-report.ts";
@@ -1528,6 +1529,9 @@ function scheduledReports(today:string, hol:Set<string>, recipients:R[]):Schedul
   const tasks:ScheduledReport[] = [];
   for (const r of recipients) {
     if(!recipientAllows(r,'general'))continue;
+    // Não gerar nem preparar ciclos particulares de apontamentos para Keila/Carla.
+    // Cadastros scope=management (equipe/gestão) continuam elegíveis.
+    if(isExcludedPersonalAppointmentRecipient(r))continue;
     if (businessDay && r.daily_enabled===true)
       tasks.push({r,kind:'daily',from:prev,to:shift(today,-1)});
     if (businessDay && today===firstWeekBusinessDay && r.weekly_enabled===true)
