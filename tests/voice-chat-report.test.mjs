@@ -137,9 +137,11 @@ test('report aggregation carries the approved Support roster between windows wit
 test('chat time metrics skipped by volume limit are explicitly labeled unavailable',()=>{
  const result=composeVoiceChat(stats(),{
   metrics:{tickets:900},measuredChat:{tmaSeconds:null,tmeSeconds:null,tmaSamples:0,tmeSamples:0,coverage:'volume_limit'},
-  quality:[]
+  quality:[],qualityAvailable:false
  },['Bruno Oliveira']);
  assert.ok(result.text.includes('limite seguro de volume'));
+ assert.ok(result.text.includes('CSAT Voz/Chat indisponível'));
+ assert.equal(result.packet.qualityAvailable,false);
  assert.equal(result.packet.chatMetrics.tmaSeconds,null);
  assert.equal(result.packet.chatMetrics.tmeSeconds,null);
 });
