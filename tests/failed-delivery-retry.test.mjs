@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 const policy=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/audit-email-dispatch/failed-delivery-policy.ts',import.meta.url),'utf8'));
 const {assertFailedRetry,RETRY_POLICY}=await import('data:text/javascript;base64,'+Buffer.from(policy).toString('base64'));
+const personalPolicy=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/audit-email-dispatch/personal-report-exclusions.ts',import.meta.url),'utf8'));
+const {isExcludedPersonalAppointmentRecipient}=await import('data:text/javascript;base64,'+Buffer.from(personalPolicy).toString('base64'));
 const source=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
 const recipient={id:'recipient',active:true,scope:'sector',daily_enabled:true};
 const failed={dispatch_key:'recipient:daily:2026-11-16:2026-11-16',recipient_id:'recipient',report_kind:'daily',period_from:'2026-11-16',period_to:'2026-11-16',status:'failed',sent_at:null,error_message:'Gerador ainda não homologado para observações de ajustes posteriores ao fechamento'};
@@ -22,7 +24,7 @@ function harness({failSuccessWrite=false}={}){
   if(patch.status==='sent'&&failSuccessWrite)throw Error('write unavailable');
   row={...row,...patch};return null;
  };
- const mocks={receiptContext:()=>({dispatchKey:failed.dispatch_key}),db,recipientList:async()=>[{...recipient}],assertFailedRetry,RETRY_POLICY,dateBR:()=> '2026-11-17',recentCoverage:async()=>({ready:true}),holidays:async()=>new Set(),source:async()=>[],ticketSource:async()=>[],clientSource:async()=>[],buildReport:()=>({metrics:{appointments:1},text:'report'}),ticketAlerts:()=>({text:'',activeTickets:[]}),supportRatingCache:()=>async()=>({text:''}),directionOverviewCache:()=>async()=>({text:''}),optionalForecast:async()=>({text:'',rows:[]}),reportSubject:()=> 'Relatório',reportEmailHtml:()=> '<html>Relatório</html>',reportPacket:()=>({}),REPORT_LABEL:{daily:'Diário'},crypto,sendMail:async(...args)=>{if(args[5]){previews++;return {subject:'Relatório',html:'<html>Relatório</html>'};}sends++;},assertEmailDeliveryEnabled:async()=>{},E:()=> 'true',err:e=>e.message,json:(body,status=200)=>({body,status})};
+ const mocks={isExcludedPersonalAppointmentRecipient,receiptContext:()=>({dispatchKey:failed.dispatch_key}),db,recipientList:async()=>[{...recipient}],assertFailedRetry,RETRY_POLICY,dateBR:()=> '2026-11-17',recentCoverage:async()=>({ready:true}),holidays:async()=>new Set(),source:async()=>[],ticketSource:async()=>[],clientSource:async()=>[],buildReport:()=>({metrics:{appointments:1},text:'report'}),ticketAlerts:()=>({text:'',activeTickets:[]}),supportRatingCache:()=>async()=>({text:''}),directionOverviewCache:()=>async()=>({text:''}),optionalForecast:async()=>({text:'',rows:[]}),reportSubject:()=> 'Relatório',reportEmailHtml:()=> '<html>Relatório</html>',reportPacket:()=>({}),REPORT_LABEL:{daily:'Diário'},crypto,sendMail:async(...args)=>{if(args[5]){previews++;return {subject:'Relatório',html:'<html>Relatório</html>'};}sends++;},assertEmailDeliveryEnabled:async()=>{},E:()=> 'true',err:e=>e.message,json:(body,status=200)=>({body,status})};
  const code=stripTypeScriptTypes(source.slice(source.indexOf('async function failedReportAction('),source.indexOf('async function handleRequest(')));
  const run=new Function(...Object.keys(mocks),code+';return failedReportAction;')(...Object.values(mocks));
  return {run,row:()=>row,sends:()=>sends,previews:()=>previews};
