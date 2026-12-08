@@ -244,4 +244,9 @@ test('Worker route uses bounded fields, three sequential fetches and no paginati
   assert.match(route, /limit', String\(MAX_ROWS\)/);
   assert.doesNotMatch(route, /for\s*\(\s*let attempt/);
   assert.match(route, /AUDIT_FORECAST_RATE_LIMIT/);
+  const wrangler = read('../wrangler.worker.toml');
+  assert.match(wrangler,/AUDIT_FORECAST_RATE_LIMIT/);
+  assert.match(wrangler,/MOVIDESK_RATE_LIMIT/);
+  assert.match(wrangler,/cpu_ms = 10/);
+  assert.match(wrangler,/subrequests = 20/);
 });
