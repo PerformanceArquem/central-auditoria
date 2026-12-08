@@ -33,7 +33,7 @@ A rota falha imediatamente com 503 se não houver configuração pública de Sup
 
 Rate Limiting API está disponível no runtime Workers e requer Wrangler 4.36.0+. O binding deve ser adicionado ao `wrangler.worker.toml` somente depois que a conta Cloudflare for conectada e o namespace ID (inteiro positivo, exclusivo da conta) for escolhido.
 
-Limite inicial de proteção contra uso excessivo: 2 consultas por usuário por 60 segundos. Esse contador é aproximado e separado por localidade; pode haver ultrapassagens breves enquanto contagens se propagam. Não é proteção rígida para cota global do Movidesk. Para um teto estrito em escala global, a Cloudflare orienta usar Durable Objects, mas esse componente não será adicionado ao plano inicial por custo/quota/complexidade.
+Limite inicial de proteção contra uso excessivo: 10 consultas por usuário por 60 segundos. Esse contador é aproximado e separado por localidade; pode haver ultrapassagens breves enquanto contagens se propagam. Não é proteção rígida para cota global do Movidesk. Para um teto estrito em escala global, a Cloudflare orienta usar Durable Objects, mas esse componente não será adicionado ao plano inicial por custo/quota/complexidade.
 
 O teto rígido de Workers Free é 100.000 chamadas diárias, 10 ms de CPU e 50 subrequests por invocação. O projeto limita logicamente cada rota a, no máximo, duas chamadas HTTP externas e não cria sincronização ou polling no Worker. Configurar Fail Closed para requisições de Pages Functions é uma configuração do projeto Pages; no Worker, as rotas de API já são invocadas pelo Worker e não fazem fallback para assets.
 
@@ -57,6 +57,6 @@ name = "MOVIDESK_RATE_LIMIT"
 namespace_id = "<ID_INTEIRO_UNICO_DA_CONTA>"
 
 [ratelimits.simple]
-limit = 2
+limit = 10
 period = 60
 ```
