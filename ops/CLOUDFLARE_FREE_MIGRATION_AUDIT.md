@@ -36,8 +36,8 @@ Documentação oficial:
 
 | Rota atual | Comportamento observado | Situação para Free |
 |---|---|---|
-| /api/auth | Configuração pública e validação de sessão Supabase | Candidata após adaptador e testes |
-| /api/public-config | Entrega URL e chave pública Supabase | Candidata; nunca expor service-role |
+| /api/auth | Configuração pública e validação de sessão Supabase | Primeira rota Pages Function preparada; validação de identidade Google em teste sintético |
+| /api/public-config | Entrega URL e chave pública Supabase | Primeira rota Pages Function preparada; rejeita service-role JWT |
 | /api/movidesk | Validação Supabase e proxy Movidesk, página até 100, retry limitado | Candidata com rate limit, intervalos e paginação controlados |
 | /api/ticket-manager | Leitura/escrita em tabelas, lote máximo 5 tickets; estado até 1 MB | Candidata depois de preservar autorização, idempotência e limites de payload |
 | /api/audit-ticket-lookup e /api/audit | Lookup, inspeção, previsões e fluxo Produção via módulos server | Auditar individualmente; cada módulo precisa orçamento de I/O e CPU |
