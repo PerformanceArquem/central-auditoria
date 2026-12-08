@@ -91,6 +91,30 @@ O arquivo `wrangler.worker.toml` ainda define `assets.directory = "./cloudflare-
 
 Antes de qualquer publicação do Worker completo, será necessário criar um diretório de build/saída próprio com os assets operacionais explicitamente permitidos, conferir que não inclui arquivos de servidor, testes, documentação, arquivos internos ou secrets, e validar as rotas de API em conjunto com esse bundle. A prévia atual do Pages continua isolada e não representa o frontend completo.
 
+## Compatibilidade dos contratos do frontend
+
+A comparação foi feita entre o `index.html` atual da aplicação, os handlers Vercel existentes e os cinco handlers preparados no Worker. Resultado:
+
+| Rota | Uso observado no frontend | Contrato verificado | Situação |
+|---|---|---|---|
+| `/api/public-config` | Inicialização do cliente Supabase | `{supabaseUrl, supabaseAnonKey}` | Compatível |
+| `/api/auth` | Allowlist de destino em `tmFetch`; não há chamada direta no fluxo atual de login | GET `{url,key}`; POST legado valida identidade Google verificada | Mantida por compatibilidade; não substitui o login atual |
+| `/api/movidesk` | Sincronização e varredura de tickets via `tmFetch` | Query `$select/$expand/$filter/$orderby/$top/$skip`; resposta array | Compatível; retry interno do Worker removido deliberadamente |
+| `/api/audit-forecast-variances` | Auditoria automática de previsões | `{ok,source,generatedAt,items[]}` com os campos usados na tela | Compatível |
+| `/api/audit-ticket-lookup?id=...` | Busca individual na aba Projetos | `{found,ticket:{id,subject,client,status}}` ou `{found:false,id}` | Compatível |
+
+Observações relevantes:
+- O login atual da aplicação usa `client.auth.signInWithPassword` após carregar `/api/public-config`. O POST de `/api/auth` verifica uma identidade Google específica, igual à regra já existente em `api/_session.js`; o código atual do navegador não o chama diretamente. Não trocar o login atual por esse endpoint sem uma alteração funcional separada e revisão de autenticação.
+- O handler Movidesk do Worker mantém os seis parâmetros permitidos, paginação máxima de 100 linhas e offset até 1.000.000. Diferentemente do handler Vercel, ele não repete a chamada ao provedor dentro do Worker. A sincronização principal do navegador já espera 20 segundos e tenta novamente em HTTP 429 até seis tentativas; a varredura histórica interrompe em 429. Essa diferença deve ser validada com volume sintético antes de liberar a sincronização real.
+- As rotas administrativas mantêm a ACL de `admin` ativo e exigem bindings de rate limit. As respostas administrativas têm limite de 1 MB e continuam sem cache.
+- A verificação estrutural de contratos foi adicionada em `tests/cloudflare-frontend-contract.test.mjs` e ao workflow `Validate isolated Cloudflare preview`.
+
+## Bloqueio do pacote de assets para Worker
+
+O arquivo `wrangler.worker.toml` ainda define `assets.directory = "./cloudflare-preview"`. Isso é intencional para os smoke tests locais sem secrets e serve somente a demonstração sintética. **Não usar essa configuração para publicar a aplicação operacional**, pois ela serviria a página demonstrativa, não o frontend completo da Central.
+
+Antes de qualquer publicação do Worker completo, será necessário criar um diretório de build/saída próprio com os assets operacionais explicitamente permitidos, conferir que não inclui arquivos de servidor, testes, documentação, arquivos internos ou secrets, e validar as rotas de API em conjunto com esse bundle. A prévia atual do Pages continua isolada e não representa o frontend completo.
+
 ## Inventário de rotas para migração
 
 | Rota | Situação | Guardrails |
