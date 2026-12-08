@@ -1426,10 +1426,23 @@ async function manualOfficial(payload: R) {
 
 // Disparo avulso explicitamente autorizado: balancete semanal PRELIMINAR.
 // Não substitui nem marca como enviado o relatório oficial agendado.
+async function emailDeliveryPreflight() {
+  try {
+    await assertEmailDeliveryEnabled(db);
+    return null;
+  } catch (ex) {
+    const reason = String((ex as Error)?.message || ex);
+    if (reason === 'Envio de e-mails desligado pelo administrador.')
+      return json({ ok: true, skipped: 'Envio global pausado; consultas de relatórios não executadas.' });
+    return json({ ok: false, error: 'Não foi possível confirmar a chave global; consultas e envios bloqueados.' }, 503);
+  }
+}
+
 async function dispatchWeeklyPreliminary() {
   const today=dateBR();
   // Restrito à semana de 02/11 a 08/11/2026: nunca se repete automaticamente.
   if(today !== '2026-11-09') return json({ok:false,error:'A autorização avulsa vale somente para 09/11/2026'},409);
+  const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
   const from='2026-11-02',to='2026-11-08';
   const hol=await holidays();
   if(!hol.has('2026-11-02')) return json({ok:false,error:'Feriado de Finados não cadastrado: corrigir antes do envio'},409);
@@ -1734,6 +1747,7 @@ async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,clientsAndT
 }
 // Preparar o email oficial sem enviar mensagens. Cache privado e descartavel.
 async function prepareReports() {
+  const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
   const today=dateBR();
   const [hol, recipients]=await Promise.all([holidays(),recipientList()]);
   const tasks=scheduledReports(today,hol,recipients).filter(t=>t.kind==='daily'||t.kind==='weekly');
@@ -1813,6 +1827,7 @@ async function cachedReport(t:ScheduledReport) {
 }
 async function dispatch(payload:R = {}) {
   if (E('REPORT_EMAIL_SEND_ENABLED') !== 'true') return json({ ok: true, skipped: 'Envio automatico desativado' });
+  const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
   const today = dateBR();
   const [hol, recipients] = await Promise.all([holidays(),recipientList()]);
   const selectedIds = Array.isArray(payload.recipientIds) ? payload.recipientIds.map(String) : [];
@@ -2437,6 +2452,7 @@ async function dispatchNoonPartial() {
  const now=new Date();
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
  if(time<'12:00'||time>'12:09')return json({ok:true,skipped:'Fora da janela de envio do meio-dia',time});
+ const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
  const today=dateBR(now);
  if([0,6].includes(weekday(today)))return json({ok:true,skipped:'Fim de semana',today});
  const hol=await holidays();
