@@ -7,7 +7,7 @@ const helper=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/au
 const report=readFileSync(new URL('../supabase/functions/audit-email-dispatch/voice-chat-report.ts',import.meta.url),'utf8')
  .replace(/^import \{collectZenviaWindow\} from ["']\.\/zenvia-voice-report\.ts["'];\s*/,'');
 const code=helper+'\n'+stripTypeScriptTypes(report);
-const {collectVoiceReport,composeVoiceChat,voiceReportEligible}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {collectVoiceReport,composeVoiceChat,voiceReportEligible,supportVoicePeople}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 
 const stats=(overrides={})=>({total:3,inbound:2,outbound:1,answered:2,unanswered:1,inProgress:0,
  unclassified:0,talkSeconds:180,tmaSamples:2,tmaMissingSamples:0,...overrides});
@@ -108,7 +108,6 @@ test('aggregate retains every configured Support extension instead of truncating
 
 
 test('ambiguous Support surname initials never assign one extension to multiple people',()=>{
- const {supportVoicePeople}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
  const ambiguous=supportVoicePeople(
   [{extension:'1',name:'Bruno Oliveira',total:4,answered:3,unanswered:1}],
   ['Bruno O.','Bruno Osório']
