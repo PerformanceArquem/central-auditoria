@@ -1,3 +1,4 @@
+import {collectZenviaWindow} from "./zenvia-voice-report.ts";
 type Row=Record<string,any>;
 const next=(day:string,n:number)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -13,10 +14,8 @@ export async function collectVoiceReport(from:string,to:string,serviceKey:string
  const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
  for(let start=from;start<=to;start=next(start,31)){
   const end=next(start,30)<to?next(start,30):to;
-  const url='https://centralauditoria.ddns.net/api/audit-production-metrics?'+new URLSearchParams({mode:'zenvia',start,end});
-  const response=await http(url,{method:'GET',headers:{Authorization:'Bearer '+serviceKey,Accept:'application/json'},signal:AbortSignal.timeout(50000),redirect:'error'});
-  if(!response.ok){const reason=await response.json().catch(()=>({}));throw Error('Métricas de voz indisponíveis (HTTP '+response.status+': '+String(reason.error||'conexão recusada').slice(0,120)+'); relatório completo não liberado');}
-  const body=await response.json();if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
+  const body=await windowFetcher(start,end);
+  if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
   for(const [target,source]of [[sum,body.summary],[support,body.support?.metrics]]){
    if(!source){if(target===support){supportReady=false;continue;}throw Error('Resumo de voz ausente');}
    for(const key of ['total','inbound','outbound','answered','unanswered','inProgress','unclassified','tmaSamples','tmaMissingSamples']){
