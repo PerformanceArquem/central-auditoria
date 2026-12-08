@@ -90,6 +90,14 @@ As rotas em falta retornam 404 no Worker. Não há fallback silencioso para a Ve
 9. Preparar rollback de DNS para a Vercel.
 10. Somente após paridade completa, revisão de segurança e autorização explícita fazer cutover e posteriormente desligar Vercel.
 
+## Busca administrativa individual de chamado
+
+- Migrada para `workers/routes/audit-ticket-lookup.js`; leitura por ID exato, somente um registro e payload de até 1 MB.
+- Preserva JWT e perfil `admin` ativo em `audit_users`.
+- Exige o binding `AUDIT_LOOKUP_RATE_LIMIT`; sem binding, IP ou secrets, falha fechada.
+- Até três chamadas externas sequenciais: auth, ACL e lookup; nenhum histórico amplo ou escrita.
+- Testes do conjunto: 50 aprovados, zero falhas, incluindo dois smoke tests locais aprovados.
+
 ## Situação atual
 
 - Nenhum projeto Cloudflare foi criado nem publicado.
