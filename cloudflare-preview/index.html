@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="description" content="Prévia visual isolada dos balancetes da Central de Auditoria, com dados exclusivamente sintéticos.">
+  <title>Central de Auditoria | Prévia de Homologação</title>
+  <style>
+    :root{color-scheme:light;--navy:#142d4e;--navy2:#1b416a;--blue:#2865a6;--cyan:#dff3f5;--teal:#18847e;--bg:#f2f5f9;--paper:#fff;--ink:#18283d;--muted:#68798e;--line:#e2e9f1;--amber:#fff4df;--amber-ink:#895b15;--shadow:0 12px 32px rgba(22,45,75,.08)}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,Segoe UI,Arial,sans-serif}
+    .top{background:linear-gradient(115deg,var(--navy),var(--navy2));color:#fff;padding:23px max(22px,calc((100vw - 1160px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{display:flex;align-items:center;gap:13px}.brand-mark{width:42px;height:42px;border:1px solid #ffffff55;border-radius:12px;display:grid;place-items:center;font-weight:800;letter-spacing:-1px;color:#bde7e5;background:#ffffff0c}.brand strong{display:block;font-size:17px;letter-spacing:.2px}.brand small{display:block;color:#c0d2e5;font-size:12px}
+    .status{border:1px solid #e6c27b66;border-radius:999px;padding:7px 12px;color:#ffe4af;font-size:11px;font-weight:800;letter-spacing:.7px;white-space:nowrap}
+    main{max-width:1160px;margin:0 auto;padding:24px 22px 50px}
+    .warning{background:var(--amber);border:1px solid #f0d59e;border-radius:12px;padding:13px 16px;color:var(--amber-ink);display:flex;gap:10px;align-items:flex-start;margin-bottom:22px;font-size:12px}
+    .warning strong{display:block;font-size:13px;margin-bottom:2px}
+    .intro{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:8px 0 18px;flex-wrap:wrap}
+    h1{font-size:25px;line-height:1.2;margin:0;color:var(--navy);letter-spacing:-.5px}.sub{color:var(--muted);margin-top:7px;font-size:13px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:9px;padding:10px 14px;font-weight:700;transition:background .15s,border-color .15s}
+    button:hover{border-color:#a9bfd7;background:#f8fbff}
+    button:focus-visible{outline:3px solid #87b9e3;outline-offset:2px}
+    .primary{background:var(--navy);border-color:var(--navy);color:#fff}.primary:hover{background:#1e4774;color:#fff}
+    .tabs{display:flex;gap:7px;border-bottom:1px solid var(--line);margin:20px 0 18px}
+    .tab{border:0;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);padding:11px 15px;border-bottom:3px solid transparent}
+    .tab[aria-selected=true]{color:var(--navy);border-bottom-color:var(--teal);background:#eaf3f8}
+    .report{background:var(--paper);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);overflow:hidden}
+    .report-head{padding:23px 25px 19px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:18px}
+    .eyebrow{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;font-weight:800;color:var(--teal)}
+    h2{font-size:20px;margin:5px 0 4px;color:var(--navy)}
+    .period{color:var(--muted);font-size:12px}
+    .sample-chip{background:#edf4fb;color:#315d89;border:1px solid #d7e5f2;padding:6px 10px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap}
+    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:18px 22px}
+    .metric{border:1px solid var(--line);border-radius:11px;padding:14px 15px;min-width:0}
+    .metric span{display:block;color:var(--muted);font-size:11px;font-weight:650}
+    .metric strong{display:block;font-size:23px;line-height:1.2;color:var(--navy);margin-top:5px;font-variant-numeric:tabular-nums}
+    .metric small{display:block;color:#8795a6;font-size:10px;margin-top:4px}
+    .content-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:18px;padding:0 22px 22px}
+    .panel{border:1px solid var(--line);border-radius:12px;padding:17px;min-width:0}
+    .panel h3{font-size:14px;color:var(--navy);margin:0 0 4px}
+    .panel-note{font-size:11px;color:var(--muted);margin:0 0 14px}
+    .sector-row{display:grid;grid-template-columns:minmax(95px,1fr) minmax(90px,1.7fr) 54px;gap:10px;align-items:center;margin:13px 0;font-size:11px}
+    .sector-name{font-weight:650;color:#344a63}.track{height:9px;background:#edf1f5;border-radius:99px;overflow:hidden}.fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#2d7890,#35a49b)}
+    .sector-value{text-align:right;color:var(--navy);font-weight:750;font-variant-numeric:tabular-nums}
+    .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+    table{width:100%;border-collapse:collapse;font-size:11px;text-align:left}
+    thead th{background:#f2f6fa;color:#52677e;font-size:10px;text-transform:uppercase;letter-spacing:.45px;padding:11px 12px;white-space:nowrap}
+    tbody td{padding:12px;border-top:1px solid var(--line);color:#34485f;white-space:nowrap}
+    tbody tr:nth-child(even){background:#fbfcfe}
+    td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--navy)}
+    .sector-tag{display:inline-block;background:#edf5f7;color:#266b71;padding:4px 7px;border-radius:6px;font-size:10px;font-weight:700}
+    .foot{padding:14px 22px 17px;background:#f8fafc;border-top:1px solid var(--line);font-size:10px;color:#738398;line-height:1.6}
+    .foot strong{color:#52677e}
+    .bottom-note{text-align:center;color:#8795a6;font-size:11px;padding:19px 5px 0}
+    .hidden{display:none!important}
+    @media(max-width:760px){.top{padding:17px 18px;align-items:flex-start}.status{font-size:9px;padding:6px 9px}.brand strong{font-size:15px}main{padding:19px 13px 35px}.intro{align-items:flex-start}h1{font-size:22px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px}.content-grid{grid-template-columns:1fr;padding:0 14px 14px;gap:12px}.report-head{padding:18px;flex-wrap:wrap}.metric strong{font-size:21px}.tabs{overflow-x:auto}.tab{white-space:nowrap}}
+    @media print{body{background:#fff}.top{padding:13px 20px;background:#142d4e!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}.status{color:#ffe4af!important}.brand-mark{border-color:#ffffff55!important}.warning,.tabs,.controls,.bottom-note{display:none!important}main{max-width:none;padding:12px 0}.intro{margin:5px 0 12px}.report{box-shadow:none;border:1px solid #d9e0e8;break-inside:avoid}.report-head,.metrics,.content-grid{break-inside:avoid}.panel{break-inside:avoid}.foot{print-color-adjust:exact;-webkit-print-color-adjust:exact}thead th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">AQ</div>
+      <div><strong>ARQUEM SISTEMAS</strong><small>Central de Auditoria · Ticket Manager</small></div>
+    </div>
+    <div class="status">HOMOLOGAÇÃO · AMBIENTE ISOLADO</div>
+  </header>
+  <main>
+    <div class="warning" role="note">
+      <div aria-hidden="true">ⓘ</div>
+      <div><strong>Prévia visual com dados fictícios</strong>Esta página é independente do sistema oficial. Não consulta Supabase, Movidesk ou Zenvia e não envia e-mails. Os nomes, empresas, chamados e valores exibidos são exemplos inventados.</div>
+    </div>
+    <div class="intro">
+      <div><h1>Prévia dos balancetes</h1><div class="sub">Conferência de layout, indicadores, distribuição por setor e detalhamento da equipe.</div></div>
+      <div class="controls"><button type="button" id="printBtn" class="primary">Imprimir / salvar PDF</button></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Selecionar balancete">
+      <button type="button" class="tab" id="tab-intelligence" role="tab" aria-selected="true" aria-controls="report-intelligence">Inteligência</button>
+      <button type="button" class="tab" id="tab-support" role="tab" aria-selected="false" aria-controls="report-support">Suporte</button>
+    </div>
+    <section class="report" id="report-intelligence" role="tabpanel" aria-labelledby="tab-intelligence">
+      <div class="report-head">
+        <div><div class="eyebrow">Balancete de equipe · Inteligência</div><h2>Resumo de apontamentos da equipe</h2><div class="period">Período demonstrativo: 01/12/2026 a 04/12/2026 · Dados fictícios</div></div>
+        <div class="sample-chip">AMOSTRA SINTÉTICA</div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>Horas apontadas</span><strong>05:00</strong><small>300 minutos registrados</small></div>
+        <div class="metric"><span>Apontamentos</span><strong>5</strong><small>Registros de exemplo</small></div>
+        <div class="metric"><span>Chamados com horas</span><strong>5</strong><small>Chamados fictícios distintos</small></div>
+        <div class="metric"><span>Setores incluídos</span><strong>5</strong><small>Somente os setores autorizados</small></div>
+      </div>
+      <div class="content-grid">
+        <div class="panel">
+          <h3>Distribuição por setor</h3><p class="panel-note">Tempo registrado em cada um dos cinco setores configurados.</p>
+          <div class="sector-row"><div class="sector-name">Testes (QA)</div><div class="track"><div class="fill" style="width:66.67%"></div></div><div class="sector-value">01:00</div></div>
+          <div class="sector-row"><div class="sector-name">Qualidade</div><div class="track"><div class="fill" style="width:33.33%"></div></div><div class="sector-value">00:30</div></div>
+          <div class="sector-row"><div class="sector-name">Implantação</div><div class="track"><div class="fill" style="width:100%"></div></div><div class="sector-value">01:30</div></div>
+          <div class="sector-row"><div class="sector-name">Sucesso do Cliente</div><div class="track"><div class="fill" style="width:50%"></div></div><div class="sector-value">00:45</div></div>
+          <div class="sector-row"><div class="sector-name">Treinamento</div><div class="track"><div class="fill" style="width:83.33%"></div></div><div class="sector-value">01:15</div></div>
+        </div>
+        <div class="panel">
+          <h3>Resumo do escopo</h3><p class="panel-note">Setores considerados nesta amostra.</p>
+          <p><span class="sector-tag">Testes (QA)</span></p><p><span class="sector-tag">Qualidade</span></p><p><span class="sector-tag">Implantação</span></p><p><span class="sector-tag">Sucesso do Cliente</span></p><p><span class="sector-tag">Treinamento</span></p>
+          <p class="panel-note" style="margin-top:16px">Suporte, Produção e Comercial ficam fora deste balancete.</p>
+        </div>
+      </div>
+      <div style="padding:0 22px 22px">
+        <div class="panel"><h3>Detalhamento dos colaboradores</h3><p class="panel-note">Apontamentos fictícios agrupados por colaborador e setor.</p>
+          <div class="table-wrap"><table><thead><tr><th>Colaborador de exemplo</th><th>Setor</th><th>Chamado</th><th>Tempo</th></tr></thead><tbody>
+            <tr><td>Ana QA</td><td>Testes (QA)</td><td>SIM-101</td><td class="num">01:00</td></tr>
+            <tr><td>Bruno Qualidade</td><td>Qualidade</td><td>SIM-102</td><td class="num">00:30</td></tr>
+            <tr><td>Camila Implantação</td><td>Implantação</td><td>SIM-103</td><td class="num">01:30</td></tr>
+            <tr><td>Diego Sucesso</td><td>Sucesso do Cliente</td><td>SIM-104</td><td class="num">00:45</td></tr>
+            <tr><td>Eva Treinamento</td><td>Treinamento</td><td>SIM-105</td><td class="num">01:15</td></tr>
+          </tbody></table></div>
+        </div>
+      </div>
+      <div class="foot"><strong>Observação:</strong> dados sintéticos destinados exclusivamente à avaliação visual. A ausência de apontamento não comprova ausência de trabalho. Este modelo não é controle de ponto nem relatório oficial.</div>
+    </section>
+    <section class="report hidden" id="report-support" role="tabpanel" aria-labelledby="tab-support">
+      <div class="report-head">
+        <div><div class="eyebrow">Balancete de equipe · Suporte</div><h2>Resumo de apontamentos do Suporte</h2><div class="period">Período demonstrativo: 01/12/2026 a 04/12/2026 · Dados fictícios</div></div>
+        <div class="sample-chip">AMOSTRA SINTÉTICA</div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>Horas apontadas</span><strong>02:00</strong><small>120 minutos registrados</small></div>
+        <div class="metric"><span>Apontamentos</span><strong>1</strong><small>Registro de exemplo</small></div>
+        <div class="metric"><span>Chamados com horas</span><strong>1</strong><small>Chamado fictício</small></div>
+        <div class="metric"><span>Setores incluídos</span><strong>1</strong><small>Somente Suporte</small></div>
+      </div>
+      <div class="content-grid">
+        <div class="panel">
+          <h3>Distribuição por setor</h3><p class="panel-note">Este perfil coletivo considera exclusivamente o setor Suporte.</p>
+          <div class="sector-row"><div class="sector-name">Suporte</div><div class="track"><div class="fill" style="width:100%"></div></div><div class="sector-value">02:00</div></div>
+        </div>
+        <div class="panel">
+          <h3>Resumo do escopo</h3><p class="panel-note">Setor considerado nesta amostra.</p>
+          <p><span class="sector-tag">Suporte</span></p>
+          <p class="panel-note" style="margin-top:16px">Inteligência, Produção e Comercial ficam fora deste balancete.</p>
+        </div>
+      </div>
+      <div style="padding:0 22px 22px">
+        <div class="panel"><h3>Detalhamento dos colaboradores</h3><p class="panel-note">Apontamentos fictícios agrupados por colaborador e setor.</p>
+          <div class="table-wrap"><table><thead><tr><th>Colaborador de exemplo</th><th>Setor</th><th>Chamado</th><th>Tempo</th></tr></thead><tbody>
+            <tr><td>Felipe Suporte</td><td>Suporte</td><td>SIM-106</td><td class="num">02:00</td></tr>
+          </tbody></table></div>
+        </div>
+      </div>
+      <div class="foot"><strong>Observação:</strong> dados sintéticos destinados exclusivamente à avaliação visual. Nenhum dado da Inteligência, Produção ou Comercial compõe esta amostra. Este modelo não é controle de ponto nem relatório oficial.</div>
+    </section>
+    <div class="bottom-note">Central de Auditoria · Prévia estática independente · Nenhuma integração com sistemas operacionais</div>
+  </main>
+  <script>
+    (() => {
+      const tabs = [document.getElementById('tab-intelligence'), document.getElementById('tab-support')];
+      const panels = [document.getElementById('report-intelligence'), document.getElementById('report-support')];
+      function activate(index) {
+        tabs.forEach((tab,i) => {
+          tab.setAttribute('aria-selected', String(i===index));
+          tab.tabIndex = i===index ? 0 : -1;
+          panels[i].classList.toggle('hidden', i!==index);
+        });
+      }
+      tabs.forEach((tab,i) => {
+        tab.addEventListener('click', () => activate(i));
+        tab.addEventListener('keydown', event => {
+          if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+            event.preventDefault();
+            const next=event.key==='ArrowRight'?(i+1)%tabs.length:(i+tabs.length-1)%tabs.length;
+            activate(next);tabs[next].focus();
+          }
+        });
+      });
+      document.getElementById('printBtn').addEventListener('click', () => window.print());
+      activate(0);
+    })();
+  </script>
+</body>
+</html>
