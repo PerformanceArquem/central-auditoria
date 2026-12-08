@@ -149,6 +149,7 @@ test('missing queue configuration never fabricates TME and roster lookup failure
 
 
 test('ramal directory uses required date filters and continues pagination without a total field',async()=>{
+ const supportEnv=name=>name==='ZENVIA_SUPPORT_EXTENSION_IDS'?'2200':env(name);
  const directoryOffsets=[];
  const http=async(input,options={})=>{
   const url=new URL(String(input));
@@ -175,7 +176,7 @@ test('ramal directory uses required date filters and continues pagination withou
    return json([{email:'ultima.pessoa@example.invalid',collaborator_name:'Pessoa da Última Página'}]);
   throw Error('Unexpected request '+url.href);
  };
- const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',supportEnv,http);
  assert.deepEqual(directoryOffsets,[0,200]);
  assert.equal(result.byExtension[0].name,'Pessoa da Última Página');
 });
@@ -203,6 +204,7 @@ test('provider throttling and API-level errors block the report instead of retur
 });
 
 test('recipient directory failure keeps a sanitized extension-login fallback name',async()=>{
+ const supportEnv=name=>name==='ZENVIA_SUPPORT_EXTENSION_IDS'?'2222':env(name);
  const http=async(input)=>{
   const url=new URL(String(input));
   if(url.hostname==='voice-api.zenvia.com'){
@@ -218,7 +220,7 @@ test('recipient directory failure keeps a sanitized extension-login fallback nam
   if(url.hostname==='project.supabase.co')return json({message:'unavailable'},503);
   throw Error('Unexpected request '+url.href);
  };
- const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',supportEnv,http);
  assert.equal(result.byExtension[0].name,'Ana Suporte');
  assert.ok(!JSON.stringify(result).includes('provider-fixture'));
 });
