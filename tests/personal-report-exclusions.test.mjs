@@ -27,3 +27,14 @@ test('scheduled report planner applies the exclusion before creating periodic jo
   assert.ok(match, 'scheduledReports definition must remain discoverable');
   assert.match(match[0], /isExcludedPersonalAppointmentRecipient\(r\)\)continue/);
 });
+
+
+test('also blocks manual individual report previews/sends and failed-delivery retries', () => {
+  const manualStart = dispatchSource.indexOf('async function manualOfficial');
+  const retryStart = dispatchSource.indexOf('async function failedReportAction');
+  assert.ok(manualStart >= 0 && retryStart >= 0);
+  const manualBlock = dispatchSource.slice(manualStart, manualStart + 1800);
+  const retryBlock = dispatchSource.slice(retryStart, retryStart + 1200);
+  assert.match(manualBlock, /if\(isExcludedPersonalAppointmentRecipient\(rec\)\)/);
+  assert.match(retryBlock, /if\(isExcludedPersonalAppointmentRecipient\(rec\)\)/);
+});
