@@ -29,6 +29,20 @@ where (jobid,jobname) in (
   (16,'audit-alert-email-six-sectors')
 ) on conflict(job_id) do nothing;
 
+-- Bring every registered cron job into line with the current global state.
+-- In particular, the six-sector alert schedule must stop while the global gate is paused.
+do $sync_jobs$
+declare current_paused boolean; j record;
+begin
+  select paused into strict current_paused from public.audit_email_delivery_control where id=true;
+  for j in select saved.* from public.audit_email_delivery_jobs saved
+    join cron.job actual on actual.jobid=saved.job_id and actual.jobname=saved.job_name
+  loop
+    perform cron.alter_job(job_id:=j.job_id,active:=(not current_paused and j.enabled_on_resume));
+  end loop;
+end;
+$sync_jobs$;
+
 create schema if not exists audit_mail_internal;
 revoke all on schema audit_mail_internal from public,anon,authenticated;
 grant usage on schema audit_mail_internal to service_role;
@@ -46,7 +60,6 @@ begin
   end if;
   for j in select saved.* from public.audit_email_delivery_jobs saved
     join cron.job actual on actual.jobid=saved.job_id and actual.jobname=saved.job_name
-    where saved.job_id in (4,9,11,12,13,14,16)
   loop
     perform cron.alter_job(job_id:=j.job_id,active:=(not p_paused and j.enabled_on_resume));
   end loop;
