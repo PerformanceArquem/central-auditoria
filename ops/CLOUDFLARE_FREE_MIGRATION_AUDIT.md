@@ -81,7 +81,7 @@ As rotas em falta retornam 404 no Worker. Não há fallback silencioso para a Ve
 
 1. Conectar conta Cloudflare ao repositório com permissões mínimas.
 2. Habilitar proteção Cloudflare Access nas prévias antes de compartilhar URL.
-3. Definir `MOVIDESK_RATE_LIMIT`, `AUDIT_FORECAST_RATE_LIMIT` e `AUDIT_LOOKUP_RATE_LIMIT` com namespace IDs inteiros distintos e únicos da conta; adotar inicialmente 10 consultas por IP em 60 segundos para cada rota.
+3. Definir `MOVIDESK_RATE_LIMIT`, `AUDIT_FORECAST_RATE_LIMIT` e `AUDIT_LOOKUP_RATE_LIMIT` com namespace IDs inteiros distintos e únicos da conta; adotar inicialmente 250 consultas por usuário/60 segundos para Movidesk (cobre até 200 páginas por sincronização completa) e 10 consultas por IP/60 segundos para cada rota administrativa.
 4. Configurar secrets apenas no ambiente Preview; nunca copiar variáveis de produção sem revisão.
 5. Executar smoke test local com Wrangler e deploy preview de Worker somente depois de configurar secrets de homologação.
 6. Migrar e validar cada endpoint restante com fixtures e ambiente isolado para gravações.
