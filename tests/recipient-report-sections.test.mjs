@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+
+async function loadTs(path, exportName) {
+  const source = stripTypeScriptTypes(readFileSync(new URL(path, import.meta.url), 'utf8'));
+  const loaded = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  return loaded[exportName];
+}
+
+const buildComparisons = await loadTs('../supabase/functions/audit-email-dispatch/report-comparisons.ts', 'buildComparisons');
+const canReceiveCsat = await loadTs('../supabase/functions/audit-email-dispatch/email-visuals.ts', 'canReceiveCsat');
+const forecastReportEligible = await loadTs('../supabase/functions/audit-email-dispatch/forecast-variance.ts', 'forecastReportEligible');
+
+const intelligence = {
+  id:'e8dd72ee-0c53-49ec-9a5e-6a771c6e3c2d',
+  email:'inteligencia.gerencia@arquem.com.br',
+  scope:'management',
+  sectors:['Testes (QA)','Qualidade','Implantação','Sucesso do Cliente','Treinamento'],
+  collaborator_names:[]
+};
+
+const appointments = [
+  {ticket_id:'101',sector:'Testes (QA)',collaborator_name:'QA One',appointment_date:'2026-12-02',duration_minutes:60,activity:'Triagem'},
+  {ticket_id:'102',sector:'Qualidade',collaborator_name:'Quality One',appointment_date:'2026-12-02',duration_minutes:30,activity:'Auditoria'},
+  {ticket_id:'103',sector:'Implantação',collaborator_name:'Implant One',appointment_date:'2026-12-03',duration_minutes:90,activity:'Configuração'},
+  {ticket_id:'104',sector:'Sucesso do Cliente',collaborator_name:'Success One',appointment_date:'2026-12-03',duration_minutes:45,activity:'Acompanhamento'},
+  {ticket_id:'105',sector:'Treinamento',collaborator_name:'Training One',appointment_date:'2026-12-04',duration_minutes:75,activity:'Capacitação'},
+  {ticket_id:'106',sector:'Suporte',collaborator_name:'Support One',appointment_date:'2026-12-04',duration_minutes:120,activity:'Atendimento'},
+  {ticket_id:'107',sector:'Produção',collaborator_name:'Production One',appointment_date:'2026-12-04',duration_minutes:180,activity:'Execução'},
+  {ticket_id:'108',sector:'Comercial',collaborator_name:'Sales One',appointment_date:'2026-12-04',duration_minutes:240,activity:'Prospecção'}
+];
+
+const tickets = [
+  {ticket_id:'101',sector:'Testes (QA)',owner:{name:'QA One'},owner_histories:[
+    {ownerTeam:'Suporte',owner:{name:'Support One'},changedDate:'2026-12-01T09:00:00Z'},
+    {ownerTeam:'Testes (QA)',owner:{name:'QA One'},changedDate:'2026-12-02T09:00:00Z'},
+    {ownerTeam:'Produção',owner:{name:'Production One'},changedDate:'2026-12-04T09:00:00Z'}
+  ]},
+  {ticket_id:'103',sector:'Implantação',owner:{name:'Implant One'},owner_histories:[
+    {ownerTeam:'Implantação',owner:{name:'Implant One'},changedDate:'2026-12-03T09:00:00Z'}
+  ]},
+  {ticket_id:'104',sector:'Sucesso do Cliente',owner:{name:'Success One'},owner_histories:[
+    {ownerTeam:'Sucesso do Cliente',owner:{name:'Success One'},changedDate:'2026-12-03T10:00:00Z'}
+  ]},
+  {ticket_id:'106',sector:'Suporte',owner:{name:'Support One'},owner_histories:[
+    {ownerTeam:'Suporte',owner:{name:'Support One'},changedDate:'2026-12-04T09:00:00Z'}
+  ]},
+  {ticket_id:'107',sector:'Produção',owner:{name:'Production One'},owner_histories:[
+    {ownerTeam:'Produção',owner:{name:'Production One'},changedDate:'2026-12-04T09:00:00Z'}
+  ]}
+];
+
+test('Intelligence comparisons include exactly the five authorized sectors', () => {
+  const result = buildComparisons(
+    intelligence, appointments, tickets,
+    '2026-12-01', '2026-12-08', new Set(), true
+  );
+  assert.deepEqual(
+    result.sectors.map(row => row.sector).sort(),
+    ['Implantação','Qualidade','Sucesso do Cliente','Testes (QA)','Treinamento'].sort()
+  );
+  assert.ok(result.sectors.every(row => row.appointments === 1));
+  assert.equal(result.sectors.reduce((sum,row)=>sum+row.minutes,0),300);
+  assert.equal(result.sectors.reduce((sum,row)=>sum+row.incoming,0),5);
+  assert.equal(result.historyComplete,true);
+});
+
+test('out-of-scope Support, Production and Commercial appointments do not affect Intelligence comparison totals', () => {
+  const allowed = buildComparisons(intelligence,appointments,tickets,'2026-12-01','2026-12-08',new Set(),true);
+  const withoutOtherSectors = buildComparisons(
+    intelligence,appointments.filter(row=>!['Suporte','Produção','Comercial'].includes(row.sector)),
+    tickets.filter(row=>!['Suporte','Produção'].includes(row.sector)),
+    '2026-12-01','2026-12-08',new Set(),true
+  );
+  assert.deepEqual(allowed.sectors,withoutOtherSectors.sectors);
+  assert.deepEqual(allowed.monthly,withoutOtherSectors.monthly);
+});
+
+test('Keila Support balancete does not silently gain the separate CSAT permission', () => {
+  const keilaSupport = {
+    id:'6fef9b8a-cd33-4ef3-8d78-30e07ba1b4e2',
+    email:'inteligencia.gerencia@arquem.com.br',
+    scope:'sector',
+    sectors:['Suporte'],
+    collaborator_name:null,
+    collaborator_names:[]
+  };
+  const carlaSupport = {
+    id:'40752b0b-c2a4-4031-9496-733b6f846d76',
+    email:'financeiro@arquem.com.br',
+    scope:'sector',
+    sectors:['Suporte'],
+    collaborator_name:null,
+    collaborator_names:[]
+  };
+  assert.equal(canReceiveCsat(carlaSupport),true);
+  assert.equal(canReceiveCsat(keilaSupport),false);
+});
+
+test('Intelligence and Support balancetes remain outside the Production-only forecast section', () => {
+  const support = {scope:'sector',sectors:['Suporte']};
+  assert.equal(forecastReportEligible(intelligence),false);
+  assert.equal(forecastReportEligible(support),false);
+  assert.equal(forecastReportEligible({scope:'management',sectors:['Produção']}),true);
+});
