@@ -6,7 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 const helperSource = stripTypeScriptTypes(readFileSync(
   new URL('../supabase/functions/audit-email-dispatch/recipient-appointment-scope.ts', import.meta.url), 'utf8'
 ));
-const {selectRecipientAppointments} = await import(
+const {selectRecipientAppointments,recipientScopeMatches} = await import(
   'data:text/javascript;base64,' + Buffer.from(helperSource).toString('base64')
 );
 const dispatchSource = readFileSync(
@@ -86,6 +86,28 @@ test('management recipient without configured sectors retains its existing all-s
     selectRecipientAppointments(recipient, rows).map(row => row.id),
     [1,2,3,4,5,6,7,8]
   );
+});
+
+test('shared recipient scope matches are consistent for tickets and appointments', () => {
+  const recipient = {
+    scope:'management',
+    sectors:['Testes (QA)','Qualidade','Implantação','Sucesso do Cliente','Treinamento'],
+    collaborator_names:[]
+  };
+  for (const sector of recipient.sectors) {
+    assert.equal(recipientScopeMatches(recipient,sector,'Any Owner'),true);
+  }
+  for (const sector of ['Suporte','Produção','Comercial']) {
+    assert.equal(recipientScopeMatches(recipient,sector,'Any Owner'),false);
+  }
+});
+
+test('shared scope matcher preserves individual owner filters and management-wide legacy behavior', () => {
+  const individual = {scope:'sector',sectors:['Suporte'],collaborator_names:['Support One']};
+  assert.equal(recipientScopeMatches(individual,'Suporte','Support One'),true);
+  assert.equal(recipientScopeMatches(individual,'Suporte','Support Two'),false);
+  assert.equal(recipientScopeMatches(individual,'Produção','Support One'),false);
+  assert.equal(recipientScopeMatches({scope:'management',sectors:[],collaborator_names:[]},'Produção','Any Owner'),true);
 });
 
 test('official report builder uses the tested recipient selector', () => {
