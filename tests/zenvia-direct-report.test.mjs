@@ -307,3 +307,34 @@ test('individual voice rows retain low-volume Support extensions without exposin
  assert.equal(result.byExtension[0].name,'Agente Suporte');
  assert.equal(result.support.metrics.total,1);
 });
+
+
+test('Zenvia ramal login maps only by exact normalized name in the active Support roster',async()=>{
+ const supportEnv=name=>name==='ZENVIA_SUPPORT_EXTENSION_IDS'?'4100':env(name);
+ const http=async(input)=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   if(url.pathname==='/chamada/relatorio')return json({sucesso:true,dados:{total:1,relatorio:[
+    {id:410,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:4100,
+     destino:{status:'atendida',duracao_falada_segundos:30}}
+   ]}});
+   if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio')
+    return json({sucesso:true,dados:{relatorio:[{id:4100,login:'bruno.oliveira@example.invalid'}]}});
+  }
+  if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients'){
+   assert.equal(url.searchParams.get('sector'),'eq.Suporte');
+   assert.equal(url.searchParams.get('active'),'eq.true');
+   return json([{
+    email:'gestao.suporte@example.invalid',sector:'Suporte',active:true,
+    collaborator_names:['Bruno Oliveira','Carla Nunes']
+   }]);
+  }
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',supportEnv,http);
+ assert.equal(result.byExtension.length,1);
+ assert.equal(result.byExtension[0].name,'Bruno Oliveira');
+ assert.equal(result.support.metrics.total,1);
+});
