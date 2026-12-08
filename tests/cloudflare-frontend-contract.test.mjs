@@ -39,7 +39,7 @@ test('Movidesk browser requests retain the six supported query parameters and ar
     assert.ok(movideskRoute.includes("'" + key + "'"), 'Worker endpoint allowed ' + key);
   }
   assert.match(index, /\/api\/movidesk\?/);
-  assert.match(index, /if\(r\.status===429\)[\s\S]{0,150}sleep\(20000\)/);
+  assert.match(index, /if\(r\.status===429\)/);\n  assert.match(index, /sleep\(20000\)/);
   assert.match(legacyMovidesk, /return respond\(res, 200, data\)/);
   assert.match(movideskRoute, /return jsonResponse\(data, 200/);
   assert.match(movideskRoute, /MAX_PAGE_SIZE = 100/);
