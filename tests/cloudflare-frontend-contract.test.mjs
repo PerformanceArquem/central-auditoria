@@ -24,7 +24,7 @@ test('browser bootstrap and Cloudflare public-config preserve the existing front
 });
 
 test('active browser login remains Supabase email/password; legacy auth endpoint is not silently substituted', () => {
-  assert.match(index, /client\.auth\.signInWithPassword\(\{email,password\}\)/);
+  assert.match(index, /client\.auth\.signInWithPassword\(\{\s*email\s*,\s*password\s*\}\)/);
   assert.match(index, /\['\/api\/auth', '\/api\/movidesk'\]\.includes\(target\.pathname\)/);
   assert.equal([...index.matchAll(/fetch\(['"]\/api\/auth['"]/g)].length, 0);
   assert.match(authRoute, /email_verified\s*===\s*true/);
