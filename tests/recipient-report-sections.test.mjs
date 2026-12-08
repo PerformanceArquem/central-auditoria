@@ -9,7 +9,7 @@ async function loadTs(path, exportName) {
     let shared = readFileSync(
       new URL('../supabase/functions/audit-email-dispatch/recipient-appointment-scope.ts', import.meta.url), 'utf8'
     );
-    shared = shared.split('\\n').filter(line => !line.startsWith('type Row =')).join('\\n');
+    shared = shared.split(String.fromCharCode(10)).filter(line => !line.startsWith('type Row =')).join(String.fromCharCode(10));
     const importLine = 'import {recipientScopeMatches} from "./recipient-appointment-scope.ts";';
     if (!source.includes(importLine)) throw new Error('Comparison scope import anchor missing');
     source = source.replace(importLine, shared);
