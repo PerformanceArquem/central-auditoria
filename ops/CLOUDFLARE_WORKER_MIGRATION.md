@@ -1,0 +1,46 @@
+# Cloudflare: prévia estática e Worker de API separados
+
+## Arquitetura de homologação
+
+- Cloudflare Pages: somente prévia visual com dados sintéticos; nenhuma Pages Function/API.
+- Cloudflare Workers Static Assets: arquitetura-alvo para servir os mesmos assets e executar as APIs em /api/*.
+- O worker lê as páginas estáticas via binding ASSETS, mas o roteamento `run_worker_first = ["/api/*"]` deixa os assets fora da execução Worker e da cota dinâmica.
+- Não existe fallback para a Vercel; rota API ainda não migrada retorna 404.
+
+## Smoke test local sem secrets
+
+Executar com Wrangler 4.36.0 ou mais recente:
+
+```powershell
+npx wrangler@4.36.0 dev --config wrangler.worker.toml --port 8788
+```
+
+A página raiz deve responder 200. Sem variáveis, /api/auth, /api/public-config e /api/movidesk devem responder 503, sem executar chamadas externas. Uma rota /api desconhecida responde 404.
+
+## Secrets e variáveis necessários (não configurar em preview público)
+
+- SUPABASE_URL
+- SUPABASE_PUBLISHABLE_KEY ou SUPABASE_ANON_KEY
+- MOVIDESK_TOKEN
+- SUPABASE_ALLOWED_EMAILS
+- Binding MOVIDESK_RATE_LIMIT
+
+A rota Movidesk valida autenticação com Supabase, permite apenas e-mails previamente autorizados, exige o binding de Rate Limiting, faz no máximo uma leitura de usuário e uma página de dados externa por solicitação válida, nunca repete automaticamente a consulta e limita cada página a 100 registros / 1,5 MB.
+
+A rota falha imediatamente com 503 se não houver configuração pública de Supabase, token Movidesk ou binding de rate limit. Ela não faz requests externos nesse estado.
+
+### Binding de Rate Limiting
+
+Rate Limiting API está disponível no runtime Workers e requer Wrangler 4.36.0+. O binding deve ser adicionado ao `wrangler.worker.toml` somente depois que a conta Cloudflare for conectada e o namespace ID (inteiro positivo, exclusivo da conta) for escolhido.
+
+Limite inicial de proteção contra uso excessivo: 2 consultas por usuário por 60 segundos. Esse contador é aproximado e separado por localidade; pode haver ultrapassagens breves enquanto contagens se propagam. Não é proteção rígida para cota global do Movidesk. Para um teto estrito em escala global, a Cloudflare orienta usar Durable Objects, mas esse componente não será adicionado ao plano inicial por custo/quota/complexidade.
+
+O teto rígido de Workers Free é 100.000 chamadas diárias, 10 ms de CPU e 50 subrequests por invocação. O projeto limita logicamente cada rota a, no máximo, duas chamadas HTTP externas e não cria sincronização ou polling no Worker. Configurar Fail Closed para requisições de Pages Functions é uma configuração do projeto Pages; no Worker, as rotas de API já são invocadas pelo Worker e não fazem fallback para assets.
+
+## Migração da aplicação completa
+
+O Worker ainda serve a amostra de prévia, não a aplicação operacional completa. As rotas adicionais de auditoria, monitoria, reconciliação, ticket manager, relatórios e APIs de produção permanecem em auditoria e não são encaminhadas para a Vercel.
+
+Não copiar chaves service-role, tokens Movidesk/Zenvia, Gemini ou Gmail para este projeto até que a rota correspondente seja migrada, tenha teste de autorização, limite de volume e um ambiente de homologação seguro.
+
+A Vercel e o domínio oficial permanecem intactos até haver paridade funcional, proteção de limite validada, teste de acesso e plano de rollback aprovado.
