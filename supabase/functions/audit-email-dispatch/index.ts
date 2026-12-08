@@ -1,5 +1,6 @@
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
 import {isExcludedPersonalAppointmentRecipient} from "./personal-report-exclusions.ts";
+import {isAuthorizedSupportBalanceteRecipient} from "./support-balancete-policy.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
 import {voiceReportEligible,collectVoiceReport,composeVoiceChat} from "./voice-chat-report.ts";
@@ -710,8 +711,8 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
   const selectedSectors = [...new Set(sectorLabels.map(norm))];
   const scopedManagement = scope === 'management' && selectedSectors.length > 0;
   if (scope === 'sector' && !selectedSectors.length) throw new Error('Destinatario setorial sem setor');
-  const authorizedCarla = rec.id==='40752b0b-c2a4-4031-9496-733b6f846d76' && norm(rec.email)==='financeiro@arquem.com.br';
-  if (scope === 'sector' && selectedPeople.size===0 && !authorizedCarla && !authorizedSingleManual && E('REPORT_ALLOW_SECTOR_EMAIL') !== 'true')
+  const authorizedSupportBalancete = isAuthorizedSupportBalanceteRecipient(rec);
+  if (scope === 'sector' && selectedPeople.size===0 && !authorizedSupportBalancete && !authorizedSingleManual && E('REPORT_ALLOW_SECTOR_EMAIL') !== 'true')
     throw new Error('Envio setorial coletivo exige REPORT_ALLOW_SECTOR_EMAIL=true e autorizacao da supervisao');
   // O Movidesk utiliza "Sucesso do Cliente", enquanto cadastros antigos usam "Sucesso".
   // Manter o alias restrito, sem misturar setores distintos.
