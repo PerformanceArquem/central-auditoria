@@ -1,12 +1,14 @@
 import { onRequest as authRoute } from './routes/auth.js';
 import { onRequest as publicConfigRoute } from './routes/public-config.js';
 import { onRequest as movideskRoute } from './routes/movidesk.js';
+import { onRequest as forecastVariancesRoute } from './routes/audit-forecast-variances.js';
 import { jsonResponse } from '../lib/cloudflare-supabase-config.js';
 
 const routes = new Map([
   ['/api/auth', authRoute],
   ['/api/public-config', publicConfigRoute],
-  ['/api/movidesk', movideskRoute]
+  ['/api/movidesk', movideskRoute],
+  ['/api/audit-forecast-variances', forecastVariancesRoute]
 ]);
 
 export default {
