@@ -45,7 +45,7 @@ Configuração confirmada pela API Cloudflare em 08/12/2026:
 - Comentários automáticos em PR desativados.
 - O deployment atual é ambiente `preview`, build e deploy concluídos com sucesso.
 - O projeto informa `uses_functions=false`: esta entrega é somente estática e não contém Pages Functions/Worker.
-- Lista de deployments consultada em 08/12/2026: **8 registros de preview**; 1 deployment anterior concluído com sucesso e 7 registros novos ignorados por `path_config` (alterações fora de `cloudflare-preview/*`); **0 deployments de produção**. O alias funcional permanece vinculado ao deployment concluído.
+- Lista de deployments consultada em 08/12/2026: **12 registros de preview**; 1 deployment concluído com sucesso e 11 registros ignorados por `path_config` (alterações fora de `cloudflare-preview/*`); **0 deployments de produção**. O alias funcional permanece vinculado ao deployment concluído.
 - Nenhuma variável de ambiente foi configurada no Pages.
 
 ## Proteção da prévia
