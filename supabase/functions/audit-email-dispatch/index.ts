@@ -192,9 +192,8 @@ async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating
 
   // Bound the report-only reads; if the cap is reached, list() fails closed instead of truncating.
   const SUPPORT_QUALITY_ROW_LIMIT = 2500;
-  const [ratings, ignored, appointments] = await Promise.all([
+  const [ratings, appointments] = await Promise.all([
     Array.isArray(ratingsOverride) ? Promise.resolve(ratingsOverride) : supportRatings(from, to, SUPPORT_QUALITY_ROW_LIMIT),
-    holidays(),
     list('audit_direct_appointments',
       `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`, SUPPORT_QUALITY_ROW_LIMIT)
   ]);
@@ -243,7 +242,7 @@ async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating
   const talk = seconds('talk_seconds'), wait = seconds('wait_seconds');
   const csat = ratingSummary(ratings.filter(row => row.channel !== 'outros'));
   return json({
-    ok: true, businessDays: workdays(from, to, ignored).length,
+    ok: true,
     metrics: { minutes, appointments: appointments.length, tickets: tickets.size, collaborators: team.size },
     quality: ['voz', 'chat', 'outros'].map(channel => ({ channel, ...ratingSummary(ratings.filter(row => row.channel === channel)) })),
     csat: { percent: csat.csatPercent, positive: csat.csatPositive, total: csat.total,
