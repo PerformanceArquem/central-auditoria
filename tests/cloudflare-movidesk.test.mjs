@@ -270,8 +270,12 @@ test('rejects unsupported methods before external requests',async()=>{
 test('documents the required Worker rate-limit binding and fail-closed daily quota behavior',()=>{
   const docs=readFileSync(new URL('../ops/CLOUDFLARE_WORKER_MIGRATION.md',import.meta.url),'utf8');
   assert.match(docs,/MOVIDESK_RATE_LIMIT/);
-  assert.match(docs,/limit = 10/);
+  const wrangler=read('../wrangler.worker.toml');
+  assert.match(wrangler,/name = "MOVIDESK_RATE_LIMIT"[\s\S]*?limit = 250/);
+  assert.match(wrangler,/name = "AUDIT_LOOKUP_RATE_LIMIT"[\s\S]*?limit = 10/);
+  assert.match(docs,/limit = 250/);
   assert.match(docs,/period = 60/);
+  assert.match(docs,/250 consultas por usuário/);
   assert.match(docs,/fail immediately with 503|falha imediatamente com 503/i);
   assert.match(docs,/duas chamadas HTTP externas/);
   assert.match(docs,/1,5 MB/);
