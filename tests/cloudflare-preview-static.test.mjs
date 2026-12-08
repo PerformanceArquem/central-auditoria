@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const html = readFileSync(new URL('../cloudflare-preview/index.html', import.meta.url), 'utf8');
 const headers = readFileSync(new URL('../cloudflare-preview/_headers', import.meta.url), 'utf8');
-const docs = readFileSync(new URL('../cloudflare-preview/README.md', import.meta.url), 'utf8');
+const docs = readFileSync(new URL('../ops/CLOUDFLARE_FREE_MIGRATION_AUDIT.md', import.meta.url), 'utf8');
 
 test('Cloudflare visual preview contains both isolated collective balancete samples', () => {
   assert.match(html, /Balancete de equipe · Inteligência/);
