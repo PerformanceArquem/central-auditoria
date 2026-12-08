@@ -7,7 +7,7 @@ const sql=readFileSync(new URL('../ops/register-alert-cron-in-email-pause.sql',i
 test('the six-sector alert cron is registered in the central pause/resume list',()=>{
  assert.match(sql,/insert into public\.audit_email_delivery_jobs\(job_id,job_name,enabled_on_resume\)\s*values\(16,'audit-alert-email-six-sectors',true\)/i);
  assert.match(sql,/where saved\.job_id in \(4,9,11,12,13,14,16\)/i);
- assert.match(sql,/active:\s*\(not p_paused and j\.enabled_on_resume\)/i);
+ assert.match(sql,/active\s*:=\s*\(?not\s+p_paused\s+and\s+j\.enabled_on_resume\)?/i);
 });
 
 test('the existing cron is synchronized to the current global pause without changing that pause',()=>{
