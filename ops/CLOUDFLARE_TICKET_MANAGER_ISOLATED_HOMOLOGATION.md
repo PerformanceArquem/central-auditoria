@@ -138,3 +138,36 @@ As migrations não criam todas as tabelas lidas pelos handlers. `audit_users`, `
 6. As migrations acima devem ser revisadas como referência de estrutura, não executadas em produção. Antes de aplicá-las em homologação, confirmar as dependências-base e validar a compatibilidade com a versão de schema isolada.
 
 **Conclusão desta etapa:** já existe base versionada para parte do módulo de monitoria, mas ainda não há evidência suficiente para criar o banco completo. O próximo bloqueio é localizar o DDL das tabelas pré-existentes e mapear os campos efetivamente consumidos em cada uma. Nenhum SQL foi executado e nenhum secret foi configurado.
+
+
+## Mapa de campos consumidos nas tabelas-base
+
+Levantamento estático dos quatro handlers. Os campos abaixo são os efetivamente solicitados ao PostgREST ou usados nos filtros. Isso descreve o contrato de leitura observado, não substitui o DDL completo.
+
+| Tabela | Campos observados | Filtros/uso identificados | Situação do DDL |
+|---|---|---|---|
+| `audit_users` | `user_id`, `role`, `is_active` | Autorização: usuário ativo; papéis e vínculo de gestor/admin | Não localizado nas migrations revisadas |
+| `audit_direct_tickets` | `ticket_id`, `payload` | Consulta por ID; payload JSON com `actions` para validar interações do chat | Não localizado nas migrations revisadas |
+| `audit_direct_appointments` | `collaborator_name`, `ticket_id`, `appointment_date`, `sector` | Setor Suporte; período; colaborador; relacionamento de chamados e pessoas/ramais | Não localizado nas migrations revisadas |
+| `audit_support_chat_times` | `ticket_id`, `owner_name` | Confirma proprietário único do chat por chamado | Não localizado nas migrations revisadas |
+| `audit_email_recipients` | `email`, `name`, `collaborator_name` | Associação de pessoas para resolver colaborador e ramal | Não localizado nas migrations revisadas |
+| `audit_monitoria_extension_links` | `extension_id`, `collaborator_name`, `active`, `confirmed_at`, `updated_at` | Vínculo manual de ramal; filtro por ramal e ativo | Não localizado nas migrations revisadas |
+
+### Observações de integridade e dados necessários
+
+- `audit_direct_tickets.payload` precisa ser JSON compatível com o formato de ações esperado pelo handler: array em `payload.actions`, com campos de descrição/descrição HTML e indicador de exclusão.
+- `audit_direct_appointments` precisa fornecer ao menos setor, colaborador, número do chamado e data do apontamento/agendamento. O fluxo de candidatos exige setor `Suporte` e período de até 366 dias.
+- `audit_support_chat_times` é usado para confirmar que todos os registros de proprietário encontrados para um chamado correspondem ao colaborador selecionado; dados ambíguos excluem o candidato.
+- `audit_users.user_id` é comparado ao `sub` do JWT e precisa ter relacionamento confiável com `auth.users`; `role` e `is_active` controlam a autorização dos endpoints.
+- `audit_monitoria_extension_links` guarda associação manual de ramal e colaborador. Não criar vínculos presumidos; homologação deve usar ramais e nomes inteiramente fictícios.
+- `audit_email_recipients` é usado como fonte auxiliar de nomes/e-mails. Em homologação, substituir por registros fictícios e não enviar mensagens.
+
+### Lacunas que permanecem
+
+1. Tipos SQL, PKs/UKs, FKs, índices, defaults, triggers, RLS, grants e policies dessas seis tabelas.
+2. DDL e configuração de `audit_users` e `auth.users`/roles necessários à ACL.
+3. Estrutura completa do JSON `payload` e amostras sintéticas representativas de actions.
+4. Configuração de bucket privado e políticas de Storage. O handler espera `monitoria-chat-evidence`, privado, PDF apenas e limite de 3 MiB; a homologação deve usar outro nome de bucket.
+5. DDL de `tm_tickets`/`tm_state` continua sem confirmação, conforme seção anterior.
+
+**Resultado:** o contrato de campos consultados está mapeado; não há base segura ainda para gerar uma migration completa. Próximo passo seguro é obter o DDL/schema-only dessas tabelas ou localizar os arquivos originais de instalação do banco. Nenhum registro, segredo ou dado real foi consultado/copied; nenhum SQL foi executado.
