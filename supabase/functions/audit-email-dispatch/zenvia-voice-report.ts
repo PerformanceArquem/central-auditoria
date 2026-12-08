@@ -81,7 +81,7 @@ async function extensionNames(base: string, key: string, token: string, http: ty
     );
   }) : [];
   const canonicalPerson = (value: unknown) => String(value || "").normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const names = new Map<string, string>();
   for (const row of directoryRows) {
     const id = String(row.id || "");
@@ -95,8 +95,8 @@ async function extensionNames(base: string, key: string, token: string, http: ty
     const rosterName = supportNames.find(name => canonicalPerson(name) === loginKey);
     const label = String(row.nome || row.nome_exibicao || row.name ||
       rosterName || person?.collaborator_name || person?.name || "").trim();
-    const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\\b\\p{L}/gu, (letter: string) => letter.toUpperCase());
-    if (label || fallback) names.set(id, (label || fallback).replace(/[\\r\\n\\t]/g, " ").slice(0, 80));
+    const fallback = login.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\p{L}/gu, (letter: string) => letter.toUpperCase());
+    if (label || fallback) names.set(id, (label || fallback).replace(/[\r\n\t]/g, " ").slice(0, 80));
   }
   return names;
 }
