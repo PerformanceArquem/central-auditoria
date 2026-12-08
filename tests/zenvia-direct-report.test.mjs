@@ -64,3 +64,71 @@ test('scheduled voice report no longer references the Vercel metrics route',()=>
  assert.ok(!report.includes('centralauditoria.ddns.net/api/audit-production-metrics'));
  assert.ok(dispatcher.includes('collectVoiceReport(from,to,E)'));
 });
+
+
+test('pagination is complete, bounded and requests the next offset when the provider reports more rows',async()=>{
+ const offsets=[];
+ const http=async(input,options={})=>{
+  const url=new URL(String(input));
+  assert.equal(options.method,'GET');
+  if(url.hostname!=='voice-api.zenvia.com') {
+   if(url.pathname==='/rest/v1/audit_email_recipients')return json([]);
+   throw Error('Unexpected host '+url.hostname);
+  }
+  if(url.pathname==='/chamada/relatorio'){
+   const offset=Number(url.searchParams.get('posicao'));offsets.push(offset);
+   const rows=offset===0?Array.from({length:200},(_,i)=>({
+    id:i+1,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:2000,
+    destino:{status:'atendida',duracao_falada_segundos:10}
+   })):[{id:201,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:2000,
+    destino:{status:'atendida',duracao_falada_segundos:20}}];
+   return json({sucesso:true,dados:{total:201,relatorio:rows}});
+  }
+  if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+   return json({sucesso:true,dados:{total:0,relatorio:[]}});
+  if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[]}});
+  throw Error('Unexpected path '+url.pathname);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ assert.deepEqual(offsets,[0,200]);
+ assert.equal(result.summary.total,201);
+ assert.equal(result.summary.tmaSamples,201);
+ assert.equal(result.summary.tmaSeconds,10);
+});
+
+test('invalid pagination totals and empty pages with remaining rows fail closed',async()=>{
+ const invalidTotal=async(input)=>{
+  const url=new URL(String(input));
+  if(url.pathname==='/chamada/relatorio')
+   return json({sucesso:true,dados:{total:999999,relatorio:[]}});
+  throw Error('No later request should occur');
+ };
+ await assert.rejects(()=>collectZenviaWindow('2026-11-10','2026-11-10',env,invalidTotal),/Total inválido/);
+
+ const incomplete=async(input)=>{
+  const url=new URL(String(input));
+  if(url.pathname==='/chamada/relatorio')
+   return json({sucesso:true,dados:{total:2,relatorio:[]}});
+  throw Error('No later request should occur');
+ };
+ await assert.rejects(()=>collectZenviaWindow('2026-11-10','2026-11-10',env,incomplete),/Paginação Zenvia incompleta/);
+});
+
+test('missing queue configuration never fabricates TME and roster lookup failure does not leak secrets',async()=>{
+ const noQueue=name=>name==='ZENVIA_VOICE_QUEUE_ID'?'':env(name);
+ const http=async(input,options={})=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   if(url.pathname==='/chamada/relatorio'||url.pathname==='/did/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio')throw Error('directory unavailable');
+  }
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',noQueue,http);
+ assert.equal(result.queue.configured,false);
+ assert.equal(result.queue.tmeSeconds,null);
+ assert.equal(result.summary.tmeSeconds,undefined);
+ assert.deepEqual(result.byExtension,[]);
+ assert.equal(JSON.stringify(result).includes('provider-fixture'),false);
+});
