@@ -42,7 +42,7 @@ async function extensionNames(base: string, key: string, token: string, http: ty
   const recipientsPromise = requestJson(
     base + "/rest/v1/audit_email_recipients?select=email,name,collaborator_name&limit=500",
     headers, http
-  );
+  ).catch(() => null);
   const directoryRows: Row[] = [];
   const directoryStart = "2000-01-01";
   const directoryEnd = new Date().toISOString().slice(0, 10);
@@ -69,7 +69,7 @@ async function extensionNames(base: string, key: string, token: string, http: ty
     offset += rows.length;
   }
   if (!complete) throw new Error("Cadastro de ramais excede o limite seguro de paginação");
-  const recipients = await recipientsPromise.catch(() => null);
+  const recipients = await recipientsPromise;
   const names = new Map<string, string>();
   for (const row of directoryRows) {
     const id = String(row.id || "");
