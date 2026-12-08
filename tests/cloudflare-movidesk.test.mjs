@@ -294,7 +294,7 @@ test('missing Movidesk limiter is rejected before any auth or provider request',
 
 test('Worker route requires at most two external HTTP requests and performs no automatic retry',()=>{
   const source=read('../workers/routes/movidesk.js');
-  const externalFetchCalls=(source.split('await fetch(')||[]).length;
+  const externalFetchCalls=source.split('await fetch(').length-1;
   assert.equal(externalFetchCalls,2);
   assert.doesNotMatch(source,/for\s*\(\s*let attempt|while\s*\(/);
   assert.match(source,/MAX_PAGE_SIZE = 100/);
