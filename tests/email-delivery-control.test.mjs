@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './audit-alert-pause-registry.test.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
