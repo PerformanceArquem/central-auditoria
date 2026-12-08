@@ -16,4 +16,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/zenvia-voice-metrics.test.mjs tests/voice-chat-report.test.mjs tests/zenvia-direct-report.test.mjs tests/email-admin-ui.test.mjs tests/personal-report-exclusions.test.mjs tests/support-balancete-policy.test.mjs
+      - run: node --test tests/zenvia-voice-metrics.test.mjs tests/voice-chat-report.test.mjs tests/zenvia-direct-report.test.mjs tests/email-admin-ui.test.mjs tests/personal-report-exclusions.test.mjs tests/support-balancete-policy.test.mjs tests/recipient-appointment-scope.test.mjs
