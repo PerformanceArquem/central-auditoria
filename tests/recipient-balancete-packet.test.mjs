@@ -72,7 +72,7 @@ const intelligence={
   daily_target_minutes:480,minimum_percent:80
 };
 const support={
-  id:'6fef9b8a-c2a4-4031-9496-733b6f846d76',
+  id:'6fef9b8a-cd33-4ef3-8d78-30e07ba1b4e2',
   name:'Keila — Balancete do Suporte',
   email:'inteligencia.gerencia@arquem.com.br',
   active:true,scope:'sector',sector:'Suporte',sectors:['Suporte'],
