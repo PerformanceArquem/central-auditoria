@@ -23,7 +23,7 @@ test('preserves all management/team profiles, including those that name Keila or
 });
 
 test('scheduled report planner applies the exclusion before creating periodic jobs', () => {
-  const match = dispatchSource.match(/function scheduledReports\\([\\s\\S]*?return tasks\\.sort/);
+  const match = dispatchSource.match(/function scheduledReports\([\s\S]*?return tasks\.sort/);
   assert.ok(match, 'scheduledReports definition must remain discoverable');
-  assert.match(match[0], /isExcludedPersonalAppointmentRecipient\\(r\\)\\)continue/);
+  assert.match(match[0], /isExcludedPersonalAppointmentRecipient\(r\)\)continue/);
 });
