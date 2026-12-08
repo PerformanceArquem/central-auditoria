@@ -46,7 +46,7 @@ test('direct read-only report reconciles inbound, outbound, Support roster and q
  const directoryCall=calls.find(x=>x.url.pathname==='/ramal/relatorio');
  assert.ok(directoryCall);
  assert.equal(directoryCall.url.searchParams.get('data_inicio'),'2000-01-01');
- assert.match(directoryCall.url.searchParams.get('data_fim')||'',/^\\d{4}-\\d{2}-\\d{2}$/);
+ assert.match(directoryCall.url.searchParams.get('data_fim')||'',/^\d{4}-\d{2}-\d{2}$/);
  assert.equal(directoryCall.url.searchParams.get('posicao'),'0');
  assert.equal(directoryCall.url.searchParams.get('limite'),'200');
  assert.ok(calls.some(x=>x.url.hostname==='voice-api.zenvia.com'&&x.url.pathname==='/did/relatorio'));
@@ -162,7 +162,7 @@ test('ramal directory uses required date filters and continues pagination withou
     return json({sucesso:true,dados:{total:0,relatorio:[]}});
    if(url.pathname==='/ramal/relatorio'){
     assert.equal(url.searchParams.get('data_inicio'),'2000-01-01');
-    assert.match(url.searchParams.get('data_fim')||'',/^\\d{4}-\\d{2}-\\d{2}$/);
+    assert.match(url.searchParams.get('data_fim')||'',/^\d{4}-\d{2}-\d{2}$/);
     assert.equal(url.searchParams.get('limite'),'200');
     const offset=Number(url.searchParams.get('posicao'));directoryOffsets.push(offset);
     if(offset===0)return json({sucesso:true,dados:{relatorio:Array.from({length:200},(_,i)=>({
