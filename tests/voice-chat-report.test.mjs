@@ -105,3 +105,18 @@ test('aggregate retains every configured Support extension instead of truncating
  assert.equal(result.byExtension.length,35);
  assert.ok(result.byExtension.some(person=>person.extension==='1034'));
 });
+
+
+test('ambiguous Support surname initials never assign one extension to multiple people',()=>{
+ const {supportVoicePeople}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ const ambiguous=supportVoicePeople(
+  [{extension:'1',name:'Bruno Oliveira',total:4,answered:3,unanswered:1}],
+  ['Bruno O.','Bruno Osório']
+ );
+ assert.deepEqual(ambiguous,[]);
+ const duplicated=supportVoicePeople(
+  [{extension:'1',name:'Bruno Oliveira',total:4,answered:3,unanswered:1}],
+  ['Bruno O.','Bruno O.']
+ );
+ assert.equal(duplicated.length,1);
+});
