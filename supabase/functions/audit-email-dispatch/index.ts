@@ -1,6 +1,7 @@
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
 import {isExcludedPersonalAppointmentRecipient} from "./personal-report-exclusions.ts";
 import {isAuthorizedSupportBalanceteRecipient} from "./support-balancete-policy.ts";
+import {selectRecipientAppointments} from "./recipient-appointment-scope.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
 import {voiceReportEligible,collectVoiceReport,composeVoiceChat} from "./voice-chat-report.ts";
@@ -714,18 +715,9 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
   const authorizedSupportBalancete = isAuthorizedSupportBalanceteRecipient(rec);
   if (scope === 'sector' && selectedPeople.size===0 && !authorizedSupportBalancete && !authorizedSingleManual && E('REPORT_ALLOW_SECTOR_EMAIL') !== 'true')
     throw new Error('Envio setorial coletivo exige REPORT_ALLOW_SECTOR_EMAIL=true e autorizacao da supervisao');
-  // O Movidesk utiliza "Sucesso do Cliente", enquanto cadastros antigos usam "Sucesso".
-  // Manter o alias restrito, sem misturar setores distintos.
-  const sameSector = (sourceSector: unknown) => {
-    const value = norm(sourceSector);
-    return selectedSectors.some(sector =>
-      value === sector || (sector === 'sucesso' && value === 'sucesso do cliente'));
-  };
   const days = workdays(from, to, hol);
   const validDays=new Set(days);
-  const selected = appts.filter(a =>
-    ((scope === 'management' && !selectedSectors.length) || sameSector(a.sector)) &&
-    (!selectedPeople.size || selectedPeople.has(norm(a.collaborator_name))));
+  const selected = selectRecipientAppointments(rec, appts);
   const extra=selected.filter(a=>!validDays.has(String(a.appointment_date||'').slice(0,10)));
   const ordinary=selected.filter(a=>validDays.has(String(a.appointment_date||'').slice(0,10)));
   const extraMinutes=extra.reduce((v,a)=>v+Number(a.duration_minutes||0),0);
