@@ -40,7 +40,7 @@ O teto rígido de Workers Free é 100.000 chamadas diárias, 10 ms de CPU e 50 s
 
 ## Migração da aplicação completa
 
-O Worker ainda serve a amostra de prévia, não a aplicação operacional completa. As rotas adicionais de auditoria, monitoria, reconciliação, ticket manager, relatórios e APIs de produção permanecem em auditoria e não são encaminhadas para a Vercel.
+No projeto Pages de homologação, somente a prévia estática é publicada. O código do Worker permanece na branch para revisão e testes locais; nenhum Worker operacional foi publicado. As rotas adicionais de auditoria, monitoria, reconciliação, ticket manager, relatórios e APIs de produção permanecem em auditoria e não são encaminhadas para a Vercel.
 
 Não copiar chaves service-role, tokens Movidesk/Zenvia, Gemini ou Gmail para este projeto até que a rota correspondente seja migrada, tenha teste de autorização, limite de volume e um ambiente de homologação seguro.
 
@@ -48,7 +48,7 @@ A Vercel e o domínio oficial permanecem intactos até haver paridade funcional,
 
 ## Proteção da prévia visual
 
-Antes de divulgar a URL de Pages, configure uma **Access Policy** com autenticação para os usuários internos. A prévia contém apenas dados fictícios e não deve receber secrets de produção.
+Cloudflare Access já está configurado para o padrão `*.central-auditoria-homologacao.pages.dev`, com autenticação One-time PIN e política Allow restrita a `performance@arquem.com.br`. A verificação anônima retornou `login_required`. A proteção deve ser validada novamente antes de compartilhar novos aliases. Não incluir secrets de produção na prévia.
 
 Configuração de proteção de consultas Movidesk (depois de obter namespace ID inteiro exclusivo na conta):
 
@@ -61,7 +61,6 @@ namespace_id = "<ID_INTEIRO_UNICO_DA_CONTA>"
 limit = 250
 period = 60
 ```
-
 
 ## Rota administrativa de auditoria de previsões
 
@@ -79,8 +78,7 @@ A variável `SUPABASE_SERVICE_ROLE_KEY` é um secret de backend. Não a configur
 
 ### Namespaces de rate limit
 
-O `wrangler.worker.toml` contém três bindings comentados e separados. Ao conectar a conta, escolher namespace IDs inteiros positivos, distintos e exclusivos para `MOVIDESK_RATE_LIMIT` e `AUDIT_FORECAST_RATE_LIMIT`. O limite inicial é de 10 solicitações por IP por 60 segundos em cada rota. O contador é aproximado e não substitui o limite rígido diário de Workers Free.
-
+O `wrangler.worker.toml` contém três bindings comentados e separados. Ao configurar o ambiente de Worker, escolher namespace IDs inteiros positivos, distintos e exclusivos para `MOVIDESK_RATE_LIMIT`, `AUDIT_FORECAST_RATE_LIMIT` e `AUDIT_LOOKUP_RATE_LIMIT`. O limite inicial é de 10 solicitações por IP por 60 segundos nas duas rotas administrativas. O contador é aproximado e não substitui o limite rígido diário de Workers Free.
 
 ## Rota administrativa de busca individual de chamado
 
@@ -94,6 +92,5 @@ A rota `GET /api/audit-ticket-lookup?id=...` foi migrada para `workers/routes/au
 - Somente leitura; não grava, altera, sincroniza ou busca histórico amplo.
 
 A chave `SUPABASE_SERVICE_ROLE_KEY` não foi configurada. Não utilizar o projeto Supabase de produção como sandbox para esta rota administrativa.
-
 
 A interface Movidesk não repete automaticamente uma página após HTTP 429. Ela interrompe a sincronização e deixa o mecanismo normal de nova tentativa/ação do usuário decidir quando retomar, para não gerar seis novas chamadas sobre a mesma página.
