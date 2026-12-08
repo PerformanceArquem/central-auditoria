@@ -182,13 +182,12 @@ test('Worker Static Assets invokes the API router only for API paths and uses an
   assert.match(worker,/\['\/api\/movidesk', movideskRoute\]/);
   assert.match(worker,/\['\/api\/audit-forecast-variances', forecastVariancesRoute\]/);
   assert.match(worker,/\['\/api\/audit-ticket-lookup', ticketLookupRoute\]/);
-  assert.match(worker,/\['\/api\/audit-ticket-lookup', ticketLookupRoute\]/);
   assert.match(worker,/if \(!handler\)/);
   assert.match(worker,/return env\.ASSETS\.fetch\(request\)/);
   assert.match(docs,/Pages: somente prévia visual/);
   assert.match(docs,/não são encaminhadas para a Vercel/);
   assert.doesNotMatch(worker,/production-flow/);
   assert.match(migrationAudit,/production-flow.*Bloqueada até redesenho/s);
-  assert.match(productionFlowPlan,/aproximadamente \*\*134 chamadas externas\*\*/);
+  assert.match(productionFlowPlan,/Pior caso observado no código: \*\*134 chamadas externas\*\*/);
   assert.doesNotMatch(config,/SUPABASE_SERVICE_ROLE_KEY|MOVIDESK_TOKEN\s*=/);
 });
