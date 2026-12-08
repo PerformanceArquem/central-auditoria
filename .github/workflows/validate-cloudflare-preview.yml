@@ -75,10 +75,12 @@ jobs:
           done
           if [ "$ready" != true ]; then cat /tmp/cloudflare-worker.log; exit 1; fi
           grep -q 'Prévia dos balancetes' /tmp/cloudflare-worker-home.html
-          for route in auth public-config movidesk audit-forecast-variances audit-ticket-lookup; do
+          for route in auth public-config movidesk audit-forecast-variances; do
             status=$(curl -s -o "/tmp/cloudflare-worker-$route.json" -w '%{http_code}' "http://127.0.0.1:8789/api/$route")
             test "$status" = "503"
           done
+          status=$(curl -s -o /tmp/cloudflare-worker-audit-ticket-lookup.json -w '%{http_code}' "http://127.0.0.1:8789/api/audit-ticket-lookup?id=12345")
+          test "$status" = "503"
           status=$(curl -s -o /tmp/cloudflare-worker-unlisted.json -w '%{http_code}' http://127.0.0.1:8789/api/not-migrated)
           test "$status" = "404"
           grep -q 'Configuração pública do Supabase' /tmp/cloudflare-worker-auth.json
