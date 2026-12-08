@@ -171,6 +171,8 @@ test('Worker Static Assets invokes the API router only for API paths and uses an
   const config = read('../wrangler.worker.toml');
   const worker = read('../workers/index.js');
   const docs = read('../ops/CLOUDFLARE_WORKER_MIGRATION.md');
+  const migrationAudit = read('../ops/CLOUDFLARE_FREE_MIGRATION_AUDIT.md');
+  const productionFlowPlan = read('../ops/CLOUDFLARE_PRODUCTION_FLOW_REDESIGN.md');
   assert.match(config,/directory = "\.\/cloudflare-preview"/);
   assert.match(config,/cpu_ms = 10/);
   assert.match(config,/subrequests = 20/);
@@ -185,5 +187,8 @@ test('Worker Static Assets invokes the API router only for API paths and uses an
   assert.match(worker,/return env\.ASSETS\.fetch\(request\)/);
   assert.match(docs,/Pages: somente prévia visual/);
   assert.match(docs,/não são encaminhadas para a Vercel/);
+  assert.doesNotMatch(worker,/production-flow/);
+  assert.match(migrationAudit,/production-flow.*Bloqueada até redesenho/s);
+  assert.match(productionFlowPlan,/aproximadamente \*\*134 chamadas externas\*\*/);
   assert.doesNotMatch(config,/SUPABASE_SERVICE_ROLE_KEY|MOVIDESK_TOKEN\s*=/);
 });
