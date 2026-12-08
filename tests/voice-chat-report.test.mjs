@@ -92,3 +92,16 @@ test('missing Support roster fails closed for individual voice rows',()=>{
   {metrics:{},measuredChat:{},quality:[]});
  assert.deepEqual(result.packet.byExtension,[]);assert.ok(!result.html.includes('Kassio Rodrigues'));
 });
+
+
+test('aggregate retains every configured Support extension instead of truncating to 30 rows',async()=>{
+ const rows=Array.from({length:35},(_,i)=>({
+  extension:String(1000+i),name:'Agente '+i,total:2,answered:2,unanswered:0,
+  talkSeconds:60,missingTalkSamples:0
+ }));
+ const result=await collectVoiceReport('2026-11-10','2026-11-10',env,async(from,to)=>({
+  ...windowBody(from,to),byExtension:rows
+ }));
+ assert.equal(result.byExtension.length,35);
+ assert.ok(result.byExtension.some(person=>person.extension==='1034'));
+});
