@@ -22,8 +22,8 @@ async function loadFunction(path) {
   return factory(helper.publicSupabaseConfig, helper.jsonResponse);
 }
 
-const auth = await loadFunction('../functions/api/auth.js');
-const publicConfig = await loadFunction('../functions/api/public-config.js');
+const auth = await loadFunction('../workers/routes/auth.js');
+const publicConfig = await loadFunction('../workers/routes/public-config.js');
 
 const publicKey = 'sb_publishable_testKey_123456789';
 const baseEnv = {
@@ -167,15 +167,18 @@ test('Cloudflare API handlers reject unsupported methods explicitly', async () =
   assert.equal(configResponse.headers.get('allow'),'GET');
 });
 
-test('Pages invokes Functions only for API paths; migration remains explicitly partial', () => {
-  const routes = JSON.parse(read('../cloudflare-preview/_routes.json'));
-  const wrangler = read('../wrangler.toml');
-  const docs = read('../cloudflare-preview/CLOUDFLARE.md');
-  assert.deepEqual(routes.include,['/api/*']);
-  assert.equal(routes.exclude.length,0);
-  assert.match(wrangler,/pages_build_output_dir\s*=\s*"\.\/cloudflare-preview"/);
-  assert.match(wrangler,/compatibility_date\s*=\s*"2026-12-08"/);
-  assert.match(docs,/não têm fallback para Vercel/);
-  assert.match(docs,/Nunca adicionar/);
-  assert.doesNotMatch(docs,/SUPABASE_SERVICE_ROLE_KEY.*\=/);
+test('Worker Static Assets invokes the API router only for API paths and uses an explicit route allowlist', () => {
+  const config = read('../wrangler.worker.toml');
+  const worker = read('../workers/index.js');
+  const docs = read('../ops/CLOUDFLARE_WORKER_MIGRATION.md');
+  assert.match(config,/directory = "\.\/cloudflare-preview"/);
+  assert.match(config,/run_worker_first = \["\/api\/\*"\]/);
+  assert.match(worker,/\['\/api\/auth', authRoute\]/);
+  assert.match(worker,/\['\/api\/public-config', publicConfigRoute\]/);
+  assert.match(worker,/\['\/api\/movidesk', movideskRoute\]/);
+  assert.match(worker,/if \(!handler\)/);
+  assert.match(worker,/return env\.ASSETS\.fetch\(request\)/);
+  assert.match(docs,/Pages: somente prévia visual/);
+  assert.match(docs,/não são encaminhadas para a Vercel/);
+  assert.doesNotMatch(config,/SUPABASE_SERVICE_ROLE_KEY|MOVIDESK_TOKEN\s*=/);
 });
