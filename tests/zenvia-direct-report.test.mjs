@@ -43,6 +43,12 @@ test('direct read-only report reconciles inbound, outbound, Support roster and q
  assert.equal(result.support.metrics.total,2);assert.equal(result.queue.calls,1);
  assert.equal(result.queue.waitSampleCount,1);assert.equal(result.summary.tmeSeconds,60);
  assert.equal(result.byExtension[0].name,'Bruno Oliveira');
+ const directoryCall=calls.find(x=>x.url.pathname==='/ramal/relatorio');
+ assert.ok(directoryCall);
+ assert.equal(directoryCall.url.searchParams.get('data_inicio'),'2000-01-01');
+ assert.match(directoryCall.url.searchParams.get('data_fim')||'',/^\\d{4}-\\d{2}-\\d{2}$/);
+ assert.equal(directoryCall.url.searchParams.get('posicao'),'0');
+ assert.equal(directoryCall.url.searchParams.get('limite'),'200');
  assert.ok(calls.some(x=>x.url.hostname==='voice-api.zenvia.com'&&x.url.pathname==='/did/relatorio'));
  assert.ok(calls.every(x=>x.url.hostname!=='centralauditoria.ddns.net'));
  const serialized=JSON.stringify(result);
@@ -139,4 +145,37 @@ test('missing queue configuration never fabricates TME and roster lookup failure
  assert.equal(result.summary.tmeSeconds,undefined);
  assert.deepEqual(result.byExtension,[]);
  assert.equal(JSON.stringify(result).includes('provider-fixture'),false);
+});
+
+
+test('ramal directory uses required date filters and continues pagination without a total field',async()=>{
+ const directoryOffsets=[];
+ const http=async(input,options={})=>{
+  const url=new URL(String(input));
+  if(url.hostname==='voice-api.zenvia.com'){
+   assert.equal(options.method,'GET');
+   if(url.pathname==='/chamada/relatorio')return json({sucesso:true,dados:{total:1,relatorio:[
+    {id:91,data_criacao:'2026-11-10T10:00:00Z',ramal_id_origem:2200,
+     destino:{status:'atendida',duracao_falada_segundos:30}}
+   ]}});
+   if(url.pathname==='/did/relatorio'||url.pathname==='/fila/430/relatorio')
+    return json({sucesso:true,dados:{total:0,relatorio:[]}});
+   if(url.pathname==='/ramal/relatorio'){
+    assert.equal(url.searchParams.get('data_inicio'),'2000-01-01');
+    assert.match(url.searchParams.get('data_fim')||'',/^\\d{4}-\\d{2}-\\d{2}$/);
+    assert.equal(url.searchParams.get('limite'),'200');
+    const offset=Number(url.searchParams.get('posicao'));directoryOffsets.push(offset);
+    if(offset===0)return json({sucesso:true,dados:{relatorio:Array.from({length:200},(_,i)=>({
+      id:1000+i,login:'ramal'+i+'@example.invalid'
+    }))}});
+    return json({sucesso:true,dados:{relatorio:[{id:2200,login:'ultima.pessoa@example.invalid'}]}});
+   }
+  }
+  if(url.hostname==='project.supabase.co'&&url.pathname==='/rest/v1/audit_email_recipients')
+   return json([{email:'ultima.pessoa@example.invalid',collaborator_name:'Pessoa da Última Página'}]);
+  throw Error('Unexpected request '+url.href);
+ };
+ const result=await collectZenviaWindow('2026-11-10','2026-11-10',env,http);
+ assert.deepEqual(directoryOffsets,[0,200]);
+ assert.equal(result.byExtension[0].name,'Pessoa da Última Página');
 });
