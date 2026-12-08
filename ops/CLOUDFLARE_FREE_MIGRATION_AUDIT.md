@@ -1,33 +1,29 @@
-# Migração integral da Vercel para Cloudflare Workers Free
+# Migração da Central de Auditoria para Cloudflare Free
 
-**Estado:** preparação em branch de homologação. O Worker não foi publicado, nenhum secret foi cadastrado e o domínio oficial continua apontando para a infraestrutura atual.
+**Atualizado em:** 08/12/2026  
+**Estado:** homologação inicial do Pages concluída; migração operacional ainda em preparação.  
+**Regra de segurança:** Vercel e Supabase de produção permanecem intactos até paridade funcional, homologação completa, plano de rollback e autorização explícita.
 
-## Arquitetura escolhida
+## Arquitetura-alvo
 
-- Cloudflare Pages hospeda somente a prévia estática fictícia e isolada.
-- Cloudflare Workers + Static Assets é o destino para a aplicação completa e as rotas `/api/*`.
-- Supabase permanece como banco, autenticação, Edge Functions e agendamentos existentes.
-- Movidesk e Zenvia continuam sendo integrações externas, acessadas apenas por rotas protegidas.
-- Vercel permanece intacta até paridade, homologação e autorização explícita de corte.
+- Cloudflare Pages/Workers para assets estáticos e rotas de API que forem aprovadas.
+- Supabase continua como banco, autenticação, Edge Functions e agendamentos existentes.
+- Movidesk e Zenvia permanecem como integrações externas, acessadas somente por endpoints protegidos.
+- Não duplicar crons, polling, backfills ou sincronizações no Cloudflare.
+- Não habilitar plano pago, cobrança por uso ou serviços adicionais sem autorização.
 
-Os arquivos HTML/CSS/JS estáticos são servidos pelo binding `ASSETS`; somente chamadas `/api/*` executam o Worker.
+## Cotas e limites de desenho
 
-## Cotas gratuitas e limites internos
-
-Documentação Cloudflare consultada em 08/12/2026:
-
-| Recurso | Cloudflare Free | Limite interno da migração |
+| Recurso | Limite Free considerado | Limite interno do projeto |
 |---|---:|---:|
-| Invocações HTTP | 100.000/dia | Planejar até 60.000/dia; alertar em 75%; suspender rotas de alto consumo em 85% |
-| CPU por invocação | 10 ms | `cpu_ms = 10`; medir p95 abaixo de 8 ms |
-| Subrequests | 50 por invocação | `subrequests = 20` |
+| Invocações HTTP de Workers | 100.000/dia | Planejar até 60.000/dia; alertar em 75%; suspender rotas de alto consumo em 85% |
+| CPU por invocação | 10 ms | 10 ms configurados; medir p95 abaixo de 8 ms |
+| Subrequests por invocação | 50 | Máximo 20 |
 | Conexões externas simultâneas | 6 | Máximo 4 |
 | Memória | 128 MB | Paginação e payloads limitados |
-| Arquivos estáticos | Requests gratuitos/ilimitados | Fora do Worker por `run_worker_first = ["/api/*"]` |
+| Pages assets estáticos | Requests de assets sem cobrança de Workers | Manter fora do Worker com roteamento apenas de /api/* |
 
-Não habilitar plano pago ou cobrança adicional para contornar limites. Ao esgotar as 100.000 invocações, o Cloudflare Free rejeita chamadas dinâmicas; os assets estáticos continuam servidos.
-
-Rate Limiting API é aproximada e aplicada separadamente por localidade, não é um teto global rígido. As cotas da conta são a proteção rígida contra cobrança; os limites por rota reduzem abuso e tempestades de chamadas.
+Rate Limiting é uma proteção por rota e localização, não um teto global rígido. O limite diário do plano Free continua sendo a restrição rígida. Não aumentar limites de CPU/subrequests para contornar a cota.
 
 Fontes oficiais:
 - https://developers.cloudflare.com/workers/platform/limits/
@@ -35,73 +31,106 @@ Fontes oficiais:
 - https://developers.cloudflare.com/workers/static-assets/
 - https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
 
-## Inventário de rotas
+## Estado real do Pages de homologação
 
-| Rota | Estado | Limites e observações |
+Projeto: `central-auditoria-homologacao`  
+URL da prévia da branch: https://homologacao-voice-report-dir.central-auditoria-homologacao.pages.dev
+
+Configuração confirmada pela API Cloudflare em 08/12/2026:
+- Repositório GitHub conectado: `PerformanceArquem/central-auditoria`.
+- Branch de produção configurada como `main`, mas **deploys de produção desativados**.
+- Previews permitidas apenas para `homologacao/*`.
+- Caminho incluído no deploy: `cloudflare-preview/*`.
+- Diretório de saída: `cloudflare-preview`; comando de build vazio.
+- Comentários automáticos em PR desativados.
+- O deployment atual é ambiente `preview`, build e deploy concluídos com sucesso.
+- O projeto informa `uses_functions=false`: esta entrega é somente estática e não contém Pages Functions/Worker.
+- Lista de deployments consultada em 08/12/2026: **1 preview e 0 produção**.
+- Nenhuma variável de ambiente foi configurada no Pages.
+
+## Proteção da prévia
+
+- Cloudflare Access aplicado ao padrão `*.central-auditoria-homologacao.pages.dev`.
+- Login por One-time PIN; somente o endereço autorizado `performance@arquem.com.br` está na política de allow.
+- Verificação anônima anterior retornou `login_required`, confirmando que a prévia não é aberta publicamente.
+- Não compartilhar o endereço raiz do projeto; usar o alias de branch acima.
+- Não adicionar outros e-mails à política sem autorização.
+
+## O que a prévia contém
+
+A entrega atual é uma demonstração visual com dados sintéticos:
+- Balancete de Inteligência para Testes (QA), Qualidade, Implantação, Sucesso do Cliente e Treinamento.
+- Balancete de Suporte limitado ao setor Suporte.
+- Alternância de abas, indicadores, tabelas e impressão local para PDF.
+- Sem acesso ao Supabase, Movidesk, Zenvia, Gmail ou APIs operacionais.
+- Sem leitura ou escrita de dados reais e sem envio de e-mails.
+
+**A aplicação operacional completa ainda não está migrada para Cloudflare.**
+
+## Inventário de rotas para migração
+
+| Rota | Situação | Guardrails |
 |---|---|---|
-| `/api/auth` | Implementada no Worker, não publicada | GET entrega somente configuração pública; POST valida a identidade Google autorizada via Supabase |
-| `/api/public-config` | Implementada no Worker, não publicada | Entrega URL e chave pública; rejeita JWT service-role |
-| `/api/movidesk` | Implementada no Worker, não publicada | GET somente leitura; allowlist de e-mails; página até 100 e payload até 1,5 MB; até duas chamadas externas; sem retry no handler |
-| `/api/audit-forecast-variances` | Implementada no Worker, não publicada | Admin ativo; até 500 snapshots/1 MB; até três leituras externas sequenciais; binding rate limit obrigatório |
-| `/api/audit-ticket-lookup?id=...` | Implementada no Worker, não publicada | Admin ativo; ID exato; um registro/1 MB; até três leituras externas; binding rate limit obrigatório |
-| `/api/ticket-manager` | Pendente | Usa service-role, leitura e escrita, sincronização de tickets e monitorias; requer ambiente Supabase separado para homologação |
-| `/api/audit?route=inspection` | Pendente/bloqueada | Tem GET e POST, pode consultar históricos e gravar snapshots; não migrar até ambiente isolado e revisão de escrita |
-| `/api/audit?route=forecast` | Coberta pela rota direta acima | A nova rota direta mantém a regra admin e limita a leitura consolidada |
-| `/api/audit?route=production-flow` | Bloqueada até redesenho | Handler atual pode fazer até 80 leituras Supabase, 50 consultas Movidesk ao cadastro de pessoas e outras quatro leituras por solicitação: aproximadamente 134 chamadas externas. Também processa históricos completos de até 20.000 tickets |
-| `/api/audit-direct-report-preview` | Bloqueada até reprojeto | Até 20.000 apontamentos em páginas de 1.000; precisa agregação por data no banco e período estrito |
-| `/api/audit-direct-comparisons` | Bloqueada até reprojeto | Até 100.000 linhas por tabela; incompatível com o limite interno de 20 subrequests |
-| `/api/audit-production-metrics` | Bloqueada até reprojeto | Pode ler 20.000 tickets e 20.000 apontamentos e incluir Zenvia/Triagem |
-| `/api/voice-reconciliation` | Bloqueada até reprojeto | Paginação Movidesk/Zenvia/ramais pode exceder subrequests e CPU |
-| `/api/estimar` | Pendente/avaliar uso | Pode chamar Gemini; não ativar IA externa sem cota e limite de custo aprovados |
-| `/api/audit-report-source` | Pendente/confirmar uso | Secret de integração próprio; depende de confirmação de uso e autorização |
-| `/api/diagnostico-env` | Não migrar | Diagnóstico expõe estado de ambiente e não tem autenticação visível |
-| `/server/*` | Não expor | Sem fallback para Vercel; rotas ainda não migradas retornam 404 |
+| `/api/auth` | Implementada no Worker da branch; não publicada | Login Google e validação de identidade via Supabase |
+| `/api/public-config` | Implementada na branch; não publicada | Somente URL/chave pública; rejeitar service-role |
+| `/api/movidesk` | Implementada na branch; não publicada | GET somente leitura; página até 100; resposta até 1,5 MB; sem retry automático |
+| `/api/audit-forecast-variances` | Implementada na branch; não publicada | Admin ativo; até 500 snapshots/1 MB; rate limit obrigatório |
+| `/api/audit-ticket-lookup?id=...` | Implementada na branch; não publicada | Admin ativo; um chamado exato/1 MB; rate limit obrigatório |
+| `/api/ticket-manager` | Pendente | Usa service-role e operações de leitura/escrita; exige Supabase isolado para homologação |
+| `/api/audit?route=inspection` | Pendente/bloqueada | Tem leitura e escrita; depende de ambiente isolado |
+| `/api/audit?route=production-flow` | Bloqueada para port direto | Pior caso estimado em 134 chamadas externas e processamento de até 20.000 tickets |
+| `/api/audit-direct-report-preview` | Bloqueada até reprojeto | Até 20.000 apontamentos; agregar no banco |
+| `/api/audit-direct-comparisons` | Bloqueada até reprojeto | Pode ler até 100.000 linhas |
+| `/api/audit-production-metrics` | Bloqueada até reprojeto | Pode ler até 20.000 tickets e 20.000 apontamentos |
+| `/api/voice-reconciliation` | Bloqueada até reprojeto | Paginação Movidesk/Zenvia/ramais pode exceder CPU e subrequests |
+| `/api/estimar` | Pendente/avaliar | Gemini exige limites e aprovação de consumo |
+| `/api/audit-report-source` | Pendente/confirmar uso | Secret próprio e confirmação de uso |
+| `/api/diagnostico-env` | Não migrar | Diagnóstico de ambiente não deve ser exposto |
+| `/server/*` | Não expor | Sem fallback para Vercel; rotas não migradas devem permanecer indisponíveis no Worker |
 
-As rotas em falta não têm proxy ou fallback para Vercel. Isso evita expor inadvertidamente endpoints ainda não migrados.
+As rotas implementadas no branch usam allowlist explícita. Rotas pendentes não devem receber proxy ou fallback para Vercel.
 
-## Limites específicos por rota
+## Limites por integração
 
-- Movidesk: `MOVIDESK_RATE_LIMIT` recomendado em **250 chamadas por usuário/60s**, pois o frontend admite até 20.000 tickets em páginas de 100 (200 páginas por sincronização completa). O cliente agora interrompe imediatamente em HTTP 429, sem repetir seis vezes a mesma página.
-- Auditoria de previsões e busca individual: `AUDIT_FORECAST_RATE_LIMIT` e `AUDIT_LOOKUP_RATE_LIMIT` recomendados em **10 chamadas por IP/60s** cada.
-- Os três bindings têm namespace IDs inteiros exclusivos e distintos; ainda estão comentados em `wrangler.worker.toml` até a conta e a configuração final estarem prontas.
-- Não adicionar polling, Cron Trigger, fila ou sincronização nova ao Worker. Reaproveitar os agendamentos Supabase existentes.
+- Movidesk: página de no máximo 100 registros; varredura do frontend limitada a 20.000 tickets (até 200 páginas). Limite recomendado de 250 solicitações/usuário/60s para a rota de sincronização. Em HTTP 429, interromper a sincronização sem repetir a mesma página.
+- Auditoria de previsões e busca individual: 10 solicitações/IP/60s cada.
+- Cada binding de rate limit deve usar namespace ID exclusivo. Os bindings ainda precisam ser provisionados e vinculados antes de qualquer deploy de Worker.
 - Não armazenar em cache dados pessoais ou respostas autenticadas.
 
-## Trabalho já preparado
+## Rotas de grande volume: production-flow
 
-- Prévia estática de balancetes com dados fictícios em `cloudflare-preview/`.
-- Página `404.html` de prévia e cabeçalhos restritivos.
-- Worker em `workers/index.js`, com allowlist explícita para as cinco rotas já migradas.
-- Cinco handlers em `workers/routes/`, todos sem secrets embutidos.
-- `wrangler.worker.toml` com Static Assets, CPU 10 ms e subrequests 20.
-- Testes sintéticos de autenticação Google, ACL admin, paginação, rate limit, 429, tamanho de resposta, não exposição de tokens e roteamento.
-- Último workflow validado: **53 testes aprovados, zero falhas**; smoke tests locais de Pages e Worker aprovados. Execução: https://github.com/PerformanceArquem/central-auditoria/actions/runs/48121877106.
+A rota atual pode consultar até 20.000 tickets em 80 páginas Supabase, até 5.000 pessoas Movidesk em 50 páginas e mais quatro leituras de autenticação/ACL/estados. O pior caso avaliado é aproximadamente 134 chamadas externas, além do processamento dos históricos completos. O desenho direto ultrapassa o limite interno de 20 subrequests e pode exceder 10 ms de CPU.
 
-## Bloqueio atual de criação do projeto Cloudflare
+Redesenho proposto em `ops/CLOUDFLARE_PRODUCTION_FLOW_REDESIGN.md`:
+1. Reaproveitar o pipeline de sincronização existente, sem criar cron ou polling novo.
+2. Materializar fatos de movimentação em read model/tabela ou view no Supabase de homologação.
+3. Agregar por data e período em RPC indexada; resposta inicial com no máximo 500 chamados.
+4. Carregar histórico individual somente sob demanda.
+5. Não sinalizar cobertura completa quando a sincronização estiver incompleta ou desatualizada.
 
-A conexão Cloudflare está autenticada e a conta foi identificada. A listagem confirmou **zero projetos Pages e zero Workers** existentes nessa conta. Uma tentativa de criar o projeto Pages ligado ao GitHub recebeu HTTP 401, código Cloudflare 8000011, com mensagem de problema interno na instalação GitHub do Pages. Nenhum projeto foi criado e nenhum deploy ocorreu.
+Não executar SQL ou alterar Edge Functions para esse redesenho sem ambiente isolado e autorização explícita.
 
-O problema foi reportado à Cloudflare; protocolo de feedback: `67a9ce6b-72f1-4db8-a60f-772feb41ec61`. A criação do projeto/deploy deve aguardar a correção da integração GitHub.
+## Testes e validações conhecidos
 
-## Redesenho pendente de production-flow
+- Última execução da suíte principal registrada na descrição do PR: 53 testes aprovados, zero falhas.
+- Última execução do workflow `Validate isolated Cloudflare preview` na cabeça do PR: run 48122553958, conclusão success.
+- Os testes usam dados sintéticos. Não equivalem a validação visual final de relatórios PDF/XLSX nem a homologação da aplicação operacional completa.
 
-O diagnóstico e os critérios de migração estão em `ops/CLOUDFLARE_PRODUCTION_FLOW_REDESIGN.md`. O desenho proposto reaproveita o pipeline de sincronização existente, prepara uma tabela/view consolidada de eventos e usa uma RPC de leitura limitada. A resposta inicial deve incluir resumo e no máximo 500 chamados; histórico individual deve ser carregado sob demanda. Não criar novo cron ou leitura de 20.000 tickets por abertura do relatório.
+## Próximas etapas seguras
 
-## Pendências antes de publicar
+1. Revisar o worker e os handlers de leitura com testes por rota; manter todos sem deploy.
+2. Provisionar bindings de rate limit apenas quando forem necessários para o primeiro deploy de homologação e após confirmar IDs distintos.
+3. Criar/confirmar ambiente Supabase separado, sem copiar secrets de produção.
+4. Migrar e testar uma rota por vez, começando pelas leituras pequenas; medir CPU, subrequests, tamanho e volume multiusuário.
+5. Resolver o redesenho de production-flow, comparativos, métricas e conciliação antes de portá-los.
+6. Homologar login, permissões, monitoria, relatórios, PDFs/Excel e integrações com dados sintéticos e ambiente isolado.
+7. Preparar e testar rollback. Somente depois de paridade funcional e autorização explícita avaliar o corte da Vercel.
 
-1. Corrigir a instalação GitHub do Cloudflare Pages ou escolher o fluxo de deploy Worker/API que não dependa dessa integração; sem contornar permissões ou automatizar produção.
-2. Configurar Cloudflare Access nas prévias antes de divulgar qualquer URL.
-3. Configurar os três namespaces rate limit com IDs distintos, somente depois da conta estar pronta.
-4. Usar secrets apenas no ambiente Preview e somente contra projeto Supabase de homologação isolado. Nunca copiar service-role de produção.
-5. Concluir o redesenho de production-flow, comparativos, métricas e conciliação antes de migrar essas rotas.
-6. Medir CPU, subrequests, resposta e uso multiusuário com dados sintéticos.
-7. Testar login, permissões, monitoria, relatórios, PDFs/Excel e integrações.
-8. Preparar rollback para Vercel; só cortar domínio ou desligar Vercel após homologação completa e autorização explícita.
+## Proteções em vigor
 
-## Situação atual e proteções
-
-- PR #250 está OPEN, DRAFT e não merged.
-- Nenhum projeto Cloudflare foi criado; nenhum Worker foi publicado.
-- Nenhuma secret foi configurada/copied; nenhuma chave service-role foi usada.
-- Nenhum deploy de produção, SQL, Edge Function, cron, e-mail ou alteração DNS foi executado.
+- PR #250 permanece OPEN/DRAFT e não merged.
+- Deploy de produção do Pages está desativado; a consulta confirmou zero deployments de produção.
+- Nenhum Worker operacional foi publicado.
+- Nenhuma secret operacional foi cadastrada no Pages.
+- Nenhum SQL, deploy de Edge Function, alteração de cron, envio real de e-mail ou mudança de DNS foi executado nesta etapa.
 - Vercel e domínio oficial permanecem intactos.
