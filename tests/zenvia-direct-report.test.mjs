@@ -66,7 +66,7 @@ test('invalid periods and missing server-side credentials fail before provider c
 test('scheduled voice report no longer references the Vercel metrics route',()=>{
  const report=readFileSync(new URL('../supabase/functions/audit-email-dispatch/voice-chat-report.ts',import.meta.url),'utf8');
  const dispatcher=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
- assert.ok(report.includes('collectZenviaWindow'));
+ assert.ok(report.includes('createZenviaWindowCollector'));
  assert.ok(!report.includes('centralauditoria.ddns.net/api/audit-production-metrics'));
  assert.ok(dispatcher.includes('collectVoiceReport(from,to,E)'));
 });
