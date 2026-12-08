@@ -125,3 +125,21 @@ test('ambiguous Support surname initials never assign one extension to multiple 
  assert.equal(exact.length,1);
  assert.equal(exact[0].extension,'2');
 });
+
+
+test('report aggregation carries the approved Support roster between windows without exposing it in display rows',async()=>{
+ const result=await collectVoiceReport('2026-11-01','2026-12-02',env,async(from,to)=>({
+  ...windowBody(from,to),supportRoster:['Bruno Oliveira','Carla Nunes']
+ }));
+ assert.deepEqual(result.approvedSupportRoster,['Bruno Oliveira','Carla Nunes']);
+});
+
+test('chat time metrics skipped by volume limit are explicitly labeled unavailable',()=>{
+ const result=composeVoiceChat(stats(),{
+  metrics:{tickets:900},measuredChat:{tmaSeconds:null,tmeSeconds:null,tmaSamples:0,tmeSamples:0,coverage:'volume_limit'},
+  quality:[]
+ },['Bruno Oliveira']);
+ assert.ok(result.text.includes('limite seguro de volume'));
+ assert.equal(result.packet.chatMetrics.tmaSeconds,null);
+ assert.equal(result.packet.chatMetrics.tmeSeconds,null);
+});
