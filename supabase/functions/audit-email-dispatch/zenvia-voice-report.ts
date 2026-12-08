@@ -69,7 +69,7 @@ async function extensionNames(base: string, key: string, token: string, http: ty
     offset += rows.length;
   }
   if (!complete) throw new Error("Cadastro de ramais excede o limite seguro de paginação");
-  const recipients = await recipientsPromise;
+  const recipients = await recipientsPromise.catch(() => null);
   const names = new Map<string, string>();
   for (const row of directoryRows) {
     const id = String(row.id || "");
