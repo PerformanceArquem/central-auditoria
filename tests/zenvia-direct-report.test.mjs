@@ -341,7 +341,6 @@ test('Zenvia ramal login maps only by exact normalized name in the active Suppor
 
 
 test('report-scoped collector reads Support directory once across multiple 31-day windows',async()=>{
- const collector=createZenviaWindowCollector(env);
  let directoryRequests=0,recipientRequests=0,reportRequests=0;
  const http=async(input,options={})=>{
   const url=new URL(String(input));
@@ -367,6 +366,7 @@ test('report-scoped collector reads Support directory once across multiple 31-da
   }
   throw Error('Unexpected request '+url.href);
  };
+ const collector=createZenviaWindowCollector(env,http);
  const first=await collector('2026-10-01','2026-10-31').then(async()=>collector('2026-11-01','2026-11-16'));
  assert.equal(first.summary.total,0);
  assert.equal(directoryRequests,1);
@@ -376,7 +376,6 @@ test('report-scoped collector reads Support directory once across multiple 31-da
 
 test('without a configured Support roster, collector skips Supabase recipient and ramal directory reads',async()=>{
  const noRoster=name=>name==='ZENVIA_SUPPORT_EXTENSION_IDS'?'':env(name);
- const collector=createZenviaWindowCollector(noRoster);
  let supabaseReads=0,directoryReads=0;
  const http=async(input)=>{
   const url=new URL(String(input));
@@ -388,6 +387,7 @@ test('without a configured Support roster, collector skips Supabase recipient an
   if(url.hostname==='project.supabase.co'){supabaseReads++;throw Error('must not read Supabase roster');}
   throw Error('Unexpected request '+url.href);
  };
+ const collector=createZenviaWindowCollector(noRoster,http);
  const result=await collector('2026-11-10','2026-11-10');
  assert.equal(result.summary.total,0);
  assert.equal(result.support.metrics,null);
