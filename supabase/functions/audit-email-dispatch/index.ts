@@ -971,6 +971,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
 }
 
 async function voiceChatSection(rec:R,from:string,to:string){
+ // Secrets are read server-side; Zenvia and Supabase credentials stay on their own hosts.
  if(!voiceReportEligible(rec,canReceiveCsat))return null;
  const [voice,chatResponse]=await Promise.all([
   collectVoiceReport(from,to,{
