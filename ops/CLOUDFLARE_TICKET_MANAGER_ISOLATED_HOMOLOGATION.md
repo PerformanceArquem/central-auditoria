@@ -171,3 +171,26 @@ Levantamento estático dos quatro handlers. Os campos abaixo são os efetivament
 5. DDL de `tm_tickets`/`tm_state` continua sem confirmação, conforme seção anterior.
 
 **Resultado:** o contrato de campos consultados está mapeado; não há base segura ainda para gerar uma migration completa. Próximo passo seguro é obter o DDL/schema-only dessas tabelas ou localizar os arquivos originais de instalação do banco. Nenhum registro, segredo ou dado real foi consultado/copied; nenhum SQL foi executado.
+
+
+## Evidência adicional: migration proposta para vínculos de ramais
+
+Foi localizado `lib/monitoria-extension-links.sql`. O próprio arquivo se identifica como **migration proposta**, a ser aplicada somente após revisão em banco de teste. Portanto, é evidência versionada da estrutura pretendida, mas não prova que esse DDL foi aplicado em qualquer ambiente.
+
+Estrutura descrita no arquivo:
+
+- `extension_id text`: chave primária, validada por expressão regular para 1 a 14 dígitos.
+- `collaborator_name text`: obrigatório, aparado e limitado a 1–160 caracteres.
+- `active boolean`: obrigatório, default `true`.
+- `confirmed_by uuid`: obrigatório, FK para `auth.users(id)`.
+- `confirmed_at timestamptz`: obrigatório, default `now()`.
+- `updated_at timestamptz`: obrigatório, default `now()`.
+- RLS habilitado; acesso público/anon/authenticated revogado; `service_role` recebe select/insert/update.
+
+O handler de Zenvia lê `extension_id`, `collaborator_name`, `active`, `confirmed_at` e `updated_at`; a coluna `confirmed_by` não aparece nas projeções observadas, mas integra o DDL proposto. **Não executar essa migration** como parte desta etapa e não criar a tabela em produção.
+
+### Resultado da busca por DDL histórico
+
+A árvore completa da branch foi examinada para nomes e caminhos relacionados a SQL, migrations, schema, database, seeds, backups e instalação. Não foram encontrados DDL de criação para `audit_direct_tickets`, `audit_direct_appointments`, `audit_support_chat_times`, `audit_users` ou `audit_email_recipients`. O README também não descreve um processo de instalação dessas tabelas. A migration proposta de ramais é a única evidência adicional localizada nesta busca.
+
+Isso mantém a conclusão: ainda não há material suficiente para gerar um schema isolado fiel de toda a monitoria. Precisamos do dump schema-only ou do pacote de instalação original para as tabelas-base; nenhum acesso ao banco real foi feito.
