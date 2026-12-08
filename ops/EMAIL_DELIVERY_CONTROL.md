@@ -26,4 +26,14 @@ A listagem de ramais usa `GET /ramal/relatorio` com `data_inicio`, `data_fim`, `
 
 A distribuição individual só inclui os IDs presentes em `ZENVIA_SUPPORT_EXTENSION_IDS`. O nome do ramal é associado ao cadastro ativo do Suporte por igualdade exata do login normalizado com `collaborator_names` (ou por e-mail exato cadastrado); não há atribuição por apelido ou semelhança. Um login sem correspondência segura permanece como não identificado e não é atribuído a outra pessoa. Não há corte dos 30 ou 100 maiores ramais gerais antes desse filtro. Sem a configuração homologada, as linhas individuais ficam vazias. O TME é média apenas dos campos `tempo_espera` efetivamente retornados pela fila; lacunas permanecem explícitas como cobertura parcial, não como zero.
 
+## Proteção de consumo Supabase
+
+- As linhas de chamadas, tentativas e filas são consultadas diretamente na Zenvia e agregadas em memória pela Edge Function. O novo coletor não grava esses registros brutos no Supabase.
+- A consulta de identificação do Suporte seleciona somente `email`, `collaborator_name`, `collaborator_names`, `sector` e `active`, filtra `sector=Suporte` e `active=true`, tem `limit=50` e é feita no máximo uma vez por execução do relatório. A mesma resposta alimenta a identificação dos ramais e a lista autorizada; não há uma segunda leitura de destinatários. Sem `ZENVIA_SUPPORT_EXTENSION_IDS`, essa consulta é ignorada.
+- O cache da lista é local à execução do relatório e compartilhado entre as janelas de 31 dias. Não existe cache global ou persistente de nomes.
+- As leituras auxiliares de avaliações e apontamentos do relatório Voz × Chat têm limite de 2.500 linhas por origem. Os tempos de chat só são consultados para até 300 chamados, em lotes de 150 IDs, com até 1.000 linhas por consulta. Acima de 300 chamados, TMA/TME do chat ficam indisponíveis com aviso, sem buscar mais páginas.
+- Ao atingir um limite de leitura de linhas, a consulta falha de forma fechada; o código não continua paginando indefinidamente nem retorna um conjunto truncado como se estivesse completo.
+
+Esses tetos limitam o tráfego gerado por este módulo; não representam uma medição do consumo mensal da conta ou confirmação de que a franquia atual está abaixo do limite. Antes de homologar dados reais, conferir o painel de uso e egress do projeto Supabase.
+
 Sem token, a geração combinada deve falhar de forma fechada. Sem IDs homologados de ramais do Suporte, os indicadores específicos do grupo permanecem indisponíveis; sem ID de fila, o TME permanece indisponível. A homologação usa mocks e não chama o provedor de e-mail.
