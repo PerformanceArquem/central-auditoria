@@ -1,4 +1,5 @@
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
+import {reportClientTicketIds,comparisonHistoryFilter} from "./report-data-query.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
 import {voiceReportEligible,collectVoiceReport,composeVoiceChat} from "./voice-chat-report.ts";
@@ -324,8 +325,16 @@ async function optionalForecast(rec:R){
   return {text:'',html:'',rows:[]};}
 }
 // Snapshot atual de chamados importados do Movidesk. Não confundir com horas do período.
-async function clientSource() {
- return list('audit_ticket_client_summary','?select=ticket_id,client_name');
+async function clientSource(ticketIds:string[]) {
+ const ids=[...new Set(ticketIds.map(String).filter(id=>/^\d+$/.test(id)))];
+ const rows:R[]=[];
+ // A view expands the JSONB clients array. Query only IDs used by this report.
+ for(let offset=0;offset<ids.length;offset+=100){
+  const batch=ids.slice(offset,offset+100).join(',');
+  rows.push(...await list('audit_ticket_client_summary',
+   '?select=ticket_id,client_name&ticket_id=in.('+batch+')',100));
+ }
+ return rows;
 }
 async function ticketSource() {
   // Usar a mesma base já sincronizada do painel, mas só tickets abertos
@@ -1377,11 +1386,12 @@ async function manualOfficial(payload: R) {
   const checkpoint = await state();
   const coverage = await recentCoverage(from,to);
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
-  const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
+  const [appts,allTickets] = await Promise.all([source(from,to),ticketSource()]);
+  const tickets = ticketAlerts(rec,allTickets);
+  const clients = await clientSource(reportClientTicketIds(appts,tickets));
   // Piloto manual autorizado: admin JWT + endereco fixo + confirmacao de UI.
   // A permissao coletiva global permanece exigida pelo Cron automatico.
   const report = buildReport(rec, appts, from, to, kind, hol, true, clients);
-  const tickets = ticketAlerts(rec, await ticketSource());
   const quality = await supportRatingCache()(rec, from, to);
   const overview = await directionOverviewCache()(rec, from, to, tickets.activeTickets,kind);
   const forecast=await optionalForecast(rec);
@@ -1436,7 +1446,7 @@ async function dispatchWeeklyPreliminary() {
   const coverage=await recentCoverage(from,to);
   const recipients=(await recipientList()).filter(r=>r.weekly_enabled===true&&recipientAllows(r,'general'));
   if(!recipients.length) return json({ok:false,error:'Sem destinatários semanais ativos'},409);
-  const [appts,allTickets,clients]=await Promise.all([source(from,to),ticketSource(),clientSource()]);
+  const [appts,allTickets]=await Promise.all([source(from,to),ticketSource()]);
   const getQuality = supportRatingCache();
   const getOverview = directionOverviewCache();
   const results:R[]=[];
@@ -1446,8 +1456,9 @@ async function dispatchWeeklyPreliminary() {
     try{
       const exists=await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key)+'&select=dispatch_key,status&limit=1');
       if(exists.length){results.push({recipientId:id,status:'skipped',reason:'Envio preliminar já registrado'});continue;}
-      const report=buildReport(r,appts,from,to,'weekly',hol,false,clients);
       const alerts=ticketAlerts(r,allTickets);
+      const clients=await clientSource(reportClientTicketIds(appts,alerts));
+      const report=buildReport(r,appts,from,to,'weekly',hol,false,clients);
       const quality = await getQuality(r, from, to);
       const overview = await getOverview(r, from, to, alerts.activeTickets);
       const empty=!report.metrics.appointments;
@@ -1694,17 +1705,18 @@ function annualHighlights(task:ScheduledReport, report:ReportTotals, previous:Re
 
 // Relatorio preliminar independente da conclusao da conciliacao recente.
 // Nunca substitui o envio oficial: usa chave separada e banner inequivoco.
-async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,clientsAndTickets:()=>Promise<[R[],R[]]>) {
+async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,loadTickets:()=>Promise<R[]>) {
   if (E('REPORT_PRELIMINARY_SEND_ENABLED')!=='true' || !['daily','weekly'].includes(t.kind))
     return {recipientId:String(t.r.id),kind:t.kind,skipped:'Aguardando conciliação do período'};
   const id=String(t.r.id);
   const key='preliminary:'+id+':'+t.kind+':'+t.from+':'+t.to;
   const existing=await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key)+'&select=dispatch_key,status&limit=1');
   if(existing.length)return {recipientId:id,kind:t.kind,skipped:'Preliminar ja registrado'};
-  const [allTickets,clients]=await clientsAndTickets();
-  const appts=await source(t.from,t.to);
-  const report=buildReport(t.r,appts,t.from,t.to,t.kind,hol,false,clients);
-  const alerts=ticketAlerts(t.r,allTickets);
+  const allTickets=await loadTickets();
+   const appts=await source(t.from,t.to);
+   const alerts=ticketAlerts(t.r,allTickets);
+   const clients=await clientSource(reportClientTicketIds(appts,alerts));
+   const report=buildReport(t.r,appts,t.from,t.to,t.kind,hol,false,clients);
   const quality=await supportRatingCache()(t.r,t.from,t.to);
   const overview=await directionOverviewCache()(t.r,t.from,t.to,alerts.activeTickets,t.kind);
   const inserted=await db('audit_email_sector_dispatches?on_conflict=dispatch_key',{
@@ -1739,7 +1751,7 @@ async function prepareReports() {
   const tasks=scheduledReports(today,hol,recipients).filter(t=>t.kind==='daily'||t.kind==='weekly');
   const getQuality=supportRatingCache(),getOverview=directionOverviewCache();
   const periodData=new Map<string,Promise<R[]>>();
-  let reference:Promise<[R[],R[]]>|undefined;
+  let reference:Promise<R[]>|undefined;
   const results:R[]=[];
   for(const t of tasks){
     const key=String(t.r.id)+':'+t.kind+':'+t.from+':'+t.to;
@@ -1764,13 +1776,15 @@ async function prepareReports() {
     if(results.filter(x=>x.status==='prepared').length>=2)break;
     let appts=periodData.get(t.from+':'+t.to);
     if(!appts){appts=source(t.from,t.to);periodData.set(t.from+':'+t.to,appts);}
-    reference ??= Promise.all([ticketSource(),clientSource()]);
-    const [allTickets,clients]=await reference;
-    const report=buildReport(t.r,await appts,t.from,t.to,t.kind,hol,false,clients);
-    if(!report.metrics.appointments){
-      results.push({key,skipped:'Nenhum apontamento importado'});continue;
-    }
-    const tickets=ticketAlerts(t.r,allTickets);
+    const apptRows=await appts;
+     reference ??= ticketSource();
+     const allTickets=await reference;
+     const tickets=ticketAlerts(t.r,allTickets);
+     const clients=await clientSource(reportClientTicketIds(apptRows,tickets));
+     const report=buildReport(t.r,apptRows,t.from,t.to,t.kind,hol,false,clients);
+     if(!report.metrics.appointments){
+       results.push({key,skipped:'Nenhum apontamento importado'});continue;
+     }
     const quality=await getQuality(t.r,t.from,t.to);
     const overview=await getOverview(t.r,t.from,t.to,tickets.activeTickets,t.kind);
     const forecast=await optionalForecast(t.r);
@@ -1829,7 +1843,7 @@ async function dispatch(payload:R = {}) {
   if (!tasks.length) return json({ ok: !keilaFlow.some(x=>x.status==='failed'), date:today, results:keilaFlow });
   const periods = new Map<string,Promise<R[]|null>>();
   let history:ReturnType<typeof state>|undefined;
-  let referenceData:Promise<[R[],R[]]>|undefined;
+  let referenceData:Promise<R[]>|undefined;
   const readPeriod = (t:ScheduledReport) => {
     const key = t.kind+':'+t.from+':'+t.to;
     let pending = periods.get(key);
@@ -1893,17 +1907,18 @@ async function dispatch(payload:R = {}) {
       }
       const appts = await readPeriod(t);
       if (!appts) {
-        referenceData ??= Promise.all([ticketSource(),clientSource()]);
+        referenceData ??= ticketSource();
         const preliminary=await dispatchPreliminary(t,hol,()=>referenceData!);
         results.push(preliminary);
         if(preliminary.status==='sent_preliminary'||preliminary.status==='failed')handled++;
 
         continue;
       }
-      referenceData ??= Promise.all([ticketSource(),clientSource()]);
-      const [allTickets,clients] = await referenceData;
-      const report = buildReport(t.r, appts, t.from, t.to, t.kind, hol, false, clients);
+      referenceData ??= ticketSource();
+      const allTickets = await referenceData;
       const tickets = ticketAlerts(t.r, allTickets);
+      const clients = await clientSource(reportClientTicketIds(appts,tickets));
+      const report = buildReport(t.r, appts, t.from, t.to, t.kind, hol, false, clients);
       if (!report.metrics.appointments && (t.kind==='daily'||t.kind==='weekly') && !(selectedIds.length===1 && payload.sendEmpty===true)) { results.push({ recipientId: id, kind: t.kind, skipped: 'Sem apontamentos; envio suspenso' }); continue; }
       const quality = await getQuality(t.r, t.from, t.to);
       const overview = await getOverview(t.r, t.from, t.to, tickets.activeTickets,t.kind);
@@ -1961,7 +1976,8 @@ async function directorPreview(payload:R):Promise<Response>{
  if(!rec)return json({ok:false,error:'Destinatário de Direção não cadastrado ou inativo.'},404);
  const sectors=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector]).map(norm).filter(Boolean);
  if(!sectors.length)return json({ok:false,error:'Direção sem setores autorizados.'},422);
- const [appts,hol,clients]=await Promise.all([source(start,end),holidays(),clientSource()]);
+ const [appts,hol]=await Promise.all([source(start,end),holidays()]);
+ const clients=await clientSource(reportClientTicketIds(appts));
  const report=buildReport(rec,appts,start,end,'weekly',hol,false,clients);
  const scoped=appts.filter(a=>sectors.includes(norm(a.sector)));
  const groups=new Map<string,{sector:string;minutes:number;entries:number;tickets:Set<string>;collaborators:Set<string>}>();
@@ -2548,7 +2564,7 @@ async function dispatchNoonPartial() {
 async function comparisonData(rec:R,from:string,to:string){
  const window=comparisonWindow(to),start=from<window.previous?from:window.previous;
  const [appts,tickets,hol,checkpoint]=await Promise.all([
-  source(start,to,100000),list('audit_direct_tickets','?select=ticket_id,owner_histories:payload->ownerHistories,sector:payload->>ownerTeam,owner:payload->owner&order=ticket_id.asc',100000),holidays(),state()
+  source(start,to,100000),list('audit_direct_tickets','?select=ticket_id,owner_histories:payload->ownerHistories,sector:payload->>ownerTeam,owner:payload->owner&'+comparisonHistoryFilter(start)+'&order=ticket_id.asc',100000),holidays(),state()
  ]);
  return buildComparisons(rec,appts,tickets,from,to,hol,checkpoint.completed===true&&!checkpoint.last_error);
 }
@@ -2556,8 +2572,10 @@ async function comparisonPreview(payload:R){
  const from=String(payload.from||''),to=String(payload.to||''),id=String(payload.recipientId||'');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||to>dateBR()||Date.parse(to)-Date.parse(from)>366*86400000)throw Error('Período inválido');
  const rec=(await recipientList()).find(r=>r.id===id);if(!rec)throw Error('Destinatário ativo não encontrado');
- const [comparisons,appts,hol,tickets,clients]=await Promise.all([comparisonData(rec,from,to),source(from,to,100000),holidays(),ticketSource(),clientSource()]);
- const report=buildReport(rec,appts,from,to,'weekly',hol,false,clients),alerts=ticketAlerts(rec,tickets);
+ const [comparisons,appts,hol,tickets]=await Promise.all([comparisonData(rec,from,to),source(from,to,100000),holidays(),ticketSource()]);
+  const alerts=ticketAlerts(rec,tickets);
+  const clients=await clientSource(reportClientTicketIds(appts,alerts));
+  const report=buildReport(rec,appts,from,to,'weekly',hol,false,clients);
  const section=renderComparisons(comparisons);
  const html=appendReportSection(reportEmailHtml(rec,report,from,to,'weekly',false,false,alerts.html,report.detailsHtml,'',''),section.html);
  const packet={...reportPacket(rec,report,alerts,from,to,'weekly',false,false,clients),comparisons};
@@ -2580,10 +2598,12 @@ async function failedReportAction(payload:R) {
  assertFailedRetry(row,rec,dateBR());
  const from=String(row.period_from),to=String(row.period_to),kind=row.report_kind as ReportKind;
  if(!(await recentCoverage(from,to)).ready)throw Error('Aguardando conciliação do período; reenvio bloqueado.');
- const [hol,appts,tickets,clients]=await Promise.all([holidays(),source(from,to),ticketSource(),clientSource()]);
+ const [hol,appts,tickets]=await Promise.all([holidays(),source(from,to),ticketSource()]);
+ const alerts=ticketAlerts(rec,tickets);
+ const clients=await clientSource(reportClientTicketIds(appts,alerts));
  const report=buildReport(rec,appts,from,to,kind,hol,false,clients);
  if(!report.metrics.appointments)throw Error('Sem apontamentos confirmados; reenvio bloqueado.');
- const alerts=ticketAlerts(rec,tickets),quality=await supportRatingCache()(rec,from,to);
+ const quality=await supportRatingCache()(rec,from,to);
  const overview=await directionOverviewCache()(rec,from,to,alerts.activeTickets,kind);
  const forecast=await optionalForecast(rec);
  const subject=reportSubject(rec,kind,from,to,{detail:REPORT_LABEL[kind]});
