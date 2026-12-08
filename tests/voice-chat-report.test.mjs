@@ -12,7 +12,7 @@ test('team and direction reports retain eligibility; individual and unauthorized
 });
 test('long report periods use bounded authenticated read-only windows and weighted measured durations',async()=>{
  const calls=[];
- const http=async(input,options)=>{const url=new URL(input);calls.push(url);assert.equal(url.origin,'https://centralauditoria.ddns.net');assert.equal(options.method,'GET');assert.equal(options.headers.Authorization,'Bearer synthetic-service');assert.equal(options.redirect,'error');
+ const http=async(input,options)=>{const url=new URL(input);calls.push(url);assert.equal(url.origin,'https://central-auditoria-iota.vercel.app');assert.equal(options.method,'GET');assert.equal(options.headers.Authorization,'Bearer synthetic-service');assert.equal(options.redirect,'error');
  const stats={total:3,inbound:2,outbound:1,answered:2,unanswered:1,inProgress:0,unclassified:0,talkSeconds:180,tmaSamples:2,tmaMissingSamples:0};
  return {ok:true,json:async()=>({ok:true,from:url.searchParams.get('start'),to:url.searchParams.get('end'),summary:stats,support:{metrics:stats},queue:{configured:true,calls:2,waitSampleCount:2,waitTotalSeconds:100,tmeSeconds:50},byDay:[],byExtension:[{extension:'123',name:'Bruno',total:3,answered:2,unanswered:1,talkSeconds:180}]})};};
  const result=await collectVoiceReport('2026-10-01','2026-11-16','synthetic-service',http);
