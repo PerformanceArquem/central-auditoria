@@ -5,6 +5,7 @@ import {stripTypeScriptTypes} from 'node:module';
 
 const source=readFileSync(new URL('../supabase/functions/audit-email-dispatch/voice-chat-report.ts',import.meta.url),'utf8');
 const code=stripTypeScriptTypes(source);
+const dispatcherSource=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
 const {collectVoiceReport,composeVoiceChat,voiceReportEligible,fetchZenviaPages}=await import(
  'data:text/javascript;base64,'+Buffer.from(code).toString('base64')
 );
@@ -178,7 +179,7 @@ test('no queue wait measurements remain unavailable and never become zero',async
  const result=await collectVoiceReport('2026-11-17','2026-11-17',config,http);
  assert.equal(result.tmeSeconds,null);
  assert.equal(result.queueWaitSamples,0);
- assert.equal(result.queueWaitCalls,2);
+ assert.equal(result.queueCalls,2);
 });
 
 test('combined report keeps chat metrics, CSAT channels and escapes collaborator names',()=>{
@@ -236,5 +237,5 @@ test('Support distribution fails closed when the approved roster is missing',()=
 test('the reporting collector no longer calls the Vercel DDNS route',()=>{
  assert.doesNotMatch(source,/centralauditoria\.ddns\.net\/api\/audit-production-metrics/);
  assert.match(source,/https:\/\/voice-api\.zenvia\.com/);
- assert.match(source,/ZENVIA_VOICE_QUEUE_ID/);
+ assert.match(dispatcherSource,/ZENVIA_VOICE_QUEUE_ID/);
 });
