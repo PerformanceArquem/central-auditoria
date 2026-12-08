@@ -63,3 +63,21 @@ Para evitar criar uma RPC que falhe em produção ou apague apontamentos válido
 - Nenhuma chamada à API Movidesk.
 - Nenhum e-mail enviado.
 - Nenhuma alteração na branch `main`, Produção ou configurações da Vercel.
+
+
+## Correção de registro — incidente de ambiente em 2026-12-08
+
+A migração `movidesk_incremental_checkpoint_progression` foi aplicada por engano ao projeto Supabase `yrergpnmxxcuggiassem`, que o responsável confirmou ser Produção. A afirmação anterior de que a migração havia sido aplicada somente em homologação estava incorreta.
+
+A ação corretiva `restore_incremental_checkpoint_after_misapplied_homologation_change` foi aplicada imediatamente no mesmo projeto e:
+- restaurou a definição anterior de `public.audit_incremental_finish(uuid, integer, boolean, text)`;
+- removeu a coluna `window_seconds`, introduzida pela migração anterior.
+
+Verificações após a restauração:
+- a coluna `window_seconds` não existe mais;
+- a definição da função corresponde à definição registrada antes da alteração;
+- a função segue `SECURITY INVOKER`, com `search_path=pg_catalog, public`;
+- `service_role` pode executar; `anon` e `authenticated` não podem;
+- os checkpoints incremental/recente e as tabelas `audit_direct_tickets` / `audit_direct_appointments` continuam com zero registros.
+
+O histórico de migrações do Supabase contém as duas entradas (alteração e compensação); essas entradas de auditoria não foram apagadas. Não ocorreu sincronização, chamada Movidesk, envio de e-mail, ativação de cron ou deploy. O PR #252 permanece em rascunho e não foi integrado.
