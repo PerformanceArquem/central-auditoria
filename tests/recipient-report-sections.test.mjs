@@ -4,7 +4,18 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 
 async function loadTs(path, exportName) {
-  const source = stripTypeScriptTypes(readFileSync(new URL(path, import.meta.url), 'utf8'));
+  let source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  if (path.endsWith('report-comparisons.ts')) {
+    let shared = readFileSync(
+      new URL('../supabase/functions/audit-email-dispatch/recipient-appointment-scope.ts', import.meta.url), 'utf8'
+    );
+    shared = shared.replace(/^type Row = Record<string, unknown>;\\s*/m, '');
+    source = source.replace(
+      'import {recipientScopeMatches} from "./recipient-appointment-scope.ts";',
+      shared
+    );
+  }
+  source = stripTypeScriptTypes(source);
   const loaded = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
   return loaded[exportName];
 }
