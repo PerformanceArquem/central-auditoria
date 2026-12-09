@@ -13,9 +13,35 @@ function doPost(e) {
     const dados = JSON.parse(e && e.postData && e.postData.contents || '{}');
     if (dados.token !== segredo) throw new Error('Acesso não autorizado');
 
+    if (dados.action === 'email_delivery_control') {
+      // A alteração exige JWT de administrador validado pelo backend atual.
+      // A credencial compartilhada MAIL_SECRET, sozinha, não pode ligar/desligar o envio.
+      if (typeof arquemEmailDeliveryControl_ !== 'function')
+        throw new Error('Controle administrativo de e-mails indisponível');
+      return resposta(arquemEmailDeliveryControl_(dados,props));
+    }
+
     if (dados.action === 'capabilities') {
       // Verificação apenas de leitura, protegida pelo mesmo segredo do envio.
       return resposta(Object.assign({},arquemCapacidadesAnexos_(),{ccSupported:true}));
+    }
+
+    if (dados.action === 'triage_validate') {
+      // Gera e confere anexos, mas não envia mensagens.
+      if (typeof arquemTriageAction_ !== 'function')
+        throw new Error('Validação da Triagem indisponível');
+      return resposta(arquemTriageAction_(dados));
+    }
+
+    // Fail-closed no provedor: propriedade ausente ou diferente de "false"
+    // significa pausado. Também protege chamadas diretas que contornem o backend.
+    if (props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false')
+      throw new Error('Envio de e-mails desligado pelo administrador.');
+
+    if (dados.action === 'triage_send') {
+      if (typeof arquemTriageAction_ !== 'function')
+        throw new Error('Envio da Triagem indisponível');
+      return resposta(arquemTriageAction_(dados));
     }
 
     const email = String(dados.email || '').trim();
