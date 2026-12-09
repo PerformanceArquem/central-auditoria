@@ -35,7 +35,7 @@ function doPost(e) {
 
     // Fail-closed no provedor: propriedade ausente ou diferente de "false"
     // significa pausado. Também protege chamadas diretas que contornem o backend.
-    if (props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false')
+    if (dados.action !== 'voice_chat_preview' && props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false')
       throw new Error('Envio de e-mails desligado pelo administrador.');
 
     if (dados.action === 'triage_send') {
