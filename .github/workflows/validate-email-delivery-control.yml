@@ -1,9 +1,9 @@
 name: Validate global email switch
 on:
   push:
-    paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','apps-script/central-auditoria-emails-completo.gs','apps-script/intelligence-triage-mail.gs','tests/email-delivery-control.test.mjs','tests/appsscript-complete-integration.test.mjs','supabase/functions/_shared/homologation-email-guard.ts','tests/email-homologation-safe-mode.test.mjs','tests/appsscript-email-delivery-control.test.mjs']
+    paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','apps-script/central-auditoria-emails-completo.gs','apps-script/intelligence-triage-mail.gs','tests/email-delivery-control.test.mjs','tests/appsscript-complete-integration.test.mjs','supabase/functions/_shared/homologation-email-guard.ts','tests/email-homologation-safe-mode.test.mjs','tests/appsscript-email-delivery-control.test.mjs','tests/triage-installer-safety.test.mjs']
   pull_request:
-    paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','apps-script/central-auditoria-emails-completo.gs','apps-script/intelligence-triage-mail.gs','tests/email-delivery-control.test.mjs','tests/appsscript-complete-integration.test.mjs','supabase/functions/_shared/homologation-email-guard.ts','tests/email-homologation-safe-mode.test.mjs','tests/appsscript-email-delivery-control.test.mjs']
+    paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','apps-script/central-auditoria-emails-completo.gs','apps-script/intelligence-triage-mail.gs','tests/email-delivery-control.test.mjs','tests/appsscript-complete-integration.test.mjs','supabase/functions/_shared/homologation-email-guard.ts','tests/email-homologation-safe-mode.test.mjs','tests/appsscript-email-delivery-control.test.mjs','tests/triage-installer-safety.test.mjs']
 permissions:
   contents: read
 jobs:
@@ -16,4 +16,4 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - run: node --test tests/email-delivery-control.test.mjs tests/email-admin-ui.test.mjs tests/appsscript-complete-integration.test.mjs tests/email-homologation-safe-mode.test.mjs tests/appsscript-email-delivery-control.test.mjs
+      - run: node --test tests/email-delivery-control.test.mjs tests/email-admin-ui.test.mjs tests/appsscript-complete-integration.test.mjs tests/email-homologation-safe-mode.test.mjs tests/appsscript-email-delivery-control.test.mjs tests/triage-installer-safety.test.mjs
