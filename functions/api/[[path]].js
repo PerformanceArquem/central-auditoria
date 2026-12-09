@@ -1,3 +1,4 @@
+// Cloudflare Pages Functions fallback — build de homologação sincronizado.
 export async function onRequest({ request }) {
   const path = new URL(request.url).pathname;
   return Response.json({
