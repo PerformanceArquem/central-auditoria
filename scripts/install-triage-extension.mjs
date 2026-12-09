@@ -1,17 +1,80 @@
 import fs from 'node:fs';
 import path from 'node:path';
-const root=process.argv[2],source=process.argv[3];
-const names=fs.readdirSync(root).filter(x=>x.endsWith('.js'));
-const posts=names.filter(x=>/function\s+doPost\s*\(/.test(fs.readFileSync(path.join(root,x),'utf8')));
-if(posts.length!==1)throw Error('Esperado exatamente um doPost; nenhum arquivo alterado');
-const target=path.join(root,posts[0]);let text=fs.readFileSync(target,'utf8');
-const marker="if (dados.action === 'capabilities')";
-const index=text.indexOf(marker);
-const auth=text.indexOf('dados.token');
-if(index<0||auth<0||auth>index||!text.slice(auth,index).includes('throw'))throw Error('Ponto de integração autenticado não reconhecido; preservar instalação');
-if(!text.includes('arquemTriageAction_(dados)'))text=text.slice(0,index)+"if (dados.action === 'triage_validate' || dados.action === 'triage_send') { return resposta(arquemTriageAction_(dados)); }\n    "+text.slice(index);
-new Function(text);
-const extension=fs.readFileSync(source,'utf8');new Function(extension);
-fs.writeFileSync(target,text);fs.writeFileSync(path.join(root,'intelligence-triage-mail.js'),extension);
-console.log('Extensão de triagem integrada após autenticação; demais rotinas preservadas.');
 
+const [root,source,guardPath]=process.argv.slice(2);
+if(!root||!source||!guardPath)
+  throw Error('Usage: install-triage-extension <remote-source-dir> <triage-source.gs> <email-control-guard.gs>');
+
+const names=fs.readdirSync(root).filter(x=>x.endsWith('.js'));
+const posts=names.filter(x=>/function\\s+doPost\\s*\\(/.test(fs.readFileSync(path.join(root,x),'utf8')));
+if(posts.length!==1)throw Error('Esperado exatamente um doPost; nenhum arquivo alterado');
+
+const target=path.join(root,posts[0]);
+let text=fs.readFileSync(target,'utf8');
+const capsMarker="if (dados.action === 'capabilities')";
+const emailMarker="const email = String(dados.email || '').trim();";
+const capsIndex=text.indexOf(capsMarker);
+const auth=text.indexOf('dados.token');
+if(capsIndex<0||auth<0||auth>capsIndex||!text.slice(auth,capsIndex).includes('throw'))
+  throw Error('Ponto de integração autenticado não reconhecido; preservar instalação');
+
+// Remove the legacy triage insertion, which placed triage_send before the pause gate.
+text=text.replace(
+  /if \\(dados\\.action === 'triage_validate' \\|\\| dados\\.action === 'triage_send'\\) \\{ return resposta\\(arquemTriageAction_\\(dados\\)\\); \\}\\s*/g,
+  ''
+);
+
+const controlRoute=`if (dados.action === 'email_delivery_control') {
+      if (typeof arquemEmailDeliveryControl_ !== 'function')
+        throw new Error('Controle administrativo de e-mails indisponível');
+      return resposta(arquemEmailDeliveryControl_(dados,props));
+    }
+    `;
+if(!text.includes("dados.action === 'email_delivery_control'"))
+  text=text.slice(0,capsIndex)+controlRoute+text.slice(capsIndex);
+
+const emailIndex=text.indexOf(emailMarker);
+if(emailIndex<0||emailIndex<text.indexOf(capsMarker))
+  throw Error('Ponto anterior ao envio não reconhecido; preservar instalação');
+
+const pauseMarker="props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false'";
+const triageValidateMarker="if (dados.action === 'triage_validate')";
+const triageSendMarker="if (dados.action === 'triage_send')";
+if(!text.includes(pauseMarker)){
+  const safeRoutes=`if (dados.action === 'triage_validate') {
+      if (typeof arquemTriageAction_ !== 'function')
+        throw new Error('Validação da Triagem indisponível');
+      return resposta(arquemTriageAction_(dados));
+    }
+
+    // Fail-closed in the existing provider itself. Missing means paused.
+    if (props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false')
+      throw new Error('Envio de e-mails desligado pelo administrador.');
+
+    if (dados.action === 'triage_send') {
+      if (typeof arquemTriageAction_ !== 'function')
+        throw new Error('Envio da Triagem indisponível');
+      return resposta(arquemTriageAction_(dados));
+    }
+
+    `;
+  text=text.slice(0,emailIndex)+safeRoutes+text.slice(emailIndex);
+}else{
+  const validateIndex=text.indexOf(triageValidateMarker);
+  const pauseIndex=text.indexOf(pauseMarker);
+  const sendIndex=text.indexOf(triageSendMarker);
+  if(validateIndex<0||pauseIndex<0||sendIndex<0||!(validateIndex<pauseIndex&&pauseIndex<sendIndex&&sendIndex<text.indexOf(emailMarker)))
+    throw Error('A trava existente não respeita a ordem segura; preservar instalação');
+}
+
+const extension=fs.readFileSync(source,'utf8');
+const guard=fs.readFileSync(guardPath,'utf8');
+new Function(text);
+new Function(extension);
+new Function(guard);
+
+// Write only to the temporary source directory prepared by the controlled workflow.
+fs.writeFileSync(target,text);
+fs.writeFileSync(path.join(root,'intelligence-triage-mail.js'),extension);
+fs.writeFileSync(path.join(root,'email-delivery-control-guard.js'),guard);
+console.log('Triagem integrada após autenticação; validação liberada e todo envio atrás da chave global.');
