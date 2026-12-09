@@ -15,3 +15,7 @@ O controle do Apps Script também exige a sessão JWT atual do administrador, ve
 Instalação do Apps Script: preservar a fonte instalada. Depois da autenticação do `doPost`, tratar `email_delivery_control` com `arquemEmailDeliveryControl_(dados,props)`; para outras ações de envio, bloquear enquanto `ARQUEM_EMAILS_PAUSED` for diferente de `false`. As ações de leitura `capabilities`, `triage_validate` e `voice_chat_preview` continuam disponíveis. O helper está em `apps-script/email-delivery-control-guard.gs`.
 
 Banco: `ops/sql/email-delivery-control.sql`. RPC exposta somente ao papel interno `service_role`; a autorização do administrador é verificada na API antes da chamada. Nenhuma credencial privilegiada é entregue ao navegador.
+
+## Estado desta revisão de homologação
+
+A implementação da trava no doPost e o helper administrativo estão versionados na branch `homologacao/cloudflare-panel-preview-20261209`. Os testes usam serviços simulados e não enviam e-mails. Esta alteração ainda não foi publicada no projeto Apps Script remoto nem implantada no Supabase de produção; não considerar a presença dos arquivos na branch como confirmação de que a trava já está instalada no serviço ativo.
