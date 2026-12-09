@@ -18,34 +18,45 @@ Preparar um ambiente local e descartável para validar a aplicação sem conecta
 No schema `public` do projeto de Produção foram identificados:
 
 - 7 tabelas;
-- 5 funções;
+- 5 funções (4 rotinas RPC da aplicação e 1 função associada a event trigger);
 - 10 índices;
 - 37 constraints;
 - 0 políticas RLS explícitas;
 - 7 event triggers (incluindo componentes gerenciados pelo Supabase).
 
-O histórico de migrações do banco contém duas entradas relacionadas ao checkpoint incremental. O repositório contém 9 arquivos em `supabase/migrations`, mas não contém `supabase/config.toml` nem uma migração-base que reconstrua integralmente o schema atual.
+As 7 tabelas estão com RLS habilitado e sem policies explícitas. A função `rls_auto_enable()` e os event triggers não são recriados nesta base local: são deliberadamente omitidos para não replicar automações DDL/event triggers sem revisão específica.
 
-**Conclusão:** não é seguro executar as migrações existentes em sequência em um banco vazio e presumir que isso recria a Produção. Primeiro é necessário preparar e revisar uma migração-base somente de estrutura, sem dados, separando objetos gerenciados pelo Supabase dos objetos próprios da aplicação.
+O histórico de migrações do banco contém duas entradas relacionadas ao checkpoint incremental. O repositório contém migrações históricas, mas não havia `supabase/config.toml` nem uma migração-base que reconstruísse integralmente o schema atual.
+
+## Preparação realizada na branch de homologação
+
+- Adicionado `supabase/config.toml` com portas locais e Auth local.
+- Adicionada a migração `supabase/migrations/20261209093000_homologacao_local_schema.sql`.
+- A migração recria as 7 tabelas, constraints, índices, RLS e 4 funções RPC observadas.
+- Nenhuma linha de dados, usuário real, chave, segredo, agendamento ou integração foi copiada.
+- A migração não foi aplicada à Produção e ainda não foi executada localmente.
+
+**Atenção:** a migração foi montada a partir de consultas de catálogo somente leitura. Como o workspace não dispõe de Docker nem Supabase CLI, ainda não foi possível validar sua execução em um Postgres/Supabase local. Trate-a como candidata para revisão e teste, não como schema homologado.
 
 ## Próximas etapas
 
-1. Extrair apenas a definição do schema necessário (tabelas, colunas, defaults, constraints, índices, funções e privilégios), sem linhas de dados.
-2. Revisar o SQL gerado e remover credenciais, segredos, agendamentos e integrações externas.
-3. Criar uma migração-base local e adicionar dados fictícios mínimos.
-4. Inicializar Supabase CLI localmente com Docker; os comandos devem operar no stack local por padrão.
-5. Validar a aplicação contra o ambiente local antes de publicar qualquer recurso adicional na prévia Cloudflare.
+1. Executar a validação estática do SQL e revisar os privilégios e dependências.
+2. Inicializar o Supabase CLI localmente com Docker.
+3. Aplicar a migração somente no stack local e corrigir eventuais incompatibilidades.
+4. Adicionar dados fictícios mínimos e testar a aplicação.
+5. Só depois avaliar a adaptação do backend para a prévia Cloudflare.
 
-## Comandos locais — somente depois da revisão do schema
+## Comandos locais
+
+Depois de instalar Docker e Supabase CLI:
 
 ```bash
-supabase init
 supabase start
 supabase status
 ```
 
-Esses comandos inicializam e iniciam o stack local. Não executar `supabase link` nem adicionar `--remote` durante esta etapa.
+O diretório já contém `supabase/config.toml`; portanto, não é necessário executar `supabase init` novamente. Não executar `supabase link`, `db push` ou comandos com `--remote` nesta etapa. Sem `--remote`, comandos compatíveis com ambiente local usam o stack local por padrão.
 
 ## Estado atual
 
-A prévia Cloudflare continua sendo apenas uma página estática. O ambiente Supabase local ainda não foi iniciado: o workspace de execução usado nesta etapa não dispõe do Supabase CLI nem do Docker. Nenhuma alteração foi feita no banco de Produção durante esta inspeção.
+A prévia Cloudflare continua sendo apenas uma página estática. O ambiente Supabase local ainda não foi iniciado. Nenhuma alteração foi feita no banco de Produção durante esta etapa.
