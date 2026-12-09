@@ -52,7 +52,7 @@ test('instalador coloca validação antes da chave e triage_send depois da chave
    arquemTriageAction_:data=>{if(data.action==='triage_send')triageSends++;return {sucesso:true,sent:data.action!=='triage_validate'};},
    arquemEmailDeliveryControl_:(data,props)=>{props.setProperty('ARQUEM_EMAILS_PAUSED',String(data.paused));return {sucesso:true,paused:data.paused};}
   };
-  const doPost=vm.runInNewContext(installed+'\\ndoPost;',context);
+  const doPost=vm.runInNewContext(installed + '\n' + 'doPost;',context);
   const post=action=>doPost({postData:{contents:JSON.stringify({token:'unit-secret',action,email:'user@arquem.com.br',assunto:'Teste',texto:'Corpo'})}});
   assert.equal(post('capabilities').sucesso,true);
   assert.equal(post('triage_validate').sent,false);
