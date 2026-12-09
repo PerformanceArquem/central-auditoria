@@ -44,7 +44,8 @@ test('admin authorization is sent only as a Bearer header to the existing dispat
   const result=h.run({paused:true,adminAuthorization:token});
   assert.equal(result.sucesso,true);
   assert.equal(result.paused,true);
-  assert.equal(h.calls.length,1);
+  assert.equal(h.calls.filter(call=>call.url).length,1);
+  assert.equal(h.calls.filter(call=>call.released).length,1);
   assert.equal(h.calls[0].url,'https://dvaaicqajlppuigeyejr.supabase.co/functions/v1/audit-email-dispatch');
   assert.equal(h.calls[0].options.headers.Authorization,token);
   assert.deepEqual(JSON.parse(h.calls[0].options.payload),{action:'email_delivery_control'});
