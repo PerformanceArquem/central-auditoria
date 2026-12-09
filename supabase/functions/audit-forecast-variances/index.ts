@@ -28,7 +28,7 @@ Deno.serve(async(req:Request)=>{
   u.searchParams.set("select","ticket_id,subject,client_name,sector,status,estimated_hours,actual_minutes,variance_percent,evidence,evidence_origin,confidence,updated_at");
   u.searchParams.set("order","variance_percent.desc,ticket_id.asc");u.searchParams.set("limit","500");
   const response=await fetch(u,{headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE},signal:AbortSignal.timeout(20000)});
-  if(!response.ok)return json({ok:false,error:"Falha ao consultar auditoria de previsões."},502);
+  if(!response.ok){if(response.status===404||response.status===400)return json({ok:false,code:"SOURCE_NOT_PROVISIONED",error:"A fonte da auditoria de previsões ainda não está provisionada neste projeto. Nenhum dado foi alterado."},503);return json({ok:false,error:"Falha ao consultar auditoria de previsões."},502);}
   const records=await response.json();if(!Array.isArray(records))return json({ok:false,error:"Resposta inesperada."},502);
   return json({ok:true,source:"supabase-automatic",generatedAt:records[0]?.updated_at||null,
    items:records.map((r:any)=>({id:String(r.ticket_id),subject:String(r.subject||""),client:String(r.client_name||""),
