@@ -5,13 +5,15 @@ const E=(k:string)=>Deno.env.get(k)?.trim()||'';
 const SUPA=E('SUPABASE_URL').replace(/\/$/,'');
 const ROLE=E('SUPABASE_SERVICE_ROLE_KEY');
 const API='https://api.movidesk.com/public/v1/tickets';
-const ORIGIN='https://central-auditoria-iota.vercel.app';
-const headers=(req:Request)=>({
-  'Access-Control-Allow-Origin':req.headers.get('Origin')===ORIGIN?ORIGIN:ORIGIN,
-  'Access-Control-Allow-Methods':'OPTIONS,POST',
-  'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info,x-sync-cron-secret',
-  'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'
-});
+const ORIGINS=new Set(["https://central-auditoria-iota.vercel.app","https://homologacao-cloudflare-panel.central-auditoria-homologacao.pages.dev","https://89d59dbf.central-auditoria-homologacao.pages.dev"]);
+const headers=(req:Request)=>{
+ const origin=req.headers.get("Origin")||"";
+ const allowed=ORIGINS.has(origin);
+ return {...(allowed?{"Access-Control-Allow-Origin":origin}:{}),
+  "Access-Control-Allow-Methods":"OPTIONS,POST",
+  "Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info,x-sync-cron-secret",
+  "Vary":"Origin","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
+};
 const reply=(req:Request,obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:headers(req)});
 const name=(x:unknown)=>x&&typeof x==='object'?String((x as Record<string,unknown>).businessName??(x as Record<string,unknown>).name??''):String(x??'');
 const iso=(x:unknown)=>{const d=new Date(String(x??''));return Number.isFinite(d.getTime())?d.toISOString():null};
@@ -22,7 +24,7 @@ const time=(x:unknown)=>{
  if(m)return Math.max(0,Math.round(+m[1]*60+(+m[2])+(+(m[3]||0))/60));
  const n=Number(s.replace(',','.'));return Number.isFinite(n)?Math.max(0,Math.round(n*60)):0;
 };
-async function db(path:string,method='GET',body?:unknown){
+async function db(path:string,method='GET',body?:unknown,prefer='resolution=merge-duplicates,return=representation'){
  if(!SUPA||!ROLE)throw Error('Secrets do Supabase incompletos');
  const r=await fetch(SUPA+'/rest/v1/'+path,{method,
   headers:{apikey:ROLE,Authorization:'Bearer '+ROLE,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
@@ -93,13 +95,36 @@ Deno.serve(async(req:Request)=>{
    if(action!=='sync_next')return reply(req,{error:'Cron apenas sync_next'},403);
    if(E('SYNC_AUTOMATION_ENABLED')!=='true')return reply(req,{ok:true,skipped:'Automacao desativada'});
   }else if(!await isAdmin(req))return reply(req,{error:'Admin autenticado necessario'},403);
-  if(action==='status')return reply(req,{ok:true,state:await db('audit_recent_reconcile_state?select=*&limit=1')});
+  if(action==='config'){
+   const state=(await db('audit_recent_reconcile_state?select=*&id=eq.1&limit=1'))[0]||null;
+   return reply(req,{ok:true,mode:'recent_time_appointments',movideskConfigured:Boolean(E('MOVIDESK_TOKEN')),automationEnabled:E('SYNC_AUTOMATION_ENABLED')==='true',state});
+  }
+  if(action==='configure_window'){
+   if(cron)return reply(req,{error:'Configuração manual exige administrador autenticado'},403);
+   if(!E('MOVIDESK_TOKEN'))return reply(req,{error:'MOVIDESK_TOKEN ainda não está configurado no Supabase'},503);
+   const from=String(body.from||''),to=String(body.to||'');
+   const valid=(v:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+   if(body.confirm!==true||!valid(from)||!valid(to)||from>to||(Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000>365)
+    return reply(req,{error:'Confirme uma janela válida de até 366 dias.'},400);
+   const existing=(await db('audit_recent_reconcile_state?select=id&id=eq.1&limit=1'));
+   if(existing.length)return reply(req,{error:'Já existe uma janela de apontamentos configurada. Não será substituída.'},409);
+   const exclusive=new Date(Date.parse(to+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+   const created=await db('audit_recent_reconcile_state?on_conflict=id','POST',[{
+    id:1,period_start:from,period_end:exclusive,next_offset:0,is_completed:false
+   }],'resolution=ignore-duplicates,return=representation');
+   if(!Array.isArray(created)||created.length!==1)return reply(req,{error:'A janela não foi criada; verifique se outra sessão configurou a carga.'},409);
+   return reply(req,{ok:true,configured:true,state:created[0],note:'Janela configurada; nenhum apontamento foi importado.'});
+  }
+  if(action==='status')return reply(req,{ok:true,movideskConfigured:Boolean(E('MOVIDESK_TOKEN')),state:(await db('audit_recent_reconcile_state?select=*&id=eq.1&limit=1'))[0]||null});
   if(action==='probe'){
-   const state=(await db('audit_recent_reconcile_state?select=*&limit=1'))[0];
+   if(!E('MOVIDESK_TOKEN'))return reply(req,{error:'MOVIDESK_TOKEN ainda não está configurado no Supabase'},503);
+   const state=(await db('audit_recent_reconcile_state?select=*&id=eq.1&limit=1'))[0];
+   if(!state)return reply(req,{error:'Configure a janela de apontamentos antes da prévia.'},409);
    const rows=await list(state.period_start,state.period_end,state.next_offset);
    return reply(req,{ok:true,rows:rows.length,ids:rows.map((x:Record<string,unknown>)=>x.id),from:state.period_start,to:state.period_end,note:'Somente leitura'});
   }
   if(action!=='sync_next')return reply(req,{error:'Acao nao reconhecida'},400);
+  if(!E('MOVIDESK_TOKEN'))return reply(req,{error:'MOVIDESK_TOKEN ainda não está configurado no Supabase'},503);
   const claims=await rpc('audit_recent_claim');
   if(!Array.isArray(claims)||!claims.length)return reply(req,{ok:true,skipped:'Outro lote em andamento'});
   const c=claims[0];
