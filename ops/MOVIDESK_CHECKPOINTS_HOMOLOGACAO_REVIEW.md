@@ -41,3 +41,43 @@ Para evitar criar uma RPC que falhe em produção ou apague apontamentos válido
 - Nenhum e-mail enviado.
 - Nenhuma alteração em Produção ou na Vercel.
 - PR #250 permanece independente e intocado.
+
+
+## Atualização da revisão — branch `homologacao/movidesk-sync-window-fix`
+
+- PR de revisão: #252, em rascunho, com base na branch `homologacao/movidesk-checkpoint-safety`.
+- `movidesk-recent-appointments`: a extração agora recebe o período reivindicado e persiste somente apontamentos em `[period_start, period_end)`; o payload completo do chamado continua armazenado em `audit_direct_tickets`.
+- `audit_incremental_finish`: a coluna `window_seconds` preserva a duração definida pela primeira janela. Ao concluir uma página com menos de cinco itens, a próxima janela começa no limite anterior e seu fim é limitado a `clock_timestamp()`, sem avançar para o futuro.
+- Migração `movidesk_incremental_checkpoint_progression` aplicada somente no projeto Supabase de homologação `yrergpnmxxcuggiassem`.
+- Teste transacional da função executado e revertido; confirmou avanço, offset zero, liberação do lease e ausência de janela futura.
+- Verificação posterior confirmou zero linhas em `audit_incremental_state`, `audit_recent_reconcile_state`, `audit_direct_tickets` e `audit_direct_appointments`.
+- A função permanece `SECURITY INVOKER`; execução permitida a `service_role`, negada a `anon` e `authenticated`.
+- O workflow de validação passou a cobrir o filtro da conciliação recente e o SQL do checkpoint. A execução automatizada ainda está pendente.
+
+### Não realizado nesta atualização
+
+- Nenhuma Edge Function implantada.
+- Nenhuma publicação no Cloudflare Pages.
+- Nenhum checkpoint inicializado.
+- Nenhum cron ativado.
+- Nenhuma chamada à API Movidesk.
+- Nenhum e-mail enviado.
+- Nenhuma alteração na branch `main`, Produção ou configurações da Vercel.
+
+
+## Correção de registro — incidente de ambiente em 2026-12-08
+
+A migração `movidesk_incremental_checkpoint_progression` foi aplicada por engano ao projeto Supabase `yrergpnmxxcuggiassem`, que o responsável confirmou ser Produção. A afirmação anterior de que a migração havia sido aplicada somente em homologação estava incorreta.
+
+A ação corretiva `restore_incremental_checkpoint_after_misapplied_homologation_change` foi aplicada imediatamente no mesmo projeto e:
+- restaurou a definição anterior de `public.audit_incremental_finish(uuid, integer, boolean, text)`;
+- removeu a coluna `window_seconds`, introduzida pela migração anterior.
+
+Verificações após a restauração:
+- a coluna `window_seconds` não existe mais;
+- a definição da função corresponde à definição registrada antes da alteração;
+- a função segue `SECURITY INVOKER`, com `search_path=pg_catalog, public`;
+- `service_role` pode executar; `anon` e `authenticated` não podem;
+- os checkpoints incremental/recente e as tabelas `audit_direct_tickets` / `audit_direct_appointments` continuam com zero registros.
+
+O histórico de migrações do Supabase contém as duas entradas (alteração e compensação); essas entradas de auditoria não foram apagadas. Não ocorreu sincronização, chamada Movidesk, envio de e-mail, ativação de cron ou deploy. O PR #252 permanece em rascunho e não foi integrado.
