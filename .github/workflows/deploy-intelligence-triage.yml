@@ -16,8 +16,9 @@ jobs:
           persist-credentials: false
       - name: Test triage rules and script syntax
         run: |
-          node --test tests/triage-daily.test.mjs tests/triage-mail-idempotency.test.mjs
+          node --test tests/triage-daily.test.mjs tests/triage-mail-idempotency.test.mjs tests/triage-installer-safety.test.mjs tests/appsscript-email-delivery-control.test.mjs
           node --check < apps-script/intelligence-triage-mail.gs
+          node --check < apps-script/email-delivery-control-guard.gs
       - name: Install official Apps Script CLI
         run: npm install --no-save @google/clasp@3.4.1
       - name: Configure existing authorized account
@@ -36,7 +37,7 @@ jobs:
           printf '%s' '{"scriptId":"1WUhIenOGO-B_jAkYgECmpBq-jMeeFrTghwElVyBdKLTTICWnFzgkWmm8"}' > .clasp.json
           CLI="$GITHUB_WORKSPACE/node_modules/.bin/clasp"
           "$CLI" pull
-          node "$GITHUB_WORKSPACE/scripts/install-triage-extension.mjs" "$PWD" "$GITHUB_WORKSPACE/apps-script/intelligence-triage-mail.gs"
+          node "$GITHUB_WORKSPACE/scripts/install-triage-extension.mjs" "$PWD" "$GITHUB_WORKSPACE/apps-script/intelligence-triage-mail.gs" "$GITHUB_WORKSPACE/apps-script/email-delivery-control-guard.gs"
           "$CLI" push --force
           "$CLI" deploy --deploymentId 'AKfycbxneXcD3j5v3_UL7AnlweC6wo7pTfXzYxSMsDwHkvz9JtCpRbmRa3C9HC22JSjZ0Mus' --description 'Triagem Inteligencia PDF XLSX 2026-11-13'
           echo 'Extensão publicada no Web App existente. Nenhum e-mail enviado por este fluxo.' >> "$GITHUB_STEP_SUMMARY"
