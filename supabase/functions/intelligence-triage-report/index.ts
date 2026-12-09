@@ -1,5 +1,6 @@
 import {triagePresentation} from './presentation.ts';
 import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
+import {isHomologationActionBlocked,assertEmailSendAllowedInHomologation} from '../_shared/homologation-email-guard.ts';
 import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml} from '../_shared/read-receipts.ts';
 import config from '../../../config/intelligence-triage.json' with {type:'json'};
 import {classify,summarize} from './model.mjs';
@@ -15,6 +16,7 @@ async function md(params:Record<string,string>){
  const r=await fetch(u,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Movidesk HTTP '+r.status);return await r.json();
 }
 async function provider(action:string,payload:Record<string,unknown>={}){
+ if(action==='triage_send')assertEmailSendAllowedInHomologation('intelligence-triage-report');
  if(action==='triage_send')await assertEmailDeliveryEnabled(path=>db(path));
  const endpoint=new URL(env('GMAIL_WEBAPP_URL'));if(endpoint.hostname!=='script.google.com'||endpoint.protocol!=='https:'||!endpoint.pathname.endsWith('/exec'))throw Error('Web App corporativo inválido');
  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:env('GMAIL_MAIL_SECRET'),action,...payload}),signal:AbortSignal.timeout(60000)});
@@ -40,6 +42,7 @@ async function snapshot(){
 }
 const esc=(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 async function send(report:any,prepared?:any){
+ assertEmailSendAllowedInHomologation('intelligence-triage-report');
  await assertEmailDeliveryEnabled(path=>db(path));
  const prior=await db('audit_triage_dispatches?reference_date=eq.'+report.date+'&select=email,status,gmail_id');
  if(config.recipients.every(rec=>prior.some(row=>row.email===rec.email&&row.status==='sent')))
@@ -70,6 +73,7 @@ Deno.serve(async req=>{
  if(!env('REPORT_CRON_SECRET')||req.headers.get('x-report-secret')!==env('REPORT_CRON_SECRET'))return json({ok:false,error:'Não autorizado'},401);
  try{
   const body=await req.json();if(!['preview','validate','send','scheduled'].includes(body.action))return json({ok:false,error:'Ação inválida'},400);
+  if(isHomologationActionBlocked(String(body.action||''),body))return json({ok:false,code:'HOMOLOGATION_EMAIL_SEND_BLOCKED',error:'Envios reais estão bloqueados nesta homologação.'},423);
   if(body.action==='validate'){
    const [saved]=await db('audit_triage_snapshots?order=created_at.desc&limit=1');if(!saved)throw Error('Snapshot ausente');
    const report={...saved.report,snapshotId:saved.id,sha256:saved.sha256};
