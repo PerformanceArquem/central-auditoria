@@ -18,6 +18,7 @@ const baseline=`function doPost(e) {
   const email = String(dados.email || '').trim();
   if (dados.action === 'voice_chat_preview') return resposta({preview:true});
   MailApp.sendEmail(email,'assunto','texto');
+  return resposta({sucesso:true});
 }`;
 
 test('instalador coloca validação antes da chave e triage_send depois da chave; é idempotente',async()=>{
@@ -62,7 +63,7 @@ test('instalador coloca validação antes da chave e triage_send depois da chave
   assert.equal(triageSends,0);
   properties.set('ARQUEM_EMAILS_PAUSED','false');
   assert.equal(post('triage_send').sent,true);
-  assert.equal(post('dispatch').sucesso,undefined);
+  assert.equal(post('dispatch').sucesso,true);
   assert.equal(sends,1);
   assert.equal(triageSends,1);
 
