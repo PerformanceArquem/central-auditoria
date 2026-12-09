@@ -15,6 +15,7 @@ import {internalChargeNote,validateTimeLog} from "./ticket-charge-internal.ts";
 import {processChargeInternalNote} from "./ticket-charge-note-worker.ts";
 import {corporateCopy,corporatePacket,corporateFallbackHtml,assertCorporateCopy} from "./corporate-mail-policy.ts";
 import {assertEmailDeliveryEnabled,emailDeliveryAdmin} from "../_shared/email-delivery-control.ts";
+import {isHomologationActionBlocked,assertEmailSendAllowedInHomologation} from "../_shared/homologation-email-guard.ts";
 import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml,type ReceiptContext} from "../_shared/read-receipts.ts";
 // Central de Auditoria — Supabase direto -> Google Apps Script/Gmail
 // Compatível com as ações existentes: status e test (admin JWT).
@@ -1022,12 +1023,13 @@ async function ccProviderSupported():Promise<boolean>{
   return (await ccProviderDiagnostic()).supported;
 }
 async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = []) {
+  assertEmailSendAllowedInHomologation('audit-email-dispatch',previewOnly);
   if(cc.length){
     if(cc.length>10||new Set(cc).size!==cc.length||cc.some(x=>!/^[^@\s]+@arquem\.com\.br$/.test(x)||x===email.toLowerCase()))
       throw new Error('Cópias inválidas: use até dez contatos corporativos distintos do destinatário.');
     if(!await ccProviderSupported())throw new Error('O serviço Gmail ainda não confirma suporte a cópias (CC). Envio cancelado com segurança.');
   }
-  await assertEmailDeliveryEnabled(db);
+  if(!previewOnly)await assertEmailDeliveryEnabled(db);
   if (!isEmail(email)) throw new Error('Endereco de e-mail invalido');
   if (!E('GMAIL_MAIL_SECRET')) throw new Error('GMAIL_MAIL_SECRET nao configurado');
   if(reportData){
@@ -1099,7 +1101,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     if(customSections && capabilities.sectionPermissionsSupported!==true)
       throw new Error('Envio bloqueado: Apps Script instalado não confirma suporte às seções personalizadas. Atualize e homologue os anexos.');
   }
-  await assertEmailDeliveryEnabled(db);
+  if(!previewOnly)await assertEmailDeliveryEnabled(db);
   if(previewOnly)return {subject:cleanSubject,html:cleanHtml,text:cleanText};
   // The dispatch reservation already exists. Preview/test probes never create tracking rows.
   const acknowledgement=receipt?await prepareReadReceipt(db,E('SUPABASE_SERVICE_ROLE_KEY'),receipt,email,cleanSubject):null;
@@ -2619,6 +2621,9 @@ async function handleRequest(req: Request): Promise<Response> {
   try { payload = await req.json(); } catch { return json({ error: 'JSON invalido' }, 400); }
   try {
     const action = String(payload.action || '');
+    if(isHomologationActionBlocked(action,payload))
+      return json({ok:false,code:'HOMOLOGATION_EMAIL_SEND_BLOCKED',
+        error:'Envios reais e ações com efeitos externos estão bloqueados nesta homologação.'},423);
     if(action==='failed_report_review'||action==='failed_report_send'||action==='comparison_preview'){
       // The existing server-only scheduler credential already authorizes official
       // deliveries. Keep browser access under the existing active-admin session.
