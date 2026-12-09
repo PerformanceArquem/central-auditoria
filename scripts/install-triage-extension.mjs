@@ -38,7 +38,7 @@ const emailIndex=text.indexOf(emailMarker);
 if(emailIndex<0||emailIndex<text.indexOf(capsMarker))
   throw Error('Ponto anterior ao envio não reconhecido; preservar instalação');
 
-const pauseMarker="props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false'";
+const pauseMarker="dados.action !== 'voice_chat_preview' && props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false'";
 const triageValidateMarker="if (dados.action === 'triage_validate')";
 const triageSendMarker="if (dados.action === 'triage_send')";
 if(!text.includes(pauseMarker)){
@@ -49,7 +49,7 @@ if(!text.includes(pauseMarker)){
     "      return resposta(arquemTriageAction_(dados));\n" +
     "    }\n\n" +
     "    // Fail-closed in the existing provider itself. Missing means paused.\n" +
-    "    if (props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false')\n" +
+    "    if (dados.action !== 'voice_chat_preview' && props.getProperty('ARQUEM_EMAILS_PAUSED') !== 'false')\n" +
     "      throw new Error('Envio de e-mails desligado pelo administrador.');\n\n" +
     "    if (dados.action === 'triage_send') {\n" +
     "      if (typeof arquemTriageAction_ !== 'function')\n" +
