@@ -3,7 +3,7 @@ on:
   push:
     paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','apps-script/central-auditoria-emails-completo.gs','apps-script/intelligence-triage-mail.gs','tests/email-delivery-control.test.mjs','tests/appsscript-complete-integration.test.mjs']
   pull_request:
-    paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','tests/email-delivery-control.test.mjs']
+    paths: ['index.html','email-delivery-control.js','supabase/functions/_shared/email-delivery-control.ts','supabase/functions/audit-email-dispatch/index.ts','supabase/functions/intelligence-triage-report/index.ts','apps-script/email-delivery-control-guard.gs','apps-script/central-auditoria-emails-completo.gs','apps-script/intelligence-triage-mail.gs','tests/email-delivery-control.test.mjs','tests/appsscript-complete-integration.test.mjs']
 permissions:
   contents: read
 jobs:
