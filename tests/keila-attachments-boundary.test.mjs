@@ -94,3 +94,17 @@ test('Keila scheduled dispatch reserves one unique period and never retries unce
   assert.ok(section.includes("status:'failed'"),'Failure must be recorded for manual review');
   assert.ok(!section.includes("method:'DELETE'"),'Cannot delete deduplication record automatically');
 });
+
+test('generic attachment validation reports which format or size failed',()=>{
+  const start=script.indexOf('function arquemTesteAnexosSemEnvio()');
+  const end=script.indexOf('\nfunction arquemHomologarAjustesSemEnvio()',start);
+  assert.ok(start>=0&&end>start,'Generic no-send attachment test must exist');
+  const section=script.slice(start,end);
+  assert.ok(section.includes('PDF não encontrado'),'Report a missing PDF separately');
+  assert.ok(section.includes('XLSX não encontrado'),'Report a missing XLSX separately');
+  assert.ok(section.includes('PDF abaixo do mínimo'),'Report the actual PDF byte count');
+  assert.ok(section.includes('XLSX abaixo do mínimo'),'Report the actual XLSX byte count');
+  assert.ok(section.includes('Arquivos recebidos:'),'Include received blob names, MIME types and byte sizes');
+  assert.ok(section.includes('getContentType()'),'Inspect PDF MIME type');
+  assert.ok(section.includes('getName()'),'Inspect XLSX file name');
+});
