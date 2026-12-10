@@ -33,6 +33,11 @@
    if(!group.items.length)return '';
    return '<tr class="email-catalog-group"><th colspan="8" style="background:#eaf0f8;color:#183153;padding:11px 12px;text-align:left"><strong>'+group.title+'</strong><small style="display:block;font-weight:400;color:#52647c">'+group.description+' · '+group.items.length+' cadastro(s)</small></th></tr>'+group.items.map(rowHtml).join('');
   }).join('')||'<tr><td colspan="8">Nenhum relatório corresponde ao filtro.</td></tr>';
+  const specialRows=$('emailCatalogSpecialRows');
+  if(specialRows){
+   const specialRecipients=filtered.map(r=>({record:r,types:(r.allowed_report_types||[]).filter(k=>k==='production_flow'||k==='ticket_followup')})).filter(x=>x.types.length);
+   specialRows.innerHTML=specialRecipients.length?specialRecipients.map(({record,types})=>'<div style="padding:8px 0;border-top:1px solid #e5ebf3"><strong>'+escape(record.name)+'</strong> · '+escape(record.email)+'<small style="display:block">'+escape(types.map(k=>({production_flow:'Fluxo da Produção',ticket_followup:'Cobranças manuais'}[k])).join(' · '))+'</small></div>').join(''):'Nenhum destinatário especial corresponde aos filtros atuais.';
+  }
   const duplicateTotal=[...duplicateCounts.values()].filter(n=>n>1).length;
   const specialCount=records.filter(r=>(r.allowed_report_types||[]).some(k=>k==='production_flow'||k==='ticket_followup')).length;
   const alertNote='Alertas operacionais são gerenciados separadamente em “Alertas e pendências”; não fazem parte destes relatórios.';
