@@ -1371,6 +1371,31 @@ async function manualOfficial(payload: R) {
       dateBR(new Date(referenceDate + 'T12:00:00Z')) !== referenceDate ||
       referenceDate > today || referenceDate < shift(today,-370))
     return json({ error: 'Data de referencia invalida, futura ou anterior a 370 dias' }, 400);
+
+  // Prévia gerencial setorial com período personalizado: somente leitura.
+  // Esta modalidade nunca pode seguir para a rotina de envio.
+  const customPreviewFields = ['from','to','sector'].some(k => payload[k] !== undefined && payload[k] !== null && String(payload[k]).trim() !== '');
+  if (!previewOnly && customPreviewFields)
+    return json({ok:false,error:'Período e setor personalizados são permitidos somente em prévia.'},400);
+  let customPreviewSector = '';
+  let customPreviewFrom = '';
+  let customPreviewTo = '';
+  if (previewOnly && customPreviewFields) {
+    const fromValue = String(payload.from || '');
+    const toValue = String(payload.to || '');
+    const sectorValue = String(payload.sector || '').trim();
+    const allowedPreviewSectors = ['Treinamento','Sucesso do Cliente','Qualidade','Testes (QA)','Implantação','Suporte','Produção - CPO'];
+    const validIsoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+    if (!validIsoDate(fromValue) || !validIsoDate(toValue) || fromValue > toValue ||
+        toValue > today || toValue > shift(fromValue,369))
+      return json({ok:false,error:'Informe um período válido, não futuro e de até 370 dias.'},400);
+    if (!allowedPreviewSectors.includes(sectorValue))
+      return json({ok:false,error:'Setor não autorizado para prévia setorial.'},400);
+    customPreviewSector = sectorValue;
+    customPreviewFrom = fromValue;
+    customPreviewTo = toValue;
+  }
   const hol = await holidays();
   const day = weekday(referenceDate);
   let from = shift(referenceDate, -1), to = from;
@@ -1383,15 +1408,37 @@ async function manualOfficial(payload: R) {
     while ([0, 6].includes(weekday(from)) || hol.has(from)) from = shift(from, -1);
     to = from;
   }
+  if (customPreviewSector) {
+    from = customPreviewFrom;
+    to = customPreviewTo;
+  }
   // Teste manual autorizado: nao depende da conclusao da conciliacao historica/recente.
   // Chave exclusiva por tentativa para permitir repetir testes no mesmo periodo.
   const checkpoint = await state();
   const coverage = await recentCoverage(from,to);
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
   const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
+  // Em prévia setorial personalizada, restringir o destinatário em memória.
+  // O retorno antecipado abaixo impede Gmail, dispatches e qualquer escrita.
+  const reportRecipient = customPreviewSector
+    ? {...rec, scope:'management', sector:null, sectors:[customPreviewSector]}
+    : rec;
   // Piloto manual autorizado: admin JWT + endereco fixo + confirmacao de UI.
   // A permissao coletiva global permanece exigida pelo Cron automatico.
-  const report = buildReport(rec, appts, from, to, kind, hol, true, clients);
+  const report = buildReport(reportRecipient, appts, from, to, kind, hol, true, clients);
+  if (customPreviewSector) {
+    return json({
+      ok:true, preview:true, previewOnly:true, readOnly:true,
+      release:RELEASE_ID, recipient:target, kind, sector:customPreviewSector,
+      from, to, partial:!checkpoint.completed || !coverage.ready,
+      empty:!report.metrics.appointments,
+      reportSections:reportSectionFlags(reportRecipient),
+      metrics:report.metrics, teamJourney:report.teamJourney,
+      // Reutiliza a métrica do buildReport para manter a contagem idêntica ao relatório.
+      sourceAppointments:report.metrics.appointments,
+      message:'Prévia somente leitura. Nenhum e-mail enviado e nenhum disparo registrado.'
+    });
+  }
   const tickets = ticketAlerts(rec, await ticketSource());
   const quality = await supportRatingCache()(rec, from, to);
   const overview = await directionOverviewCache()(rec, from, to, tickets.activeTickets,kind);
