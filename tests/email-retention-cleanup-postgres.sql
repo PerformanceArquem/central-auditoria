@@ -115,7 +115,7 @@ BEGIN
   IF (r->>'cron_run_details_deleted')::int <> 1 THEN RAISE EXCEPTION 'Expected one old cron run deleted: %', r; END IF;
 
   IF EXISTS (SELECT 1 FROM public.audit_email_prepared_reports WHERE dispatch_key = 'delete-expired-ready') THEN RAISE EXCEPTION 'Expired ready report was not deleted'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.audit_email_prepared_reports WHERE dispatch_key IN ('keep-processing','keep-future','keep-expired-status') GROUP BY dispatch_key HAVING count(*) = 3) THEN RAISE EXCEPTION 'Protected prepared reports were not preserved'; END IF;
+  IF (SELECT count(*) FROM public.audit_email_prepared_reports WHERE dispatch_key IN ('keep-processing','keep-future','keep-expired-status')) <> 3 THEN RAISE EXCEPTION 'Protected prepared reports were not preserved'; END IF;
   IF (SELECT count(*) FROM public.audit_email_sector_dispatches) <> 3 THEN RAISE EXCEPTION 'Dispatch history was modified'; END IF;
   IF (SELECT count(*) FROM public.audit_email_read_receipts) <> 1 THEN RAISE EXCEPTION 'Read receipt was modified'; END IF;
   IF EXISTS (SELECT 1 FROM public.audit_triage_snapshots WHERE id = '00000000-0000-0000-0000-000000000001') THEN RAISE EXCEPTION 'Unreferenced old snapshot was not deleted'; END IF;
