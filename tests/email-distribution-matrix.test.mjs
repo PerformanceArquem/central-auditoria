@@ -28,3 +28,5 @@ test('regra de anexos fica apenas informativa na matriz e não dispara mensagens
   assert.match(source,/Sem PDF\/Excel/);
   assert.doesNotMatch(source,/MailApp\.sendEmail|functions\.invoke\(['"]audit-email-dispatch/);
 });
+
+// Preview trigger: validate the grouped email distribution matrix in Cloudflare Pages.
