@@ -11,9 +11,11 @@ test('catálogo separa visualmente diretoria/gerências e relatórios setoriais'
   assert.match(source,/r\.scope!=='management'/);
 });
 
-test('catálogo destaca relatórios especiais e mantém alertas em módulo separado',()=>{
+test('catálogo destaca relatórios especiais em seção própria e mantém alertas separados',()=>{
   assert.match(source,/Fluxo da Produção/);
   assert.match(source,/Cobranças manuais/);
+  assert.match(source,/emailCatalogSpecialRows/);
+  assert.match(source,/specialRecipients/);
   assert.match(source,/Alertas operacionais são gerenciados separadamente em “Alertas e pendências”/);
 });
 
