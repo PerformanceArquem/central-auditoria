@@ -48,7 +48,7 @@
    const client=await verify();say('Consultando configurações e histórico...');
    const [rec,history]=await Promise.all([client.from('audit_email_recipients').select('*').order('name'),client.from('audit_email_sector_dispatches').select('recipient_id,report_kind,status,created_at,sent_at').order('created_at',{ascending:false}).limit(150)]);
    if(rec.error||history.error)throw rec.error||history.error;
-   records=rec.data||[];logs=history.data||[];render();say(records.length+' cadastros consultados. Frequências são permissões; não garantem envio antes da conciliação.');
+   records=rec.data||[];logs=history.data||[];render();
   }catch(error){say('Não foi possível consultar: '+error.message)}finally{busy=false;$('emailCatalogRefresh').disabled=false}
  }
  $('emailCatalogRefresh').addEventListener('click',load);
