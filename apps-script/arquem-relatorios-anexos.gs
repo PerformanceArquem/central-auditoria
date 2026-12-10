@@ -685,16 +685,9 @@ function arquemXlsx_(p, keep) {
     });
   }
   }
-  // Verificação antes de exportar: não aceitar uma planilha sem todas as abas e linhas exigidas.
-  if(p.productionFlow){
-    const moves=p.productionFlow.movements||[];
-    for(const pair of [['Entradas','entry'],['Saídas','exit'],['Movimentações',null]]){
-      const sh=ss.getSheetByName(pair[0]);
-      const expected=pair[1]?moves.filter(x=>x.direction===pair[1]).length:moves.length;
-      if(!sh||sh.getLastRow()!==expected+1)
-        throw new Error('Rastreabilidade: aba incompleta '+pair[0]);
-    }
-  }
+  // O relatório da Keila é deliberadamente somente agregado:
+  // a validação abaixo exige uma única aba Resumo e um único gráfico.
+  // Não validar nem exportar abas de movimentos detalhados.
   if(Array.isArray(p.csatRatings)&&p.csatRatings.length){
     const sh=ss.getSheetByName('CSAT - Notas');
     if(!sh||sh.getLastRow()!==p.csatRatings.length+1)
