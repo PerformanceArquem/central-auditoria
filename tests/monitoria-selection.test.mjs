@@ -20,7 +20,7 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.pathname.endsWith('/audit_support_chat_times'))return reply([{ticket_id:'123',owner_name:owner}]);
   if(u.pathname.endsWith('/audit_monitoria_reviews'))return reply(reviewed?[{source_id:u.searchParams.get('channel')==='eq.chat'?'123':'10',recording_kind:'outbound'}]:[],!historyFails);
   if(u.pathname.endsWith('/audit_monitoria_extension_links'))return reply(links,!linksFail);
-  if(u.pathname.endsWith('/audit_email_recipients'))return reply(people??[{email:'ana@example.com',collaborator_name:ramalName}]);
+  if(u.pathname.endsWith('/rpc/audit_monitoria_identity_directory'))return reply({complete:true,people:people??[{email:'ana@example.com',collaborator_name:ramalName}]});
   if(u.pathname==='/ramal/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:7,login}]}});
   if(u.pathname==='/chamada/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:10,ramal_id_origem:7,data_criacao:'2026-12-01',destino:{duracao_falada_segundos:30}},{id:11,ramal_id_origem:8,destino:{duracao_falada_segundos:30}}]}});
   if(u.pathname==='/did/relatorio')return reply({sucesso:true,dados:{relatorio:[]}});
@@ -54,3 +54,20 @@ test('cadastro de colaboradores independe de data selecionada e não consulta ti
 test('full period lists over 100 eligible chats and draws from complete result without silent cutoff',async()=>{setup();const fetcher=globalThis.fetch;const list=Array.from({length:169},(_,i)=>({ticketId:String(200+i),date:'2026-12-01',interactions:2}));globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')?{ok:true,json:async()=>({valid:true,candidateCount:169,eligibleCount:169,sample:list[168],list:JSON.parse(opt.body).p_list?list:[]})}:fetcher(url,opt);const r=res();await chats(request({mode:'list'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.people[0].chatCandidates.length,169);assert.equal(r.body.people[0].eligibleChats,169);assert.equal(r.body.partial,false);const draw=res();await chats(request(),draw);assert.equal(draw.body.people[0].chatCandidate.ticketId,'368');assert.equal(draw.body.coverage,'full-period');});
 test('full period explicitly reports list limit but draw still covers entire population',async()=>{setup();const fetcher=globalThis.fetch;const list=Array.from({length:5000},(_,i)=>({ticketId:String(i+1),date:'2026-12-01',interactions:2}));globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')?{ok:true,json:async()=>({valid:true,candidateCount:5001,eligibleCount:5001,sample:{ticketId:'5001',date:'2026-12-01',interactions:2},list:JSON.parse(opt.body).p_list?list:[]})}:fetcher(url,opt);const r=res();await chats(request({mode:'list'}),r);assert.equal(r.body.partial,true);assert.equal(r.body.people[0].eligibleChats,5001);const draw=res();await chats(request(),draw);assert.equal(draw.body.partial,false);assert.equal(draw.body.people[0].chatCandidate.ticketId,'5001');});
 test('malformed full-period result fails closed instead of returning unchecked sample',async()=>{setup();const fetcher=globalThis.fetch;globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')?{ok:true,json:async()=>({valid:true,candidateCount:1,eligibleCount:1,sample:{ticketId:'123',date:'2026-11-30',interactions:1},list:[]})}:fetcher(url,opt);const r=res();await chats(request(),r);assert.equal(r.statusCode,503);});
+
+test('voice identity uses synced agent directory rather than email report recipients',async()=>{
+ const requests=setup();const r=res();await voice(request({action:'calls'}),r);
+ assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);
+ assert.ok(requests.some(u=>u.pathname.endsWith('/rpc/audit_monitoria_identity_directory')));
+ assert.ok(!requests.some(u=>u.pathname.endsWith('/audit_email_recipients')));
+});
+test('complete synced names support exact extension display even without employee email',async()=>{
+ setup({people:[{collaborator_name:'Ana',email:null}]});
+ const fetcher=globalThis.fetch;globalThis.fetch=async(url,opt)=>new URL(url).pathname==='/ramal/relatorio'?{ok:true,json:async()=>({sucesso:true,dados:{relatorio:[{id:7,nome:'Ana',login:''}]}})}:fetcher(url,opt);
+ const r=res();await voice(request({action:'calls'}),r);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);
+});
+test('incomplete identity directory cannot assign calls to an employee',async()=>{
+ setup();const fetcher=globalThis.fetch;
+ globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_identity_directory')?{ok:true,json:async()=>({complete:false,people:[{collaborator_name:'Ana',email:'ana@example.com'}]})}:fetcher(url,opt);
+ const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,503);
+});
