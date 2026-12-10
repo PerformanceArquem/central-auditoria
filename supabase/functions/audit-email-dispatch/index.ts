@@ -4,7 +4,7 @@ import {reportTiming,timingContent,TIMING_NOTICE} from "./late-adjustments.ts";
 import {reportSectionOn,reportSectionFlags} from "./report-sections.ts";
 import {calculateJourneyGaps} from "./journey-gaps.ts";
 import {dashboardReport} from "./dashboard-report.ts";
-import {KEILA_PRODUCTION_FLOW_RECIPIENT_ID,buildKeilaProductionFlow,keilaProductionReport} from "./production-flow-keila.ts";
+import {isKeilaProductionFlowRecipient,buildKeilaProductionFlow,keilaProductionReport} from "./production-flow-keila.ts";
 import {composeTicketCharge} from "./ticket-charge.ts";
 import {chargeTicketLookup} from "./ticket-charge-lookup.ts";
 import {corporateCopy,corporatePacket,corporateFallbackHtml,assertCorporateCopy} from "./corporate-mail-policy.ts";
@@ -961,6 +961,12 @@ async function sendMail(email: string, subject: string, text: string, html?: str
        !capabilities.formats.includes('pdf') || !capabilities.formats.includes('xlsx') ||
        capabilities.paperTemplateConfigured!==true)
       throw new Error('PDF/XLSX ainda não validados no Apps Script com papel timbrado');
+    // Aplicar a regra também no ponto final de envio, independentemente
+    // de qual rotina criou o pacote de Rastreabilidade da Produção.
+    if(cleanReportData?.productionFlow && (
+       capabilities.attachmentsVersion!=='arquem-9-keila-totals-only' ||
+       capabilities.keilaProductionReady!==true))
+      throw new Error('Rastreabilidade bloqueada: o Apps Script não confirmou o gerador exclusivo e homologado da Keila');
     const sections=cleanReportData?.reportSections as R|undefined;
     if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
       throw new Error('Gerador ainda não homologado para observações de ajustes posteriores ao fechamento');
@@ -1022,7 +1028,7 @@ async function adminAction(payload: R) {
       const ready=capabilities?.sucesso===true &&
         formats.includes('pdf') && formats.includes('xlsx') &&
         capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-8-keila-movements'&&capabilities?.keilaProductionReady===true;
+      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-9-keila-totals-only'&&capabilities?.keilaProductionReady===true;
       const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
       return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
         postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
@@ -1414,7 +1420,7 @@ function keilaFlowPeriods(today:string,hol:Set<string>) {
  return tasks;
 }
 // O cadastro exclusivo de Keila nunca recebe indicadores de satisfação.
-const isKeilaRecipient=(r:R)=>String(r.id||'')===KEILA_PRODUCTION_FLOW_RECIPIENT_ID;
+const isKeilaRecipient=(r:R)=>isKeilaProductionFlowRecipient(r);
 const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typeof supportRatingCache>)=>
  isKeilaRecipient(r)?{text:'',html:'',metric:null}:getQuality(r,from,to);
 
@@ -1434,7 +1440,7 @@ async function requireKeilaGeneratorReady() {
  const capability=await res.json().catch(()=>null) as R|null;
  const formats=Array.isArray(capability?.formats)?capability.formats:[];
  if(capability?.sucesso!==true || capability?.paperTemplateConfigured!==true ||
-    capability?.attachmentsVersion!=='arquem-8-keila-movements' ||
+    capability?.attachmentsVersion!=='arquem-9-keila-totals-only' ||
      capability?.keilaProductionReady!==true ||
     !formats.includes('pdf') || !formats.includes('xlsx'))
   throw new Error('Envio Keila bloqueado: gerador PDF/Excel de Produção ainda não homologado');
@@ -1442,8 +1448,7 @@ async function requireKeilaGeneratorReady() {
 
 async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipients:R[]) {
  if(E('PRODUCTION_FLOW_KEILA_ENABLED')!=='true')return [];
- const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&r.id===KEILA_PRODUCTION_FLOW_RECIPIENT_ID&&r.active===true&&norm(r.name)==='keila'&&
-  r.scope==='management'&&norm(r.email)==='inteligencia.gerencia@arquem.com.br');
+ const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&isKeilaProductionFlowRecipient(r));
  if(matches.length!==1)throw new Error('Relatório de Produção: cadastro exclusivo de Keila não validado');
  if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')throw new Error('Relatório de Produção exige PDF e Excel habilitados');
  const rec=matches[0];
@@ -2242,7 +2247,7 @@ async function handleRequest(req: Request): Promise<Response> {
       const rec=(await recipientList()).find(r=>r.id===id);
       if(!rec)return json({ok:false,error:'Destinatário inativo ou inválido'},404);
       const timing=await reportTiming({recipientId:id,reportKind:'daily',from:shift(dateBR(),-1),to:shift(dateBR(),-1),reportSections:reportSectionFlags(rec)},db,list);
-      return json({ok:true,sent:false,recipientId:id,status:timing?.status,adjustmentCount:timing?.adjustmentCount||0,noticePresent:!!timing?.notice,presentation:{version:'arquem-visual-v1',subject:reportSubject(rec,'daily',shift(dateBR(),-1),shift(dateBR(),-1)),heading:reportIdentity(rec).title,hierarchy:reportIdentity(rec).hierarchy,csatAllowed:canReceiveCsat(rec)}});
+      return json({ok:true,sent:false,recipientId:id,status:timing?.status,adjustmentCount:Array.isArray(timing?.adjustments)?timing.adjustments.length:0,noticePresent:!!timing?.notice,presentation:{version:'arquem-visual-v1',subject:reportSubject(rec,'daily',shift(dateBR(),-1),shift(dateBR(),-1)),heading:reportIdentity(rec).title,hierarchy:reportIdentity(rec).hierarchy,csatAllowed:canReceiveCsat(rec)}});
     }
     return action === 'dispatch_noon_partial' ? await dispatchNoonPartial() : action === 'attachment_probe' ? await adminAction({action:'attachment_health'}) : action === 'prepare' ? await prepareReports() : action === 'dispatch_weekly_preliminary' ? await dispatchWeeklyPreliminary() : await dispatch(payload);
   } catch (ex) { console.error('audit-email-dispatch:', err(ex)); return json({ ok: false, error: err(ex), release: RELEASE_ID }, 500); }
