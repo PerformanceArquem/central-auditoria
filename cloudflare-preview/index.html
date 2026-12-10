@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Homologação · Matriz de distribuição</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#17243a;background:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;padding:32px 18px}.wrap{max-width:1180px;margin:auto}
+header,.panel{background:#fff;border:1px solid #dbe4ef;border-radius:16px;padding:22px;box-shadow:0 4px 18px #17243a0a}
+header{margin-bottom:18px}.eyebrow{font-size:11px;font-weight:800;letter-spacing:.12em;color:#54708f}
+h1{font-size:25px;margin:8px 0}h2{font-size:18px;margin:0 0 8px}p{color:#607089;line-height:1.55;margin:7px 0}
+.notice{border-left:4px solid #d39a32;background:#fff9e9;padding:12px 14px;border-radius:8px;margin-top:16px;color:#76551c;font-size:13px}
+.group{margin-top:22px}.group-title{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.tag{font-size:11px;background:#edf3fa;color:#435a76;border-radius:20px;padding:5px 9px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.item{border:1px solid #e0e7f0;border-radius:12px;padding:14px}.item strong{display:block;margin-bottom:5px}
+.meta{font-size:12px;color:#64748b}.line{height:1px;background:#e7edf4;margin:12px 0}
+.status{font-size:12px;color:#52647c}.freq{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.freq span{border:1px solid #dbe4ef;border-radius:7px;padding:5px 8px;font-size:11px;color:#42546c}
+footer{font-size:12px;color:#718096;text-align:center;margin:18px 0}
+@media(max-width:700px){body{padding:16px 10px}.grid{grid-template-columns:1fr}header,.panel{padding:17px}h1{font-size:21px}}
+</style>
+</head>
+<body><main class="wrap">
+<header>
+<div class="eyebrow">CENTRAL DE AUDITORIA · HOMOLOGAÇÃO</div>
+<h1>Matriz de distribuição de e-mails</h1>
+<p>Prévia visual isolada da organização dos destinatários, relatórios e regras de anexos.</p>
+<div class="notice"><strong>Ambiente demonstrativo:</strong> esta página é estática. Não consulta o Supabase, não altera cadastros, não agenda tarefas e não envia e-mails.</div>
+</header>
+<section class="panel">
+<h2>Organização proposta</h2>
+<p>A visualização separa os destinatários por responsabilidade e tipo de relatório. As permissões, setores e frequências cadastradas permanecem inalterados nesta etapa.</p>
+<div class="group">
+<div class="group-title"><h2>1. Diretoria e gerências</h2><span class="tag">Grupo gerencial</span></div>
+<p>Consolidados e relatórios gerenciais conforme os setores já autorizados em cada cadastro.</p>
+<div class="grid">
+<div class="item"><strong>Destinatários gerenciais</strong><div class="meta">Cadastros existentes · sem alteração de endereço ou frequência</div><div class="freq"><span>Diário</span><span>Semanal</span><span>Mensal</span><span>Anual</span></div></div>
+<div class="item"><strong>Histórico de distribuição</strong><div class="meta">Situação do envio e registros disponíveis para conferência.</div></div>
+</div>
+</div>
+<div class="group">
+<div class="group-title"><h2>2. Relatórios setoriais</h2><span class="tag">Individual e multissetorial</span></div>
+<p>Destinatários vinculados aos setores e colaboradores definidos nos cadastros atuais.</p>
+<div class="grid">
+<div class="item"><strong>QA · Implantação · Sucesso do Cliente</strong><div class="meta">O endereço qa@arquem.com.br permanece contemplado nos três escopos já confirmados.</div></div>
+<div class="item"><strong>Demais destinatários setoriais</strong><div class="meta">Setores, colaboradores e frequências serão exibidos a partir da configuração autenticada na aplicação.</div></div>
+</div>
+</div>
+<div class="group">
+<div class="group-title"><h2>3. Relatórios especiais</h2><span class="tag">Acesso conforme cadastro</span></div>
+<div class="grid">
+<div class="item"><strong>Fluxo da Produção</strong><div class="meta">Permanece conforme a autorização existente, sem redistribuição nesta etapa.</div></div>
+<div class="item"><strong>Cobranças manuais</strong><div class="meta">Permanece separado dos relatórios recorrentes.</div></div>
+</div>
+</div>
+<div class="group">
+<div class="group-title"><h2>4. Alertas e pendências</h2><span class="tag">Gestão separada</span></div>
+<p>Alertas operacionais não são misturados ao catálogo de relatórios recorrentes.</p>
+</div>
+<div class="line"></div>
+<h2>Regras de anexos</h2>
+<div class="grid">
+<div class="item"><strong>Keila · inteligência.gerencia@arquem.com.br</strong><div class="status">PDF e Excel preservados.</div></div>
+<div class="item"><strong>Destinatários sem anexos</strong><div class="status">performance@arquem.com.br · sucessocliente@arquem.com.br · qa@arquem.com.br · implantacao@arquem.com.br · treinamento@arquem.com.br</div><div class="status">Sem PDF e Excel.</div></div>
+</div>
+<div class="notice">Endereços duplicados devem ser sinalizados para revisão, nunca excluídos ou mesclados automaticamente.</div>
+</section>
+<footer>Prévia estática de homologação · Sem conexão com serviços externos · Sem disparos</footer>
+</main></body></html>
