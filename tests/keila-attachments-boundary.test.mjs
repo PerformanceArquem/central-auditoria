@@ -60,7 +60,8 @@ test('Keila PDF and XLSX branches never include detailed movement tables',()=>{
   const xlsx=script.slice(script.indexOf('function arquemXlsx_('),script.indexOf('function arquemSheet_('));
   assert.match(pdf,/if\(p\.productionFlow\)/);
   assert.doesNotMatch(pdf,/Entradas na Produção — chamados detalhados/);
-  assert.doesNotMatch(xlsx,/\['Entradas',moves\.filter/);
+  assert.doesNotMatch(xlsx,/p\.productionFlow\.movements/,'Totals-only XLSX must not inspect raw movements');
+  assert.doesNotMatch(xlsx,/getSheetByName\(['"](?:Entradas|Saídas|Movimentações)/,'No detail-sheet lookup is allowed in totals-only XLSX');
   assert.ok(xlsx.includes('first.insertChart(chart)'),'Bar chart must be inserted');
   assert.ok(xlsx.includes('sheets.length!==1'),'Fail if XLSX has more than one tab');
   assert.ok(xlsx.includes("sheets[0].getName()!=='Resumo'"),'Only Resumo tab allowed');
