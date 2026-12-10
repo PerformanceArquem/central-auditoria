@@ -4,7 +4,7 @@ import {reportTiming,timingContent,TIMING_NOTICE} from "./late-adjustments.ts";
 import {reportSectionOn,reportSectionFlags} from "./report-sections.ts";
 import {calculateJourneyGaps} from "./journey-gaps.ts";
 import {dashboardReport} from "./dashboard-report.ts";
-import {KEILA_PRODUCTION_FLOW_RECIPIENT_ID,buildKeilaProductionFlow,keilaProductionReport} from "./production-flow-keila.ts";
+import {isKeilaProductionFlowRecipient,buildKeilaProductionFlow,keilaProductionReport} from "./production-flow-keila.ts";
 import {composeTicketCharge} from "./ticket-charge.ts";
 import {chargeTicketLookup} from "./ticket-charge-lookup.ts";
 import {corporateCopy,corporatePacket,corporateFallbackHtml,assertCorporateCopy} from "./corporate-mail-policy.ts";
@@ -1420,7 +1420,7 @@ function keilaFlowPeriods(today:string,hol:Set<string>) {
  return tasks;
 }
 // O cadastro exclusivo de Keila nunca recebe indicadores de satisfação.
-const isKeilaRecipient=(r:R)=>String(r.id||'')===KEILA_PRODUCTION_FLOW_RECIPIENT_ID;
+const isKeilaRecipient=(r:R)=>isKeilaProductionFlowRecipient(r);
 const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typeof supportRatingCache>)=>
  isKeilaRecipient(r)?{text:'',html:'',metric:null}:getQuality(r,from,to);
 
@@ -1448,8 +1448,7 @@ async function requireKeilaGeneratorReady() {
 
 async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipients:R[]) {
  if(E('PRODUCTION_FLOW_KEILA_ENABLED')!=='true')return [];
- const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&r.id===KEILA_PRODUCTION_FLOW_RECIPIENT_ID&&r.active===true&&norm(r.name)==='keila'&&
-  r.scope==='management'&&norm(r.email)==='inteligencia.gerencia@arquem.com.br');
+ const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&isKeilaProductionFlowRecipient(r));
  if(matches.length!==1)throw new Error('Relatório de Produção: cadastro exclusivo de Keila não validado');
  if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')throw new Error('Relatório de Produção exige PDF e Excel habilitados');
  const rec=matches[0];
