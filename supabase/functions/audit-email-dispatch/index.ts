@@ -26,6 +26,15 @@ const RELEASE_ID = 'report-calendar-20261110';
 const DIRECTION_RECIPIENT_ID = '1b8168c6-bec0-4f6d-a3f9-feaec63ed147';
 const DIRECTION_EMAIL = 'canestraro@arquem.com.br';
 const FIRST_MONTHLY_RUN = '2026-12-01';
+// Destinatários individuais que recebem o relatório no corpo do e-mail, sem arquivos PDF/XLSX.
+// Lista por endereço para não afetar consolidados gerenciais (ex.: Keila) nem outros gestores.
+const ATTACHMENTLESS_RECIPIENT_EMAILS = new Set([
+  'performance@arquem.com.br',       // Qualidade — Alan
+  'sucessocliente@arquem.com.br',     // Sucesso do Cliente — Arthur
+  'qa@arquem.com.br',                 // Lucas — QA / Sucesso / Implantação
+  'implantacao@arquem.com.br',        // Implantação — Leticia
+  'treinamento@arquem.com.br'         // Treinamento — Lais
+]);
 type ReportKind = 'daily' | 'weekly' | 'monthly' | 'annual';
 type ScheduledReport = { r:R; kind:ReportKind; from:string; to:string; includeDecember?:boolean };
 const REPORT_LABEL:Record<ReportKind,string> = {daily:'Diário',weekly:'Semanal',monthly:'Mensal',annual:'Anual'};
@@ -1068,10 +1077,13 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   let cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData;
+  // Anexos são opcionais por destinatário. Os cinco cadastros individuais definidos
+  // acima recebem os indicadores no corpo do e-mail; os demais mantêm PDF e XLSX.
+  // A regra é aplicada no último ponto de envio e não altera a flag global nem o pacote da Keila.
+  const attachmentlessRecipient = ATTACHMENTLESS_RECIPIENT_EMAILS.has(norm(email));
+  if(cleanReportData && !attachmentlessRecipient && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
+    throw new Error('Envio bloqueado: PDF e Excel obrigatórios para este destinatário; habilite e valide os anexos no servidor.');
+  const withAttachments=!!cleanReportData && !attachmentlessRecipient;
   const endpoint=validUrl();
   if(withAttachments) {
     // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
