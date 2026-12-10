@@ -112,3 +112,11 @@ test('revisão de cobranças separa destinatários e prioriza envio incerto',()=
  assert.doesNotMatch(run.badge('1'),/pill ok/);
  assert.equal(run.badge('2'),'');
 });
+
+test('Keila flow-only permissions identify the recipient by canonical email for display and save',()=>{
+ const source=extract('emailAdminIntegratedScript');
+ assert.match(source,/const isKeilaFlowRecipient=x=>String\(x\?\.email\|\|''\)\.trim\(\)\.toLowerCase\(\)==='inteligencia\.gerencia@arquem\.com\.br'/);
+ assert.match(source,/const flowEligible=isKeilaFlowRecipient\(x\)/);
+ assert.match(source,/const codes=isKeilaFlowRecipient\(current\)\?/);
+ assert.doesNotMatch(source,/const flowRecipientId='a5329710-dd63-4bfd-bbd3-dc23e0efc8f0'/);
+});
