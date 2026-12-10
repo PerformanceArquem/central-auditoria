@@ -21,19 +21,20 @@ import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml,type ReceiptCo
 // NUNCA colocar credenciais no HTML. Nenhum disparo automático sem flags explícitas.
 type R = Record<string, unknown>;
 const E = (k: string) => Deno.env.get(k)?.trim() || '';
+const adminKey=()=>{try{const v=JSON.parse(E('SUPABASE_SECRET_KEYS')||'{}').default;if(typeof v==='string'&&v.trim())return v.trim();}catch{}return E('SUPABASE_SECRET_KEY')||E('SUPABASE_SERVICE_ROLE_KEY');};
+const adminHeaders=(key:string,extra:Record<string,string>={})=>({apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),...extra});
 const TZ = 'America/Sao_Paulo';
 const RELEASE_ID = 'report-calendar-20261110';
 const DIRECTION_RECIPIENT_ID = '1b8168c6-bec0-4f6d-a3f9-feaec63ed147';
 const DIRECTION_EMAIL = 'canestraro@arquem.com.br';
 const FIRST_MONTHLY_RUN = '2026-12-01';
 // Destinatários individuais que recebem o relatório no corpo do e-mail, sem arquivos PDF/XLSX.
-// Lista por endereço para não afetar consolidados gerenciais (ex.: Keila) nem outros gestores.
 const ATTACHMENTLESS_RECIPIENT_EMAILS = new Set([
-  'performance@arquem.com.br',       // Qualidade — Alan
-  'sucessocliente@arquem.com.br',     // Sucesso do Cliente — Arthur
-  'qa@arquem.com.br',                 // Lucas — QA / Sucesso / Implantação
-  'implantacao@arquem.com.br',        // Implantação — Leticia
-  'treinamento@arquem.com.br'         // Treinamento — Lais
+  'performance@arquem.com.br',
+  'sucessocliente@arquem.com.br',
+  'qa@arquem.com.br',
+  'implantacao@arquem.com.br',
+  'treinamento@arquem.com.br'
 ]);
 type ReportKind = 'daily' | 'weekly' | 'monthly' | 'annual';
 type ScheduledReport = { r:R; kind:ReportKind; from:string; to:string; includeDecember?:boolean };
@@ -91,11 +92,10 @@ const validUrl = () => {
 };
 async function db(path: string, init: RequestInit = {}): Promise<any> {
   const url = E('SUPABASE_URL').replace(/\/$/, '');
-  const key = E('SUPABASE_SERVICE_ROLE_KEY');
+  const key = adminKey();
   if (!url || !key) throw new Error('Secrets Supabase incompletos');
   const res = await fetch(`${url}/rest/v1/${path}`, {
-    ...init, headers: { apikey: key, Authorization: `Bearer ${key}`,
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+    ...init, headers: adminHeaders(key, { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers }),
     signal: AbortSignal.timeout(20000)
   });
   const body = await res.text();
@@ -615,9 +615,9 @@ async function recipientList() {
       const current=await db('audit_users?select=user_id&user_id=eq.'+encodeURIComponent(uid)+'&is_active=eq.true&limit=1');
       if(!current.length)return null;
       const base=E('SUPABASE_URL').replace(/\/$/,'');
-      const key=E('SUPABASE_SERVICE_ROLE_KEY');
+      const key=adminKey();
       const auth=await fetch(base+'/auth/v1/admin/users/'+encodeURIComponent(uid),{
-        headers:{apikey:key,Authorization:'Bearer '+key},
+        headers:adminHeaders(key),
         signal:AbortSignal.timeout(12000)
       });
       if(!auth.ok)return null;
@@ -1077,9 +1077,8 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   let cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Anexos são opcionais por destinatário. Os cinco cadastros individuais definidos
-  // acima recebem os indicadores no corpo do e-mail; os demais mantêm PDF e XLSX.
-  // A regra é aplicada no último ponto de envio e não altera a flag global nem o pacote da Keila.
+  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
+  // Anexos opcionais apenas para os cinco destinatários individuais definidos acima.
   const attachmentlessRecipient = ATTACHMENTLESS_RECIPIENT_EMAILS.has(norm(email));
   if(cleanReportData && !attachmentlessRecipient && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
     throw new Error('Envio bloqueado: PDF e Excel obrigatórios para este destinatário; habilite e valide os anexos no servidor.');
@@ -2631,6 +2630,17 @@ async function handleRequest(req: Request): Promise<Response> {
   try { payload = await req.json(); } catch { return json({ error: 'JSON invalido' }, 400); }
   try {
     const action = String(payload.action || '');
+    if(['triage_manual_recipients','triage_manual_preview','triage_manual_send'].includes(action)){
+      if(!await isAdmin(req))return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
+      const secret=E('REPORT_CRON_SECRET');
+      if(!secret)return json({ok:false,error:'Envio manual da triagem indisponível.'},503);
+      const result=await fetch(E('SUPABASE_URL').replace(/\/$/,'')+'/functions/v1/intelligence-triage-report',{
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:req.headers.get('authorization')||'','x-report-secret':secret},
+        body:JSON.stringify({action,ids:payload.ids,to:payload.to,cc:payload.cc,snapshotId:payload.snapshotId}),
+        signal:AbortSignal.timeout(120000)
+      });
+      return json(await result.json(),result.status);
+    }
     if(action==='failed_report_review'||action==='failed_report_send'||action==='comparison_preview'){
       // The existing server-only scheduler credential already authorizes official
       // deliveries. Keep browser access under the existing active-admin session.
