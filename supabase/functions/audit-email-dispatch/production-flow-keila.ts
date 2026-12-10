@@ -4,7 +4,10 @@
  * As datas dos históricos Movidesk são UTC mesmo quando vêm sem "Z".
  */
 type Row = Record<string,unknown>;
-export const KEILA_PRODUCTION_FLOW_RECIPIENT_ID='a5329710-dd63-4bfd-bbd3-dc23e0efc8f0';
+export function isKeilaProductionFlowRecipient(rec:Row){
+ return rec.active===true && norm(rec.name)==='keila' && rec.scope==='management' &&
+  norm(rec.email)==='inteligencia.gerencia@arquem.com.br';
+}
 const TZ='America/Sao_Paulo';
 const norm=(v:unknown)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const production=(v:unknown)=>/\bproducao\b|\bcpo\b/.test(norm(v));
@@ -99,7 +102,10 @@ export function keilaProductionReport(
     schema:'arquem-mail-v1',
     title,from:data.from,to:data.to,partial:false,historicalIncomplete:false,
     metrics:{entered,exited},
-    productionFlow:{entered,exited},
+    productionFlow:{entered,exited,movements:data.movements.map(m=>({
+      id:m.id,direction:m.direction,at:m.at,subject:m.subject,client:m.client,
+      fromTeam:m.fromTeam,toTeam:m.toTeam,responsible:m.responsible,actor:m.actor
+    }))},
     collaborators:[],customers:[],activities:[],daily:[],tickets:[],forecastVariances:[]
   };
   return {title,text,html,packet,limited:false};
