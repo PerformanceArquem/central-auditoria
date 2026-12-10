@@ -1,12 +1,10 @@
+import {recipientScopeMatches} from "./recipient-appointment-scope.ts";
 type R=Record<string,any>;
 const norm=(v:unknown)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 export const TIMING_NOTICE='As horas são contabilizadas pela data do trabalho. Apontamentos incluídos ou alterados depois podem atualizar períodos anteriores. A ausência de registros no fechamento não comprova ausência de trabalho.';
 export function allowedAppointment(rec:R,row:R|null){
  if(!row)return false;
- const sectors=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector]).map(norm).filter(Boolean);
- const people=(Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length?rec.collaborator_names:rec.collaborator_name?[rec.collaborator_name]:[]).map(norm).filter(Boolean);
- const sector=norm(row.sector);
- return ((rec.scope==='management'&&!sectors.length)||sectors.some((s:string)=>s===sector||(s==='sucesso'&&sector==='sucesso do cliente')))&&(!people.length||people.includes(norm(row.collaborator_name)));
+ return recipientScopeMatches(rec,row.sector,row.collaborator_name);
 }
 export function summarizeAdjustments(events:R[],rec:R,priorReports:R[],from:string,to:string){
  const items=new Map<string,R>();

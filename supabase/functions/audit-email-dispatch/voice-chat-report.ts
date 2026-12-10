@@ -1,3 +1,4 @@
+import {createZenviaWindowCollector} from "./zenvia-voice-report.ts";
 type Row=Record<string,any>;
 const next=(day:string,n:number)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -7,16 +8,16 @@ export function voiceReportEligible(rec:Row,canReceiveCsat:(rec:Row)=>boolean){
  const individual=rec.scope!=='management'&&(!!rec.collaborator_name||(Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length===1));
  return !individual&&canReceiveCsat(rec)&&sectors.includes('suporte');
 }
-export async function collectVoiceReport(from:string,to:string,serviceKey:string,http:typeof fetch=fetch){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||next(from,370)<to||!serviceKey)throw Error('Período ou conexão de voz inválidos');
+export async function collectVoiceReport(from:string,to:string,env:(name:string)=>string,windowFetcher?:(start:string,end:string)=>Promise<Row>){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||next(from,370)<to)throw Error('Período de voz inválido');
+ const fetchWindow=windowFetcher??createZenviaWindowCollector(env);
  const sum:Row={total:0,inbound:0,outbound:0,answered:0,unanswered:0,inProgress:0,unclassified:0,talkSeconds:0,tmaSamples:0,tmaMissingSamples:0};
- const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
+ const support:Row={...sum};const days:Row[]=[],people=new Map<string,Row>(),supportRoster=new Set<string>();let queueCalls=0,waitSamples=0,weightedWait=0,queueReady=true,supportReady=true;
  for(let start=from;start<=to;start=next(start,31)){
   const end=next(start,30)<to?next(start,30):to;
-  const url='https://centralauditoria.ddns.net/api/audit-production-metrics?'+new URLSearchParams({mode:'zenvia',start,end});
-  const response=await http(url,{method:'GET',headers:{Authorization:'Bearer '+serviceKey,Accept:'application/json'},signal:AbortSignal.timeout(50000),redirect:'error'});
-  if(!response.ok){const reason=await response.json().catch(()=>({}));throw Error('Métricas de voz indisponíveis (HTTP '+response.status+': '+String(reason.error||'conexão recusada').slice(0,120)+'); relatório completo não liberado');}
-  const body=await response.json();if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
+  const body=await fetchWindow(start,end);
+  if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
+  for(const name of Array.isArray(body.supportRoster)?body.supportRoster:[]){if(typeof name==='string'&&name.trim())supportRoster.add(name.trim());}
   for(const [target,source]of [[sum,body.summary],[support,body.support?.metrics]]){
    if(!source){if(target===support){supportReady=false;continue;}throw Error('Resumo de voz ausente');}
    for(const key of ['total','inbound','outbound','answered','unanswered','inProgress','unclassified','tmaSamples','tmaMissingSamples']){
@@ -60,30 +61,38 @@ export async function collectVoiceReport(from:string,to:string,serviceKey:string
  sum.queueCalls=queueCalls;
  sum.queueWaitMissingSamples=queueCalls>waitSamples?queueCalls-waitSamples:0;
  sum.queueWaitCoverageComplete=queueReady&&queueCalls>0&&waitSamples===queueCalls;
- return {...sum,supportMetrics:supportReady?support:null,byDay:days,byExtension:[...people.values()].map((p):Row=>({...p,talkCoverageComplete:p.answered>0&&!p.missingTalkSamples})).sort((a,b)=>b.total-a.total).slice(0,30),source:'Zenvia Voice',coverageVerified:true};
+ return {...sum,supportMetrics:supportReady?support:null,byDay:days,byExtension:[...people.values()].map((p):Row=>({...p,talkCoverageComplete:p.answered>0&&!p.missingTalkSamples})).sort((a,b)=>b.total-a.total),approvedSupportRoster:[...supportRoster],source:'Zenvia Voice',coverageVerified:true};
 }
 // Department roster is supplied from the existing authorized support-report configuration.
 // Match Movidesk abbreviated surnames to Zenvia full names only when the initial agrees.
 export function supportVoicePeople(people:Row[],approvedNames:string[]){
  const canonical=(value:unknown)=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).filter(Boolean);
  const isManager=(name:string)=>['kassio','cassio'].includes(canonical(name)[0]||'');
- const approved=approvedNames.map(canonical).filter(tokens=>tokens.length>=2&&!['kassio','cassio'].includes(tokens[0]));
+ const approved=[...new Map(approvedNames.map(canonical)
+  .filter(tokens=>tokens.length>=2&&!['kassio','cassio'].includes(tokens[0]))
+  .map(tokens=>[tokens.join(' '),tokens])).values()];
  return people.filter(person=>{
   const who=canonical(person.name);
   if(who.length<2||isManager(String(person.name||'')))return false;
-  return approved.some(tokens=>who[0]===tokens[0]&&who[1][0]===tokens[1][0]&&
-   (tokens[1].length===1||who[1]===tokens[1]));
+  const exact=approved.filter(tokens=>tokens[0]===who[0]&&tokens[1].length>1&&who[1]===tokens[1]);
+  if(exact.length===1)return true;
+  if(exact.length>1)return false;
+  const initials=approved.filter(tokens=>tokens[0]===who[0]&&who[1][0]===tokens[1][0]);
+  const abbreviated=initials.filter(tokens=>tokens[1].length===1);
+  return abbreviated.length===1&&initials.length===1;
  });
 }
 export function composeVoiceChat(voice:Row,chat:Row,approvedSupport:string[]=[]){
  const ratings:Record<string,{total:number;positive:number}>=Object.fromEntries(['voz','chat'].map(channel=>{const q=(chat.quality||[]).find((r:Row)=>r.channel===channel)||{};return [channel,{total:Number(q.total||0),positive:Number(q.csatPositive||0)}]}));
  const supportPeople=supportVoicePeople(Array.isArray(voice.byExtension)?voice.byExtension:[],approvedSupport);
  const packet={...voice,byExtension:supportPeople,personScope:'Somente colaboradores do Suporte, excluindo Kassio',
-  chatSummary:chat.metrics,chatMetrics:{tickets:Number(chat.metrics?.tickets||0),...chat.measuredChat},quality:ratings};
- const rows=[['Ligações recebidas · conta Zenvia',voice.inbound,'—'],['Ligações efetuadas · conta Zenvia',voice.outbound,'—'],['Atendimentos',voice.total,packet.chatMetrics.tickets],['Atendidas',voice.answered,'—'],['Não atendidas',voice.unanswered,'—'],['TMA'+(voice.tmaMissingSamples?' (parcial: '+voice.tmaSamples+'/'+voice.answered+' chamadas)':''),duration(voice.tmaSeconds),duration(chat.measuredChat?.tmaSeconds)],['TME da fila'+(voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?' (parcial: '+voice.queueWaitSamples+'/'+voice.queueCalls+' chamadas)':''),duration(voice.tmeSeconds),duration(chat.measuredChat?.tmeSeconds)],...['voz','chat'].map(channel=>{const q=ratings[channel];return ['CSAT · '+channel,q.total?(q.positive/q.total*100).toFixed(2)+'%':'Sem avaliações',q.total+' avaliações válidas']})];
+  chatSummary:chat.metrics,chatMetrics:{tickets:Number(chat.metrics?.tickets||0),...chat.measuredChat},quality:ratings,qualityAvailable:chat.qualityAvailable!==false};
+ const rows=[['Ligações recebidas · conta Zenvia',voice.inbound,'—'],['Ligações efetuadas · conta Zenvia',voice.outbound,'—'],['Atendimentos',voice.total,packet.chatMetrics.tickets],['Atendidas',voice.answered,'—'],['Não atendidas',voice.unanswered,'—'],['TMA'+(voice.tmaMissingSamples?' (parcial: '+voice.tmaSamples+'/'+voice.answered+' chamadas)':''),duration(voice.tmaSeconds),duration(chat.measuredChat?.tmaSeconds)],['TME da fila'+(voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?' (parcial: '+voice.queueWaitSamples+'/'+voice.queueCalls+' chamadas)':''),duration(voice.tmeSeconds),duration(chat.measuredChat?.tmeSeconds)],...['voz','chat'].map(channel=>{const q=ratings[channel];return ['CSAT · '+channel,chat.qualityAvailable===false?'Indisponível':q.total?(q.positive/q.total*100).toFixed(2)+'%':'Sem avaliações',chat.qualityAvailable===false?'Consulta indisponível':q.total+' avaliações válidas']})];
  const note='Voz: toda a conta Zenvia. Chat: Suporte no mesmo período. A distribuição usa a identificação atual do cadastro Zenvia. '+
   (voice.tmaMissingSamples?'TMA voz é PARCIAL: '+voice.tmaSamples+' chamadas com duração entre '+voice.answered+' atendidas; tempo falado identificado é subtotal, não o total do período. ':'')+
   (voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?'TME da fila é PARCIAL: '+voice.queueWaitSamples+' tempos de espera válidos entre '+voice.queueCalls+' chamadas da fila. ':'')+
+  (chat.measuredChat?.coverage==='volume_limit'?'TMA/TME do chat não foram consultados porque o período ultrapassou o limite seguro de volume; os indicadores ficam indisponíveis, sem buscar mais registros. ':'')+
+  (chat.qualityAvailable===false?'CSAT Voz/Chat indisponível na consulta de origem; não interpretar como zero avaliações. ':'')+
   'A distribuição por pessoa mostra apenas a equipe autorizada do Suporte, sem Kassio; os totais acima continuam da conta inteira da Zenvia. Sem medição significa indisponível, nunca zero.';
  const heading='Voz × Chat';
  const text='\n\n'+heading+'\n'+rows.map(r=>r.join(' | ')).join('\n')+'\n'+note;

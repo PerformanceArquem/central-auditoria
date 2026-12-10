@@ -1,3 +1,4 @@
+import {recipientScopeMatches} from "./recipient-appointment-scope.ts";
 type Row=Record<string,any>;
 export const COMPARISON_POLICY='sector-comparisons-v1';
 const norm=(x:unknown)=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
@@ -17,11 +18,9 @@ export function comparisonWindow(to:string){
 export function buildComparisons(rec:Row,appointments:Row[],tickets:Row[],from:string,to:string,holidays:Set<string>,complete=true){
  const window=comparisonWindow(to);
  const configured=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector]).filter(Boolean);
- const allowed=new Set(configured.map(norm));
  const names=(Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length?rec.collaborator_names:rec.collaborator_name?[rec.collaborator_name]:[]).map(norm);
- const permitted=(sector:unknown,owner:unknown)=>
-  (allowed.has(norm(sector))||(rec.scope==='management'&&!allowed.size))&&(!names.length||names.includes(norm(owner)));
- if(!['management','sector'].includes(String(rec.scope))||rec.scope==='sector'&&!allowed.size)throw Error('Escopo inválido para comparativos');
+ const permitted=(sector:unknown,owner:unknown)=>recipientScopeMatches(rec,sector,owner);
+ if(!['management','sector'].includes(String(rec.scope))||rec.scope==='sector'&&!configured.length)throw Error('Escopo inválido para comparativos');
  const scoped=appointments.filter(a=>permitted(a.sector,a.collaborator_name));
  const sectors=new Map<string,string>(configured.map((s:string)=>[norm(s),s]));
  scoped.forEach(a=>sectors.set(norm(a.sector),String(a.sector)));

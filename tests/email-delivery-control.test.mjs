@@ -61,3 +61,40 @@ test('switch stays disabled when status is unknown; cancelling resume makes no w
   const toggle=nodes.get('emailDeliveryToggle');assert.equal(toggle.checked,false);assert.equal(toggle.disabled,false);
   toggle.checked=true;await toggle.handlers.change();assert.equal(writes,0);assert.equal(toggle.checked,false);assert.equal(reads,1);
 });
+
+
+test('six-sector alert cron is registered in the central pause and resume control',()=>{
+  const sql=readFileSync(new URL('../ops/sql/email-delivery-control.sql',import.meta.url),'utf8');
+  assert.match(sql,/\(16,'audit-alert-email-six-sectors'\)/);
+  assert.match(sql,/\$sync_jobs\$/);
+  assert.match(sql,/active:=\(not current_paused and j\.enabled_on_resume\)/);
+  assert.match(sql,/join cron\.job actual on actual\.jobid=saved\.job_id and actual\.jobname=saved\.job_name/);
+});
+
+
+test('paused email switch stops report work before expensive Supabase reads',()=>{
+  const main=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
+  const functionBlock=(signature,nextSignature)=>{
+    const start=main.indexOf(signature);
+    assert.notEqual(start,-1,'missing '+signature);
+    const end=nextSignature?main.indexOf(nextSignature,start+signature.length):main.length;
+    assert.ok(end>start,'missing end for '+signature);
+    return main.slice(start,end);
+  };
+  const guard=functionBlock('async function emailDeliveryPreflight()','async function dispatchWeeklyPreliminary()');
+  assert.ok(guard.includes('await assertEmailDeliveryEnabled(db)'));
+  assert.ok(guard.includes('Envio global pausado'));
+  assert.ok(guard.includes('Não foi possível confirmar a chave global'));
+
+  const weekly=functionBlock('async function dispatchWeeklyPreliminary()','async function prepareReports()');
+  assert.ok(weekly.indexOf('await emailDeliveryPreflight()')<weekly.indexOf('await holidays()'));
+
+  const prepare=functionBlock('async function prepareReports()','async function dispatch(payload:R = {})');
+  assert.ok(prepare.indexOf('await emailDeliveryPreflight()')<prepare.indexOf('holidays(),recipientList()'));
+
+  const dispatch=functionBlock('async function dispatch(payload:R = {})','async function dispatchNoonPartial()');
+  assert.ok(dispatch.indexOf('await emailDeliveryPreflight()')<dispatch.indexOf('holidays(),recipientList()'));
+
+  const noon=functionBlock('async function dispatchNoonPartial()','async function ');
+  assert.ok(noon.indexOf('await emailDeliveryPreflight()')<noon.indexOf('await holidays()'));
+});

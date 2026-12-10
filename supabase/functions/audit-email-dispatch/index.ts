@@ -1,4 +1,7 @@
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
+import {isExcludedPersonalAppointmentRecipient} from "./personal-report-exclusions.ts";
+import {isAuthorizedSupportBalanceteRecipient} from "./support-balancete-policy.ts";
+import {selectRecipientAppointments,recipientScopeMatches} from "./recipient-appointment-scope.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
 import {voiceReportEligible,collectVoiceReport,composeVoiceChat} from "./voice-chat-report.ts";
@@ -144,12 +147,12 @@ type SupportRating = {
   source: 'movidesk' | 'manual';
 };
 
-async function supportRatings(from: string, to: string): Promise<SupportRating[]> {
+async function supportRatings(from: string, to: string, rowLimit = 25000): Promise<SupportRating[]> {
   const [surveys, manual] = await Promise.all([
     list('audit_movidesk_survey_responses',
-      `?select=ticket_id,response_date,owner_name,channel,score&owner_team=eq.Suporte&response_date=gte.${from}&response_date=lte.${to}&score=gte.0&score=lte.10&order=response_date.desc,ticket_id.asc,response_id.asc,question_id.asc`),
+      `?select=ticket_id,response_date,owner_name,channel,score&owner_team=eq.Suporte&response_date=gte.${from}&response_date=lte.${to}&score=gte.0&score=lte.10&order=response_date.desc,ticket_id.asc,response_id.asc,question_id.asc`, rowLimit),
     list('audit_support_quality_ratings',
-      `?select=ticket_id,service_date,collaborator_name,channel,score&service_date=gte.${from}&service_date=lte.${to}&score=gte.0&score=lte.10&order=service_date.desc,id.asc`)
+      `?select=ticket_id,service_date,collaborator_name,channel,score&service_date=gte.${from}&service_date=lte.${to}&score=gte.0&score=lte.10&order=service_date.desc,id.asc`, rowLimit)
   ]);
   const channel = (value: unknown) => { const v=norm(value); return ['voz','telefonia','telefone','ligacao','voice'].includes(v)?'voz':v==='chat'?'chat':'outros'; };
   const imported: SupportRating[] = surveys.map(row => ({
@@ -191,7 +194,7 @@ function ratingSummary(ratings: SupportRating[]) {
   };
 }
 
-async function supportQualityMetrics(payload: R) {
+async function supportQualityMetrics(payload: R, ratingsOverride?: SupportRating[] | null) {
   const from = String(payload.from ?? '');
   const to = String(payload.to ?? '');
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -199,10 +202,12 @@ async function supportQualityMetrics(payload: R) {
   if (!validDate(from) || !validDate(to) || from > to || to > shift(from, 369))
     return json({ ok: false, error: 'Selecione um período válido de até 370 dias.' }, 400);
 
-  const [ratings, ignored, appointments] = await Promise.all([
-    supportRatings(from, to), holidays(),
+  // Bound the report-only reads; if the cap is reached, list() fails closed instead of truncating.
+  const SUPPORT_QUALITY_ROW_LIMIT = 2500;
+  const [ratings, appointments] = await Promise.all([
+    ratingsOverride !== undefined ? Promise.resolve(ratingsOverride ?? []) : supportRatings(from, to, SUPPORT_QUALITY_ROW_LIMIT),
     list('audit_direct_appointments',
-      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
+      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`, SUPPORT_QUALITY_ROW_LIMIT)
   ]);
   const team = new Map<string, { person: string; minutes: number; appointments: number; tickets: Set<string>; ratings: number; excellent: number }>();
   const personFor = (name: unknown) => {
@@ -234,9 +239,13 @@ async function supportQualityMetrics(payload: R) {
   }
   const chatTimes: R[] = [];
   const ticketIds = [...tickets].filter(id => /^\d+$/.test(id));
-  for (let offset = 0; offset < ticketIds.length; offset += 150) {
-    chatTimes.push(...await list('audit_support_chat_times',
-      `?select=talk_seconds,wait_seconds&ticket_id=in.(${ticketIds.slice(offset, offset + 150).join(',')})`));
+  const MAX_CHAT_TIME_TICKETS = 300;
+  const chatTimingVolumeLimited = ticketIds.length > MAX_CHAT_TIME_TICKETS;
+  if (!chatTimingVolumeLimited) {
+    for (let offset = 0; offset < ticketIds.length; offset += 150) {
+      chatTimes.push(...await list('audit_support_chat_times',
+        `?select=talk_seconds,wait_seconds&ticket_id=in.(${ticketIds.slice(offset, offset + 150).join(',')})`, 1000));
+    }
   }
   const seconds = (field: string) => chatTimes
     .filter(row => row[field] != null && Number.isFinite(Number(row[field])) && Number(row[field]) >= 0)
@@ -245,14 +254,14 @@ async function supportQualityMetrics(payload: R) {
   const talk = seconds('talk_seconds'), wait = seconds('wait_seconds');
   const csat = ratingSummary(ratings.filter(row => row.channel !== 'outros'));
   return json({
-    ok: true, businessDays: workdays(from, to, ignored).length,
+    ok: true, qualityAvailable: ratingsOverride !== null,
     metrics: { minutes, appointments: appointments.length, tickets: tickets.size, collaborators: team.size },
     quality: ['voz', 'chat', 'outros'].map(channel => ({ channel, ...ratingSummary(ratings.filter(row => row.channel === channel)) })),
     csat: { percent: csat.csatPercent, positive: csat.csatPositive, total: csat.total,
       movidesk: csat.movidesk, manual: csat.manual, unclassified: ratings.length - csat.total },
     superadores: ratingSummary(ratings).superadores,
     ratings: ratings.slice(0, 100),
-    measuredChat: { tmaSeconds: average(talk), tmeSeconds: average(wait), tmaSamples: talk.length, tmeSamples: wait.length },
+    measuredChat: { tmaSeconds: chatTimingVolumeLimited ? null : average(talk), tmeSeconds: chatTimingVolumeLimited ? null : average(wait), tmaSamples: talk.length, tmeSamples: wait.length, coverage: chatTimingVolumeLimited ? 'volume_limit' : 'measured' },
     collaborators: [...team.values()].map(row => ({ ...row, tickets: row.tickets.size }))
       .sort((a, b) => b.minutes - a.minutes || a.person.localeCompare(b.person, 'pt-BR'))
   });
@@ -267,7 +276,7 @@ function supportRatingCache() {
     const key = from+':'+to;
     let pending = periods.get(key);
     if (!pending) {
-      pending = supportRatings(from,to).catch(error => {
+      pending = supportRatings(from,to,2500).catch(error => {
         console.error('Avaliações de Suporte indisponíveis:',err(error));
         return null;
       });
@@ -321,7 +330,7 @@ function supportRatingCache() {
       (eligible?' Notas 1–7: abaixo do padrão. Sem avaliação não equivale a nota zero.':'');
     return {text:'\n\n'+text+detail,
       html:renderCsatChart(metric,rec)+'<p><strong>'+emailEsc(text)+'</strong></p>'+table,
-      metric,ratings:eligible?ratings:[],csatFullCount:selected.length,
+      metric,ratings:eligible?ratings:[],allRatings:rows,csatFullCount:selected.length,
       csatByChannel:{voz:voiceSummary,chat:chatSummary}};
 
   };
@@ -347,15 +356,7 @@ type TicketAlert = {
   sla:string|null;lastAction:string|null;ageDays:number;url:string;
 };
 function ticketAlerts(rec:R,records:R[]) {
-  const scope=String(rec.scope||'sector');
-  const people=new Set((Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length?rec.collaborator_names:(rec.collaborator_name?[rec.collaborator_name]:[])).map(norm).filter(Boolean));
-  const sectorNames=Array.isArray(rec.sectors)&&rec.sectors.length
-    ?rec.sectors.map((s:unknown)=>norm(s)).filter(Boolean)
-    :[norm(rec.sector)].filter(Boolean);
-  const matchesSector=(v:unknown)=>{
-    const s=norm(v);
-    return sectorNames.some(n=>n===s||(n==='sucesso'&&s==='sucesso do cliente'));
-  };
+  // Alertas usam o mesmo escopo de setor/responsável dos apontamentos e comparativos.
   // O "atraso" é atraso de SLA válido, não antiguidade do ticket.
   // Exclui fechado/resolvido/cancelado/concluído. Status do ticket é o estado atual.
   const closedStatuses=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)']);
@@ -372,15 +373,7 @@ function ticketAlerts(rec:R,records:R[]) {
     const ownerData=(t.owner && typeof t.owner==='object')?t.owner as R:{} as R;
     const owner=String(ownerData.businessName||ownerData.name||'Sem responsável');
     const sector=String(t.ownerTeam||'Sem setor');
-    if(scope==='management'){
-      if(sectorNames.length&&!matchesSector(sector))continue;
-      if(people.size&&!people.has(norm(owner)))continue;
-    }else{
-      if(!matchesSector(sector))continue;
-      // Relatório individual: somente tickets atualmente atribuídos à pessoa,
-      // não todos os tickets nos quais ela já apontou horas.
-      if(people.size&&!people.has(norm(owner)))continue;
-    }
+    if(!recipientScopeMatches(rec,sector,owner))continue;
     const id=String(r.ticket_id||t.id||'');
     if(!/^\d+$/.test(id))continue;
     const sla=typeof t.slaSolutionDate==='string'&&/^\d{4}-\d{2}-\d{2}/.test(t.slaSolutionDate)?t.slaSolutionDate.slice(0,10):null;
@@ -712,21 +705,12 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
   const selectedSectors = [...new Set(sectorLabels.map(norm))];
   const scopedManagement = scope === 'management' && selectedSectors.length > 0;
   if (scope === 'sector' && !selectedSectors.length) throw new Error('Destinatario setorial sem setor');
-  const authorizedCarla = rec.id==='40752b0b-c2a4-4031-9496-733b6f846d76' && norm(rec.email)==='financeiro@arquem.com.br';
-  if (scope === 'sector' && selectedPeople.size===0 && !authorizedCarla && !authorizedSingleManual && E('REPORT_ALLOW_SECTOR_EMAIL') !== 'true')
+  const authorizedSupportBalancete = isAuthorizedSupportBalanceteRecipient(rec);
+  if (scope === 'sector' && selectedPeople.size===0 && !authorizedSupportBalancete && !authorizedSingleManual && E('REPORT_ALLOW_SECTOR_EMAIL') !== 'true')
     throw new Error('Envio setorial coletivo exige REPORT_ALLOW_SECTOR_EMAIL=true e autorizacao da supervisao');
-  // O Movidesk utiliza "Sucesso do Cliente", enquanto cadastros antigos usam "Sucesso".
-  // Manter o alias restrito, sem misturar setores distintos.
-  const sameSector = (sourceSector: unknown) => {
-    const value = norm(sourceSector);
-    return selectedSectors.some(sector =>
-      value === sector || (sector === 'sucesso' && value === 'sucesso do cliente'));
-  };
   const days = workdays(from, to, hol);
   const validDays=new Set(days);
-  const selected = appts.filter(a =>
-    ((scope === 'management' && !selectedSectors.length) || sameSector(a.sector)) &&
-    (!selectedPeople.size || selectedPeople.has(norm(a.collaborator_name))));
+  const selected = selectRecipientAppointments(rec, appts);
   const extra=selected.filter(a=>!validDays.has(String(a.appointment_date||'').slice(0,10)));
   const ordinary=selected.filter(a=>validDays.has(String(a.appointment_date||'').slice(0,10)));
   const extraMinutes=extra.reduce((v,a)=>v+Number(a.duration_minutes||0),0);
@@ -965,24 +949,18 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
  };
 }
 
-async function voiceChatSection(rec:R,from:string,to:string){
+async function voiceChatSection(rec:R,from:string,to:string,ratingsOverride?:SupportRating[] | null){
  if(!voiceReportEligible(rec,canReceiveCsat))return null;
  const [voice,chatResponse]=await Promise.all([
-  collectVoiceReport(from,to,E('SUPABASE_SERVICE_ROLE_KEY')),
-  supportQualityMetrics({from,to})
+  collectVoiceReport(from,to,E),
+  supportQualityMetrics({from,to},ratingsOverride)
  ]);
  const chat=await chatResponse.json();if(chat.ok!==true)throw Error('Métricas do chat indisponíveis');
- // Use ONLY the approved Suporte management team roster, even when the
- // recipient (e.g. the Director) can see multiple company sectors.
- // No authorized support roster => no individual rows (fail closed).
- const managed=await list('audit_email_recipients',
-  '?select=name,sector,collaborator_names,active&sector=eq.Suporte&active=eq.true');
- const supportRoster:string[]=managed.filter(row=>Array.isArray(row.collaborator_names)&&
-   row.collaborator_names.length>=3&&
-   /gestao do suporte|relatorio setorial de suporte/.test(norm(row.name)))
-   .flatMap(row=>row.collaborator_names)
-   .filter((name:unknown):name is string=>typeof name==='string');
- return composeVoiceChat(voice,chat,supportRoster);
+ // The approved Support roster is read once by the report-scoped Zenvia collector.
+ // Reuse it here instead of querying audit_email_recipients a second time.
+ const supportRoster=Array.isArray(voice.approvedSupportRoster)?voice.approvedSupportRoster:[];
+ const {approvedSupportRoster:_privateRoster,...voicePacket}=voice;
+ return composeVoiceChat(voicePacket,chat,supportRoster);
 }
 async function voiceChatPreview(payload:R){
  const rec=(await recipientList()).find(r=>String(r.id)===String(payload.recipientId||''));
@@ -1030,7 +1008,7 @@ async function ccProviderSupported():Promise<boolean>{
   // Preserve the fail-closed send gate, with the same read-only probe.
   return (await ccProviderDiagnostic()).supported;
 }
-async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = []) {
+async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, previewOnly=false, receipt?:ReceiptContext, cc:string[] = [], supportRatingsOverride?:SupportRating[] | null) {
   if(cc.length){
     if(cc.length>10||new Set(cc).size!==cc.length||cc.some(x=>!/^[^@\s]+@arquem\.com\.br$/.test(x)||x===email.toLowerCase()))
       throw new Error('Cópias inválidas: use até dez contatos corporativos distintos do destinatário.');
@@ -1052,7 +1030,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   if(reportData&&!reportData.productionFlow){
     const rec=(await recipientList()).find(r=>String(r.id)===String(reportData!.recipientId||''));
     if(rec){
-      const channels=await voiceChatSection(rec,String(reportData.from),String(reportData.to));
+      const channels=await voiceChatSection(rec,String(reportData.from),String(reportData.to),supportRatingsOverride);
       if(channels){
         text+=channels.text;
         html=appendReportSection(html,channels.html);
@@ -1354,6 +1332,9 @@ async function manualOfficial(payload: R) {
   const recipients = await db(`audit_email_recipients?id=eq.${encodeURIComponent(id)}&active=eq.true&select=*&limit=1`);
   if (!recipients.length) return json({ error: 'Destinatario nao cadastrado ou inativo' }, 404);
   const rec = recipients[0] as R;
+  // A exclusão de relatórios particulares vale também para testes/prévias manuais.
+  if(isExcludedPersonalAppointmentRecipient(rec))
+    return json({ok:false,error:'Relatório particular de apontamentos desativado para este destinatário.'},403);
   // Reutilizar no envio manual a mesma permissao de relatorio aplicada ao Cron.
   // A autorizacao de administrador no endpoint nao substitui a permissao do destinatario.
   if (!recipientAllows(rec,'general'))
@@ -1437,10 +1418,23 @@ async function manualOfficial(payload: R) {
 
 // Disparo avulso explicitamente autorizado: balancete semanal PRELIMINAR.
 // Não substitui nem marca como enviado o relatório oficial agendado.
+async function emailDeliveryPreflight() {
+  try {
+    await assertEmailDeliveryEnabled(db);
+    return null;
+  } catch (ex) {
+    const reason = String((ex as Error)?.message || ex);
+    if (reason === 'Envio de e-mails desligado pelo administrador.')
+      return json({ ok: true, skipped: 'Envio global pausado; consultas de relatórios não executadas.' });
+    return json({ ok: false, error: 'Não foi possível confirmar a chave global; consultas e envios bloqueados.' }, 503);
+  }
+}
+
 async function dispatchWeeklyPreliminary() {
   const today=dateBR();
   // Restrito à semana de 02/11 a 08/11/2026: nunca se repete automaticamente.
   if(today !== '2026-11-09') return json({ok:false,error:'A autorização avulsa vale somente para 09/11/2026'},409);
+  const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
   const from='2026-11-02',to='2026-11-08';
   const hol=await holidays();
   if(!hol.has('2026-11-02')) return json({ok:false,error:'Feriado de Finados não cadastrado: corrigir antes do envio'},409);
@@ -1526,6 +1520,9 @@ function scheduledReports(today:string, hol:Set<string>, recipients:R[]):Schedul
   const tasks:ScheduledReport[] = [];
   for (const r of recipients) {
     if(!recipientAllows(r,'general'))continue;
+    // Não gerar nem preparar ciclos particulares de apontamentos para Keila/Carla.
+    // Cadastros scope=management (equipe/gestão) continuam elegíveis.
+    if(isExcludedPersonalAppointmentRecipient(r))continue;
     if (businessDay && r.daily_enabled===true)
       tasks.push({r,kind:'daily',from:prev,to:shift(today,-1)});
     if (businessDay && today===firstWeekBusinessDay && r.weekly_enabled===true)
@@ -1745,6 +1742,7 @@ async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,clientsAndT
 }
 // Preparar o email oficial sem enviar mensagens. Cache privado e descartavel.
 async function prepareReports() {
+  const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
   const today=dateBR();
   const [hol, recipients]=await Promise.all([holidays(),recipientList()]);
   const tasks=scheduledReports(today,hol,recipients).filter(t=>t.kind==='daily'||t.kind==='weekly');
@@ -1824,6 +1822,7 @@ async function cachedReport(t:ScheduledReport) {
 }
 async function dispatch(payload:R = {}) {
   if (E('REPORT_EMAIL_SEND_ENABLED') !== 'true') return json({ ok: true, skipped: 'Envio automatico desativado' });
+  const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
   const today = dateBR();
   const [hol, recipients] = await Promise.all([holidays(),recipientList()]);
   const selectedIds = Array.isArray(payload.recipientIds) ? payload.recipientIds.map(String) : [];
@@ -1939,7 +1938,7 @@ async function dispatch(payload:R = {}) {
         const label = t.includeDecember?'Anual e fechamento de dezembro':REPORT_LABEL[t.kind];
         await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{detail:label}), report.text+annual.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
           reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html),
-          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to));
+          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to),[],Array.isArray(quality.allRatings)?quality.allRatings:quality.allRatings===null?null:undefined);
         await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`, {
           method: 'PATCH', body: JSON.stringify({ status: 'sent', sent_at: new Date().toISOString(), provider_id: 'gmail-apps-script' }) });
         results.push({ recipientId: id, kind: t.kind, status: 'sent', ...report.metrics });
@@ -2448,6 +2447,7 @@ async function dispatchNoonPartial() {
  const now=new Date();
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
  if(time<'12:00'||time>'12:09')return json({ok:true,skipped:'Fora da janela de envio do meio-dia',time});
+ const preflight=await emailDeliveryPreflight();if(preflight)return preflight;
  const today=dateBR(now);
  if([0,6].includes(weekday(today)))return json({ok:true,skipped:'Fim de semana',today});
  const hol=await holidays();
@@ -2588,6 +2588,9 @@ async function failedReportAction(payload:R) {
  if(rows.length!==1)return json({ok:false,error:'Registro não encontrado'},404);
  const row=rows[0],rec=(await recipientList()).find(r=>r.id===row.recipient_id);
  if(!rec)throw Error('Destinatário inativo ou vínculo inválido');
+ // Não permitir revisão ou reenvio de relatório particular que foi retirado da grade.
+ if(isExcludedPersonalAppointmentRecipient(rec))
+  return json({ok:false,error:'Reenvio de relatório particular desativado para este destinatário.'},403);
  assertFailedRetry(row,rec,dateBR());
  const from=String(row.period_from),to=String(row.period_to),kind=row.report_kind as ReportKind;
  if(!(await recentCoverage(from,to)).ready)throw Error('Aguardando conciliação do período; reenvio bloqueado.');

@@ -1,0 +1,40 @@
+name = "central-auditoria-worker-homologacao"
+main = "./workers/index.js"
+compatibility_date = "2026-12-08"
+
+# SMOKE-TEST ONLY: this directory contains the synthetic Cloudflare demo page.
+# Do not deploy this config as the operational Central de Auditoria bundle.
+
+[assets]
+directory = "./cloudflare-preview"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Add these bindings after connecting the Cloudflare account and selecting
+# two distinct, positive integer namespace IDs that are unique in that account.
+# Never use example IDs or guessed IDs in the live configuration.
+#
+# [[ratelimits]]
+# name = "MOVIDESK_RATE_LIMIT"
+# namespace_id = <MOVIDESK_NAMESPACE_ID>
+# [ratelimits.simple]
+# limit = 250
+# period = 60
+#
+# [[ratelimits]]
+# name = "AUDIT_LOOKUP_RATE_LIMIT"
+# namespace_id = <AUDIT_LOOKUP_NAMESPACE_ID>
+# [ratelimits.simple]
+# limit = 10
+# period = 60
+#
+# [[ratelimits]]
+# name = "AUDIT_FORECAST_RATE_LIMIT"
+# namespace_id = <AUDIT_FORECAST_NAMESPACE_ID>
+# [ratelimits.simple]
+# limit = 10
+# period = 60
+
+[limits]
+cpu_ms = 10
+subrequests = 20

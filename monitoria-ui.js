@@ -852,8 +852,11 @@
    $('monMonitoredAt').value=today;
    $('monReportTo').value=today;$('monReportFrom').value=today.slice(0,7)+'-01';$('monReportStatus').value='all';
    window.monitoriaRefreshAlerts=refreshAlerts;
-   setInterval(()=>{if(!document.hidden&&window.tmAuth)refreshAlerts()},15000);
-   refreshAlerts();
+   // Refresh only while the Monitoria tab is open; avoid background traffic.
+   // The tab activation handler performs the first read when the user opens it.
+   setInterval(()=>{
+     if(!document.hidden&&document.body.dataset.t==='monitoria'&&window.tmAuth)refreshAlerts();
+   },60000);
    $('monFindSupport')?.addEventListener('click',findSupportCandidates);
    $('monSupportSelect')?.addEventListener('change',e=>{
      const i=Number(e.target.value);if(Number.isInteger(i)&&i>=0&&i<supportPeople.length)showSupportPerson(i);
