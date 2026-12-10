@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../supabase/functions/audit-email-dispatch/
 test('anexos desativados somente para os destinatários individuais definidos', () => {
   const match = source.match(/const ATTACHMENTLESS_RECIPIENT_EMAILS = new Set\(\[([\s\S]*?)\]\);/);
   assert.ok(match, 'lista explícita de destinatários sem anexos');
-  const emails = [...match[1].matchAll(/'([^']+@arquem\\.com\\.br)'/g)].map(item => item[1]);
+  const emails = [...match[1].matchAll(/'([^']+@arquem\.com\.br)'/g)].map(item => item[1]);
   assert.deepEqual(emails.sort(), [
     'implantacao@arquem.com.br',
     'performance@arquem.com.br',
