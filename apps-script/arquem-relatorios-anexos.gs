@@ -265,8 +265,26 @@ function arquemTesteAnexosSemEnvio() {
   if(files.length!==2)throw new Error('Esperados 2 anexos');
   const pdf=files.find(b=>b.getContentType()==='application/pdf');
   const xlsx=files.find(b=>b.getName().endsWith('.xlsx'));
-  if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
-    throw new Error('Arquivo inválido ou vazio: confira permissões e exportações');
+  const fileSummary=files.map((b,i)=>{
+    let name='(nome indisponível)',type='(tipo indisponível)',bytes='(tamanho indisponível)';
+    try{name=String(b.getName());}catch(_){}
+    try{type=String(b.getContentType());}catch(_){}
+    try{bytes=b.getBytes().length;}catch(_){}
+    return '#'+(i+1)+' {nome='+name+', tipo='+type+', bytes='+bytes+'}';
+  }).join('; ');
+  const validationErrors=[];
+  if(!pdf)validationErrors.push('PDF não encontrado (tipo MIME esperado: application/pdf)');
+  else {
+    const pdfBytes=pdf.getBytes().length;
+    if(pdfBytes<2000)validationErrors.push('PDF abaixo do mínimo: '+pdfBytes+' bytes; esperado >= 2000');
+  }
+  if(!xlsx)validationErrors.push('XLSX não encontrado (nome terminado em .xlsx)');
+  else {
+    const xlsxBytes=xlsx.getBytes().length;
+    if(xlsxBytes<1500)validationErrors.push('XLSX abaixo do mínimo: '+xlsxBytes+' bytes; esperado >= 1500');
+  }
+  if(validationErrors.length)
+    throw new Error('Validação dos anexos falhou: '+validationErrors.join(' | ')+'. Arquivos recebidos: '+(fileSummary||'nenhum'));
   const result={ok:true,sent:false,files:files.map(b=>({
     name:b.getName(),type:b.getContentType(),bytes:b.getBytes().length
   }))};
