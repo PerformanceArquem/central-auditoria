@@ -5243,7 +5243,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
   }
   // Módulo de liberação: altera somente allowed_report_types após validação de administrador.
   const releaseSay=message=>{$('emailReleaseStatus').textContent=message};
-  const flowRecipientId='a5329710-dd63-4bfd-bbd3-dc23e0efc8f0';
+  const isKeilaFlowRecipient=x=>String(x?.email||'').trim().toLowerCase()==='inteligencia.gerencia@arquem.com.br';
   const recipientAllowsInRelease=x=>x.allowed_report_types==null||(Array.isArray(x.allowed_report_types)&&x.allowed_report_types.includes('general'));
   function renderReportRelease(){
     const active=records.filter(x=>x.active).length;
@@ -5261,7 +5261,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
       const rules=x.allowed_report_types;
       const legacy=rules==null;
       const general=legacy||Array.isArray(rules)&&rules.includes('general');
-      const flowEligible=String(x.id)===flowRecipientId && String(x.email||'').toLowerCase()==='inteligencia.gerencia@arquem.com.br';
+      const flowEligible=isKeilaFlowRecipient(x);
       const flow=flowEligible&&(legacy||Array.isArray(rules)&&rules.includes('production_flow'));
       const id=esc(x.id);
       return '<tr data-release-recipient="'+id+'">'+
@@ -5305,7 +5305,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
       const original=Array.isArray(current.allowed_report_types)?current.allowed_report_types:null;
       // Cadastros legados (NULL) autorizavam também cobranças: preservar essa permissão.
       const preserve=(original===null?['ticket_followup']:original).filter(v=>v!=='general'&&v!=='production_flow');
-      const codes=String(id)===flowRecipientId?
+      const codes=isKeilaFlowRecipient(current)?
         (row.querySelector('[data-release-code="production_flow"]')?.checked?['production_flow']:[]):
         [...preserve,...[...row.querySelectorAll('[data-release-code]:checked')].map(el=>el.getAttribute('data-release-code'))];
       const frequencyFields=['daily_enabled','weekly_enabled','monthly_enabled','annual_enabled'];
