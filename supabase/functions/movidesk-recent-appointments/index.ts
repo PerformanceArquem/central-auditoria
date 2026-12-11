@@ -58,7 +58,8 @@ function extract(t:Record<string,unknown>){
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
     appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
   }
-  if(entries.length)entries.forEach((p,pi)=>push(p.workTime??p.accountedTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
+  // Horas Apontadas: usar exclusivamente workTime; accountedTime não é substituto.
+  if(entries.length)entries.forEach((p,pi)=>push(p.workTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
     p.createdByTeam,String(a.id??ai)+':'+String(p.id??pi)));
   else push(a.timeWorked,a.createdBy,a.createdDate,a.activity,t.ownerTeam,String(a.id??ai)+':action');
  }
