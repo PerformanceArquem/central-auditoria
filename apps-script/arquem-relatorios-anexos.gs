@@ -211,7 +211,11 @@ function arquemTesteKeilaSemEnvio() {
     throw new Error('Homologação Keila: PDF ou Excel ausente/vazio.');
   const outcome={ok:true,sent:false,report:'Keila - Rastreabilidade da Produção',
     hasProductionFlow:true,entradasSaidasOnly:true,individualDetailsExcluded:true,
-    files:attachments.map(b=>({name:b.getName(),type:b.getContentType(),bytes:b.getBytes().length}))};
+    files:attachments.map(b=>{
+      const bytes=b.getBytes();
+      return {name:b.getName(),type:b.getContentType(),bytes:bytes.length,
+        base64:Utilities.base64Encode(bytes)};
+    })};
   console.log(JSON.stringify(outcome));
   return outcome;
 }
