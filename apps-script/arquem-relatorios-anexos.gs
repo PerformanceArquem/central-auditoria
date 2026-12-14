@@ -216,7 +216,7 @@ function arquemTesteKeilaSemEnvio() {
       return {name:b.getName(),type:b.getContentType(),bytes:bytes.length,
         base64:Utilities.base64Encode(bytes)};
     })};
-  console.log(JSON.stringify(outcome));
+  console.log(JSON.stringify({...outcome,files:outcome.files.map(({base64,...meta})=>meta)}));
   return outcome;
 }
 
