@@ -1,5 +1,13 @@
 name: Homologar PDF e Excel real da Keila sem email
 on:
+  pull_request:
+    branches:
+      - feature/gestao-liberacao-relatorios
+    paths:
+      - '.github/workflows/test-keila-real.yml'
+      - 'apps-script/arquem-relatorios-anexos.gs'
+      - 'supabase/functions/audit-email-dispatch/production-flow-keila.ts'
+      - 'supabase/functions/audit-email-dispatch/production-flow-keila_test.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -8,10 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Instalar CLI oficial
@@ -32,23 +40,61 @@ jobs:
           cd "$RUNNER_TEMP/keila-test"
           printf '%s' '{"scriptId":"1WUhIenOGO-B_jAkYgECmpBq-jMeeFrTghwElVyBdKLTTICWnFzgkWmm8"}' > .clasp.json
           "$GITHUB_WORKSPACE/node_modules/.bin/clasp" pull
-          grep -q 'arquem-3-keila-quality' "arquem-relatorios-anexos.gs.js"
-          result="$("$GITHUB_WORKSPACE/node_modules/.bin/clasp" run arquemTesteKeilaSemEnvio 2>&1)" || {
-            printf '%s\n' "$result"
+          grep -q 'arquem-6-keila-flow-only' "arquem-relatorios-anexos.gs.js"
+          result="$("$GITHUB_WORKSPACE/node_modules/.bin/clasp" run arquemHomologarKeilaSemEnvio --json 2>&1)" || {
+            printf '%s\\n' "$result"
             exit 1
           }
-          printf '%s\n' "$result"
-          if printf '%s\n' "$result" | grep -Eqi 'Exception:|Error:|NOT_FOUND|PERMISSION_DENIED'; then
-            echo "::error::A execução remota retornou uma exceção."
-            exit 1
-          fi
-          printf '%s\n' "$result" | grep -q 'sent.*false' || {
-            echo "::error::Não foi possível comprovar sent:false."
-            exit 1
+          mkdir -p artifacts/keila
+          printf '%s' "$result" > clasp-result.json
+          unset result
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const payload = JSON.parse(fs.readFileSync('clasp-result.json', 'utf8') || '{}');
+          if (payload.error) throw new Error(payload.error.message || 'Apps Script retornou erro.');
+          const result = payload.response;
+          if (!result || result.ok !== true || result.sent !== false ||
+              result.hasProductionFlow !== true || result.entradasSaidasOnly !== true ||
+              result.individualDetailsExcluded !== true || !Array.isArray(result.files) ||
+              result.files.length !== 2) {
+            throw new Error('Retorno da homologação Keila incompleto ou sem confirmação sent:false.');
           }
-          printf '%s\n' "$result" | grep -qi 'pdf' || exit 1
-          printf '%s\n' "$result" | grep -qi 'xlsx' || exit 1
-          echo 'PDF e XLSX de homologação Keila confirmados sem envio de e-mail.' >> "$GITHUB_STEP_SUMMARY"
+          const allowed = new Set(['application/pdf',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+          let total = 0;
+          const manifest = [];
+          for (const file of result.files) {
+            if (!file || !allowed.has(file.type) || typeof file.base64 !== 'string' ||
+                !Number.isInteger(file.bytes) || file.bytes < 1) {
+              throw new Error('Anexo inválido no retorno da homologação.');
+            }
+            const name = path.basename(String(file.name || ''));
+            const expected = file.type === 'application/pdf' ? name.endsWith('.pdf') : name.endsWith('.xlsx');
+            if (!expected || !/^[A-Za-z0-9_.-]+$/.test(name)) throw new Error('Nome/extensão de anexo inválido.');
+            const bytes = Buffer.from(file.base64, 'base64');
+            if (bytes.length !== file.bytes) throw new Error('Tamanho do anexo diverge do retorno Apps Script.');
+            fs.writeFileSync(path.join('artifacts/keila', name), bytes, { flag: 'wx' });
+            total += bytes.length;
+            manifest.push({name, type:file.type, bytes:bytes.length});
+          }
+          if (manifest.filter(x=>x.name.endsWith('.pdf')).length !== 1 ||
+              manifest.filter(x=>x.name.endsWith('.xlsx')).length !== 1 ||
+              total > 18 * 1024 * 1024) throw new Error('Conjunto PDF/XLSX inválido ou acima de 18 MB.');
+          fs.writeFileSync('artifacts/keila/manifest.json', JSON.stringify({
+            ok:true, sent:false, files:manifest
+          }, null, 2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            'Homologação Keila executada sem envio. Arquivos disponibilizados para inspeção:\\n' +
+            manifest.map(x=>'- ' + x.name + ' (' + x.bytes + ' bytes)').join('\\n') + '\\n');
+          NODE
+      - name: Publicar anexos temporários para inspeção
+        uses: actions/upload-artifact@v6
+        with:
+          name: homologacao-keila-pdf-xlsx
+          path: artifacts/keila/
+          if-no-files-found: error
+          retention-days: 1
       - name: Apagar credencial temporaria
         if: always()
         run: rm -f "$HOME/.clasprc.json"

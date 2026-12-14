@@ -90,7 +90,7 @@ function arquemHomologarKeilaSemEnvio() {
   props.setProperties({
     ARQUEM_KEILA_FLOW_VALIDATED_AT:new Date().toISOString(),
     ARQUEM_KEILA_FLOW_VALIDATED_TEMPLATE_ID:props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID') || '',
-    ARQUEM_KEILA_FLOW_VALIDATED_VERSION:'arquem-8-keila-movements'
+    ARQUEM_KEILA_FLOW_VALIDATED_VERSION:'arquem-6-keila-flow-only'
   },false);
   return {ok:true,sent:false,productionReady:true,files:keila.files};
 }
@@ -155,7 +155,7 @@ function arquemCapacidadesAnexos_() {
     props.getProperty('ARQUEM_SECTIONS_VALIDATED_TEMPLATE_ID')===id &&
     Number.isFinite(sectionsAt) &&
     sectionsAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
-  return {sucesso:true,attachmentsVersion:'arquem-8-keila-movements',formats:['pdf','xlsx'],
+  return {sucesso:true,attachmentsVersion:'arquem-6-keila-flow-only',formats:['pdf','xlsx'],
     postCloseAdjustmentsSupported:ready&&props.getProperty('ARQUEM_TIMING_VALIDATED_VERSION')==='arquem-post-close-v1',
     sectionPermissionsSupported,
     csatNotesReady:ready &&
@@ -165,7 +165,7 @@ function arquemCapacidadesAnexos_() {
       Date.parse(props.getProperty('ARQUEM_CSAT_VALIDATED_AT')||'')>=DriveApp.getFileById(id).getLastUpdated().getTime(),
     paperTemplateConfigured:ready,
     keilaProductionReady:ready &&
-      props.getProperty('ARQUEM_KEILA_FLOW_VALIDATED_VERSION')==='arquem-8-keila-movements' &&
+      props.getProperty('ARQUEM_KEILA_FLOW_VALIDATED_VERSION')==='arquem-6-keila-flow-only' &&
       props.getProperty('ARQUEM_KEILA_FLOW_VALIDATED_TEMPLATE_ID')===id &&
       Number.isFinite(Date.parse(props.getProperty('ARQUEM_KEILA_FLOW_VALIDATED_AT')||'')) &&
       Date.parse(props.getProperty('ARQUEM_KEILA_FLOW_VALIDATED_AT')||'')>=DriveApp.getFileById(id).getLastUpdated().getTime()};
@@ -199,6 +199,10 @@ function arquemTesteKeilaSemEnvio() {
     ]},
     collaborators:[],daily:[],customers:[],activities:[],forecastVariances:[],tickets:[]
   };
+  const safePacket=arquemPrepararPacoteKeila_(packet);
+  if(Object.keys(safePacket.productionFlow).sort().join(',')!=='entered,exited' ||
+     JSON.stringify(safePacket).includes('101001') || JSON.stringify(safePacket).includes('Cliente demonstrativo'))
+    throw new Error('Keila: pacote ainda contém dados individuais de movimentação.');
   const attachments=arquemCreateReportAttachments_(packet);
   if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
   const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
@@ -206,9 +210,13 @@ function arquemTesteKeilaSemEnvio() {
   if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
     throw new Error('Homologação Keila: PDF ou Excel ausente/vazio.');
   const outcome={ok:true,sent:false,report:'Keila - Rastreabilidade da Produção',
-    hasProductionFlow:true,entradasSaidasOnly:true,
-    files:attachments.map(b=>({name:b.getName(),type:b.getContentType(),bytes:b.getBytes().length}))};
-  console.log(JSON.stringify(outcome));
+    hasProductionFlow:true,entradasSaidasOnly:true,individualDetailsExcluded:true,
+    files:attachments.map(b=>{
+      const bytes=b.getBytes();
+      return {name:b.getName(),type:b.getContentType(),bytes:bytes.length,
+        base64:Utilities.base64Encode(bytes)};
+    })};
+  console.log(JSON.stringify({...outcome,files:outcome.files.map(({base64,...meta})=>meta)}));
   return outcome;
 }
 
@@ -335,6 +343,19 @@ function arquemSanearPacote_(value) {
   }
   return value;
 }
+function arquemPrepararPacoteKeila_(packet) {
+  if(!packet || !packet.productionFlow) throw new Error('Fluxo da Keila ausente');
+  const entered=Number(packet.productionFlow.entered), exited=Number(packet.productionFlow.exited);
+  if(!Number.isSafeInteger(entered)||entered<0||!Number.isSafeInteger(exited)||exited<0)
+    throw new Error('Totais de entradas/saídas inválidos');
+  const safe=Object.assign({},packet);
+  safe.productionFlow={entered,exited};
+  safe.metrics={entered,exited};
+  ['collaborators','daily','tickets','customers','activities','forecastVariances',
+   'productionWorkload','productionQuality','csatRatings','timing'].forEach(k=>safe[k]=[]);
+  safe.reportSections={daily_detail:false,customers:false,activities:false};
+  return safe;
+}
 function arquemCreateReportAttachments_(packet) {
   if (!packet || packet.schema !== 'arquem-mail-v1') throw new Error('Pacote de relatório inválido');
   packet=arquemSanearPacote_(packet);
@@ -346,33 +367,7 @@ function arquemCreateReportAttachments_(packet) {
     if(permissions.customers===false)packet.customers=[];
     if(permissions.activities===false)packet.activities=[];
   }
-  if(packet.productionFlow){
-    // A Rastreabilidade agora exige todas as movimentações nos anexos, nunca somente os totais.
-    const flow=packet.productionFlow;
-    const movements=flow.movements;
-    if(!Array.isArray(movements) || movements.length>500)
-      throw new Error('Rastreabilidade: movimentações ausentes ou acima do limite de 500 por anexo');
-    const clean=movements.map(m=>{
-      const id=String(m.id||'');
-      if(!/^\d{1,12}$/.test(id) || !['entry','exit'].includes(m.direction))
-        throw new Error('Movimentação com chamado ou direção inválida');
-      const date=String(m.at||'');
-      if(!/^\d{4}-\d\d-\d\dT/.test(date)||!Number.isFinite(Date.parse(date)))
-        throw new Error('Movimentação com data/hora inválida');
-      const value=(x,n)=>String(x||'Não informado').slice(0,n);
-      return {id,direction:m.direction,at:date,subject:value(m.subject,240),
-        client:value(m.client,150),fromTeam:value(m.fromTeam,100),toTeam:value(m.toTeam,100),
-        responsible:value(m.responsible,120),actor:value(m.actor,120)};
-    });
-    const entries=new Set(clean.filter(m=>m.direction==='entry').map(m=>m.id)).size;
-    const exits=new Set(clean.filter(m=>m.direction==='exit').map(m=>m.id)).size;
-    if(entries!==(Number(flow.entered)||0)||exits!==(Number(flow.exited)||0))
-      throw new Error('Totais de rastreabilidade não conferem com o detalhamento');
-    packet.productionFlow={entered:entries,exited:exits,movements:clean};
-    packet.metrics={entered:entries,exited:exits};
-    ['productionWorkload','productionQuality','collaborators','daily','tickets',
-     'customers','activities','forecastVariances'].forEach(key=>{packet[key]=[];});
-  }
+  if(packet.productionFlow) packet=arquemPrepararPacoteKeila_(packet);
   const title = String(packet.title || 'Relatório gerencial').slice(0,120);
   const from = String(packet.from || ''), to = String(packet.to || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) ||
@@ -466,33 +461,20 @@ function arquemPdf_(p, keep) {
   arquemAddHeading_(body,'Resumo executivo');
   if(p.productionFlow){
     const flow=p.productionFlow;
+    // Uma única tabela, com os dois totais, evita duplicidade visual no resumo.
     arquemEstilizarTabelaPdf_(body.appendTable([
       ['ENTRADAS','SAÍDAS'],
       [String(Number(flow.entered)||0),String(Number(flow.exited)||0)]
     ]));
-    const movements=flow.movements||[];
-    const dateBR=(s)=>Utilities.formatDate(new Date(s),'America/Sao_Paulo','dd/MM/yyyy HH:mm');
-    const addSection=(direction,title)=>{
-      const items=movements.filter(m=>m.direction===direction);
-      arquemAddHeading_(body,title);
-      body.appendParagraph(items.length+' movimentações · '+
-        new Set(items.map(m=>m.id)).size+' chamados distintos.');
-      const rows=[['Chamado / data','Assunto / cliente','Setores e responsáveis']];
-      items.forEach(m=>rows.push([
-        '#'+m.id+'\n'+dateBR(m.at),
-        m.subject+'\nCliente: '+m.client,
-        'Origem: '+m.fromTeam+'\nDestino: '+m.toTeam+
-        '\nResponsável: '+m.responsible+'\nMovimentado por: '+m.actor
-      ]));
-      if(!items.length)rows.push(['—','Nenhuma movimentação','—']);
-      const table=body.appendTable(rows);
-      arquemEstilizarTabelaPdf_(table);
-      items.forEach((m,i)=>table.getCell(i+1,0).editAsText()
-        .setLinkUrl(0,m.id.length+1,'https://arquem.movidesk.com/Ticket/Edit/'+m.id));
-    };
-    addSection('entry','Entradas na Produção — chamados detalhados');
-    addSection('exit','Saídas da Produção — chamados detalhados');
-    body.appendParagraph('Entradas e saídas são transferências identificadas no histórico do Movidesk. Encerramentos não contam como saídas.');
+    const chartData=Charts.newDataTable()
+      .addColumn(Charts.ColumnType.STRING,'Fluxo')
+      .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
+      .addRow(['Entradas',Number(flow.entered)||0])
+      .addRow(['Saídas',Number(flow.exited)||0]).build();
+    const chart=Charts.newBarChart().setDataTable(chartData)
+      .setDimensions(560,260).setTitle('Entradas x Saídas da Produção')
+      .setLegendPosition(Charts.Position.NONE).build();
+    body.appendImage(chart.getAs('image/png'));
     doc.saveAndClose();
     return DriveApp.getFileById(file.getId()).getAs(MimeType.PDF);
   }else{
@@ -630,6 +612,12 @@ function arquemXlsx_(p, keep) {
       .setOption('title','Entradas x Saídas da Produção')
       .setOption('legend',{position:'none'}).build();
     first.insertChart(chart);
+    SpreadsheetApp.flush();
+    const exportUrl='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(ss.getId())+
+      '/export?mimeType='+encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const exportResponse=UrlFetchApp.fetch(exportUrl,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+    if(exportResponse.getResponseCode()!==200)throw new Error('Exportação XLSX Keila falhou: HTTP '+exportResponse.getResponseCode());
+    return exportResponse.getBlob().setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
   if(p.productionFlow){
     const flow=p.productionFlow;
