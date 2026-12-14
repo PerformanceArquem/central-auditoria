@@ -991,3 +991,59 @@ function arquemSheet_(sh,headers,rows){
 }
 
 
+
+
+/**
+ * Monta o resumo executivo HTML para o corpo do e-mail.
+ * Recebe o mesmo pacote real usado na geração de PDF/XLSX.
+ * Links dos anexos são opcionais; os arquivos continuam anexados ao e-mail.
+ */
+function arquemEmailHtmlExecutivo_(packet, links) {
+  const p=arquemSanearPacote_(packet||{});
+  const l=links||{};
+  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8';
+  const esc=function(v){
+    return String(v===null||v===undefined?'':v).replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  };
+  const cards=arquemMetricasExecutivas_(p);
+  const cardHtml=cards.map(function(x){
+    return '<td style="padding:6px;width:25%;vertical-align:top"><div style="background:'+navy+
+      ';color:#fff;padding:10px 8px;text-align:center;font:700 11px Arial,sans-serif">'+esc(x[0])+
+      '</div><div style="background:'+pale+';color:'+blue+
+      ';padding:15px 8px;text-align:center;font:700 20px Arial,sans-serif">'+esc(x[1])+
+      '</div></td>';
+  }).join('');
+  const highlights=[];
+  if(p.productionFlow){
+    highlights.push('Entradas no período: '+esc(p.productionFlow.entered));
+    highlights.push('Saídas no período: '+esc(p.productionFlow.exited));
+  }
+  (Array.isArray(p.recommendations)?p.recommendations:[]).slice(0,5).forEach(function(x){
+    highlights.push(esc(x.text||x));
+  });
+  const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
+    highlights.map(x=>'<li style="padding:3px 0">'+x+'</li>').join('')+'</ul>':
+    '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
+  const actions=[];
+  if(l.pdfUrl)actions.push('<a href="'+esc(l.pdfUrl)+'" style="display:inline-block;background:'+blue+
+    ';color:#fff;text-decoration:none;padding:11px 16px;border-radius:4px;margin:4px">Abrir PDF</a>');
+  if(l.xlsxUrl)actions.push('<a href="'+esc(l.xlsxUrl)+'" style="display:inline-block;background:'+teal+
+    ';color:#fff;text-decoration:none;padding:11px 16px;border-radius:4px;margin:4px">Abrir Excel</a>');
+  const caveat=(p.partial||p.historicalIncomplete)?
+    '<p style="background:#FFF4D6;color:#805B00;padding:10px"><b>Atenção:</b> existem limitações de cobertura ou sincronização no período.</p>':'';
+  return '<!doctype html><html><body style="margin:0;padding:20px;background:#F3F6FA">'+
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:760px;margin:auto;background:#fff;border-collapse:collapse">'+
+    '<tr><td style="background:'+navy+';padding:20px 24px;text-align:center;color:#fff;font:700 13px Arial,sans-serif;letter-spacing:1px">ARQUEM SISTEMAS | CENTRAL DE AUDITORIA</td></tr>'+
+    '<tr><td style="padding:22px 24px 8px"><div style="font:700 23px Arial,sans-serif;color:'+navy+'">'+
+    esc(p.title||'Relatório Executivo de Auditoria')+'</div><div style="padding-top:8px;color:#52677D;font:13px Arial,sans-serif">Período: '+
+    esc(p.from)+' a '+esc(p.to)+'</div></td></tr>'+
+    '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
+    cardHtml+'</tr></table></td></tr>'+
+    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif"><h3 style="color:'+blue+'">Destaques do período</h3>'+
+    caveat+list+'</td></tr>'+
+    (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
+    '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
+    '</table></body></html>';
+}
