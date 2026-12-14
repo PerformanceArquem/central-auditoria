@@ -1047,3 +1047,33 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
     '</table></body></html>';
 }
+
+
+/** Teste isolado do HTML executivo; usa somente dados fictícios e não envia mensagens. */
+function arquemTesteEmailHtmlExecutivoSemEnvio() {
+  const sample={
+    title:'Relatório de Homologação',
+    from:'2026-11-02',to:'2026-11-08',
+    metrics:{minutes:120,appointments:4,tickets:3},
+    customers:[{name:'Cliente <teste>',minutes:60},{name:'Cliente B',minutes:60}],
+    recommendations:['Revisar a fila prioritária']
+  };
+  const html=arquemEmailHtmlExecutivo_(sample,{
+    pdfUrl:'https://example.invalid/relatorio.pdf',
+    xlsxUrl:'https://example.invalid/relatorio.xlsx'
+  });
+  const checks={
+    hasBrand:html.indexOf('ARQUEM SISTEMAS')>=0,
+    hasTitle:html.indexOf('Relatório de Homologação')>=0,
+    hasPeriod:html.indexOf('2026-11-02')>=0&&html.indexOf('2026-11-08')>=0,
+    hasCards:html.indexOf('HORAS APONTADAS')>=0&&html.indexOf('APONTAMENTOS')>=0,
+    escapesHtml:html.indexOf('Cliente &lt;teste&gt;')>=0,
+    hasPdfLink:html.indexOf('Abrir PDF')>=0,
+    hasExcelLink:html.indexOf('Abrir Excel')>=0
+  };
+  const failed=Object.keys(checks).filter(function(k){return !checks[k];});
+  const result={ok:failed.length===0,sent:false,checks:checks,failed:failed};
+  console.log(JSON.stringify(result));
+  if(failed.length)throw new Error('Falha no teste do HTML executivo: '+failed.join(', '));
+  return result;
+}
