@@ -10,6 +10,8 @@ Deno.test('Keila: somente rastreabilidade de entradas e saídas',()=>{
   check(text.includes('entradas: 14')&&text.includes('saídas: 9'),'Text must include both counts');
   check(html.includes('entradas')&&html.includes('saídas'),'Email must include chart labels');
   check(report.packet.productionFlow.entered===14 && report.packet.productionFlow.exited===9,'Packet counts must match');
+  check(Object.keys(report.packet.productionFlow).sort().join(',')==='entered,exited','Attachment packet must contain counts only');
+  check(!('movements' in report.packet.productionFlow),'Individual movement list must never reach Apps Script');
   for(const forbidden of ['horas','apontamentos','colaborador','qualidade','csat','avaliaç','média','notas','responsável','origem','destino','movimentaç','productionworkload','productionquality','tickets":[{']){
     check(![text,html,packet].some(p=>p.includes(forbidden)),'Disallowed Keila content: '+forbidden);
   }
