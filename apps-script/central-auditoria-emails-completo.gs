@@ -24,7 +24,7 @@ function doPost(e) {
     const html = String(dados.html || '');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Destinatário inválido');
     if (!assunto || !texto) throw new Error('Relatório incompleto');
-    if (texto.length > 50000 || html.length > 200000) throw new Error('Relatório muito extenso');
+    if (texto.length > 50000) throw new Error('Relatório muito extenso');
     if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de envio atingido');
 
     let anexos = [];
@@ -42,9 +42,11 @@ function doPost(e) {
         throw new Error('É necessário gerar PDF e Excel');
       }
     }
+    const htmlFinal = arquemPrepararHtmlEmail_(dados);
+    if (htmlFinal.length > 200000) throw new Error('Relatório muito extenso');
     MailApp.sendEmail({
       to: email, subject: assunto, body: texto, name:'Central de Auditoria',
-      ...(html ? {htmlBody: html} : {}),
+      ...(htmlFinal ? {htmlBody: htmlFinal} : {}),
       ...(anexos.length ? {attachments: anexos} : {})
     });
     return resposta({sucesso:true,anexos:anexos.length});
@@ -53,6 +55,42 @@ function doPost(e) {
     return resposta({sucesso:false,erro:'Não foi possível processar a solicitação.'});
   }
 }
+/**
+ * Resolve o HTML do e-mail sem alterar destinatário, assunto ou texto.
+ * Mantém HTML explícito do backend; gera o resumo executivo apenas quando
+ * o pacote estruturado de relatório está presente.
+ */
+function arquemPrepararHtmlEmail_(dados) {
+  const informado=String(dados && dados.html || '');
+  if(informado) return informado;
+  if(!dados || dados.reportData === undefined) return '';
+  if(typeof arquemEmailHtmlExecutivo_ !== 'function')
+    throw new Error('Modelo HTML executivo indisponível; envio interrompido.');
+  return String(arquemEmailHtmlExecutivo_(dados.reportData,dados.reportLinks||{}));
+}
+
+/** Teste unitário da integração HTML, sem MailApp e sem envio. */
+function arquemTesteIntegracaoHtmlEmailSemEnvio() {
+  const reportData={
+    schema:'arquem-mail-v1',title:'Homologação HTML',from:'2026-12-01',to:'2026-12-04',
+    metrics:{minutes:60,appointments:2,tickets:1}
+  };
+  const explicit=arquemPrepararHtmlEmail_({html:'<p>HTML existente</p>',reportData:reportData});
+  const generated=arquemPrepararHtmlEmail_({reportData:reportData});
+  const empty=arquemPrepararHtmlEmail_({texto:'mensagem simples'});
+  const checks={
+    preservesExistingHtml:explicit==='<p>HTML existente</p>',
+    generatesExecutiveHtml:generated.indexOf('ARQUEM SISTEMAS')>=0 &&
+      generated.indexOf('Homologação HTML')>=0,
+    keepsLegacyWithoutReportData:empty===''
+  };
+  const failed=Object.keys(checks).filter(k=>!checks[k]);
+  const result={ok:failed.length===0,sent:false,checks:checks,failed:failed};
+  console.log(JSON.stringify(result));
+  if(failed.length)throw new Error('Falha na integração HTML: '+failed.join(', '));
+  return result;
+}
+
 function resposta(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
