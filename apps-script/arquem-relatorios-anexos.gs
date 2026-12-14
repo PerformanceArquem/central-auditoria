@@ -440,6 +440,163 @@ function arquemEstilizarTabelaPdf_(table) {
   }
   return table;
 }
+/**
+ * Camada visual executiva ARQUEM — PDF e Excel.
+ * Usa exclusivamente métricas presentes no pacote; não cria indicadores,
+ * faixas de risco, responsáveis ou prazos que não tenham vindo da origem.
+ */
+function arquemMetricasExecutivas_(p) {
+  const m=p.metrics||{};
+  if(p.productionFlow){
+    const e=Number(p.productionFlow.entered)||0, s=Number(p.productionFlow.exited)||0;
+    return [
+      ['ENTRADAS',String(e)],['SAÍDAS',String(s)],
+      ['SALDO DO PERÍODO',String(e-s)],['PERÍODO',String(p.from||'')+' a '+String(p.to||'')]
+    ];
+  }
+  const hours=Number(m.minutes)||0;
+  const quality=Array.isArray(p.productionQuality)?p.productionQuality:[];
+  const ratings=quality.reduce((n,x)=>n+(Number(x.ratings)||0),0);
+  const excellent=quality.reduce((n,x)=>n+(Number(x.excellent)||0),0);
+  return [
+    ['HORAS APONTADAS',arquemH_(hours)],
+    ['APONTAMENTOS',String(Number(m.appointments)||0)],
+    ['CHAMADOS TRABALHADOS',String(Number(m.tickets)||0)],
+    ['COLABORADORES',String((p.collaborators||quality).length)]
+  ];
+}
+function arquemAddExecutivePdfOverview_(body,p) {
+  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8', amber='#F2A900';
+  const title=body.appendParagraph('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
+  title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  title.editAsText().setBold(true).setFontSize(10).setForegroundColor(teal);
+  const heading=body.appendParagraph(String(p.title||'Relatório Executivo de Auditoria'));
+  heading.setHeading(DocumentApp.ParagraphHeading.TITLE);
+  heading.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  heading.editAsText().setBold(true).setFontSize(22).setForegroundColor(navy);
+  const period=body.appendParagraph('PERÍODO  '+String(p.from||'')+'  A  '+String(p.to||'')+
+    (p.partial?'   •   DADOS PARCIAIS':''));
+  period.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  period.editAsText().setFontSize(10).setForegroundColor('#52677D');
+  const cards=arquemMetricasExecutivas_(p);
+  const table=body.appendTable([cards.map(x=>x[0]),cards.map(x=>x[1])]);
+  for(let r=0;r<2;r++)for(let c=0;c<cards.length;c++){
+    const cell=table.getCell(r,c);
+    cell.setBackgroundColor(r===0?navy:pale);
+    const tx=cell.editAsText();
+    tx.setFontSize(r===0?8:15).setBold(true).setForegroundColor(r===0?'#FFFFFF':blue);
+    cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+  }
+  body.appendParagraph('');
+  if(p.partial||p.historicalIncomplete){
+    const note=body.appendParagraph('ATENÇÃO  •  Há limitações de cobertura ou sincronização neste período; interpretar os resultados conforme as observações metodológicas.');
+    note.editAsText().setBold(true).setForegroundColor(amber);
+  }
+  let chartData=null, chartTitle='';
+  if(p.productionFlow){
+    chartTitle='Entradas x Saídas da Produção';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Fluxo')
+      .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
+      .addRow(['Entradas',Number(p.productionFlow.entered)||0])
+      .addRow(['Saídas',Number(p.productionFlow.exited)||0]).build();
+  } else if((p.customers||[]).length>1){
+    chartTitle='Distribuição de horas por empresa';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Empresa')
+      .addColumn(Charts.ColumnType.NUMBER,'Horas');
+    p.customers.slice(0,8).forEach(x=>chartData.addRow([String(x.name||'Empresa'),Number(x.minutes||0)/60]));
+    chartData=chartData.build();
+  } else if((p.activities||[]).length>1){
+    chartTitle='Distribuição de horas por atividade';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Atividade')
+      .addColumn(Charts.ColumnType.NUMBER,'Horas');
+    p.activities.slice(0,8).forEach(x=>chartData.addRow([String(x.name||'Atividade'),Number(x.minutes||0)/60]));
+    chartData=chartData.build();
+  }
+  if(chartData){
+    const chart=Charts.newBarChart().setDataTable(chartData).setDimensions(560,245)
+      .setTitle(chartTitle).setLegendPosition(Charts.Position.NONE).build();
+    body.appendImage(chart.getAs('image/png'));
+  }
+  body.appendHorizontalRule();
+  const section=body.appendParagraph('VISÃO EXECUTIVA E DETALHAMENTO');
+  section.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+  section.editAsText().setForegroundColor(navy).setBold(true);
+}
+function arquemAddExecutiveExcelDashboard_(ss,p) {
+  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8', white='#FFFFFF';
+  const sh=ss.insertSheet('Painel Executivo',0);
+  sh.setHiddenGridlines(true);
+  sh.setColumnWidths(1,8,125);
+  sh.setColumnWidth(1,190);
+  sh.setColumnWidth(2,150);
+  sh.getRange('A1:H1').merge().setValue('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
+  sh.getRange('A1:H1').setBackground(navy).setFontColor(white).setFontWeight('bold').setFontSize(12)
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.setRowHeight(1,30);
+  sh.getRange('A2:H2').merge().setValue(String(p.title||'Relatório Executivo de Auditoria'));
+  sh.getRange('A2:H2').setBackground(blue).setFontColor(white).setFontWeight('bold').setFontSize(18)
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.setRowHeight(2,42);
+  sh.getRange('A3:H3').merge().setValue('Período: '+String(p.from||'')+' a '+String(p.to||'')+
+    (p.partial?'  |  DADOS PARCIAIS':''));
+  sh.getRange('A3:H3').setBackground(pale).setFontColor(blue).setFontSize(10)
+    .setHorizontalAlignment('center');
+  const cards=arquemMetricasExecutivas_(p);
+  cards.forEach((card,i)=>{
+    const col=1+i*2;
+    sh.getRange(5,col,1,2).merge().setValue(card[0]);
+    sh.getRange(6,col,2,2).merge().setValue(card[1]);
+    sh.getRange(5,col,1,2).setBackground(navy).setFontColor(white).setFontWeight('bold')
+      .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
+    sh.getRange(6,col,2,2).setBackground(i%2?teal:blue).setFontColor(white).setFontWeight('bold')
+      .setFontSize(18).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  });
+  sh.setRowHeights(5,1,28);sh.setRowHeights(6,2,26);
+  sh.getRange('A9:H9').merge().setValue('INDICADORES E DISTRIBUIÇÃO');
+  sh.getRange('A9:H9').setBackground(navy).setFontColor(white).setFontWeight('bold');
+  let rows=[], chartRange=null, chartTitle='';
+  if(p.productionFlow){
+    rows=[['Fluxo','Quantidade'],['Entradas',Number(p.productionFlow.entered)||0],['Saídas',Number(p.productionFlow.exited)||0]];
+    chartTitle='Entradas x Saídas da Produção';
+  } else if((p.customers||[]).length){
+    rows=[['Empresa','Horas'],...p.customers.slice(0,12).map(x=>[String(x.name||''),Number(x.minutes||0)/60])];
+    chartTitle='Horas por empresa';
+  } else if((p.activities||[]).length){
+    rows=[['Atividade','Horas'],...p.activities.slice(0,12).map(x=>[String(x.name||''),Number(x.minutes||0)/60])];
+    chartTitle='Horas por atividade';
+  }
+  if(rows.length){
+    sh.getRange(11,1,rows.length,2).setValues(rows);
+    sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
+    if(rows.length>1){
+      const chart=sh.newChart().setChartType(Charts.ChartType.BAR)
+        .addRange(sh.getRange(11,1,rows.length,2)).setPosition(11,4,0,0)
+        .setOption('title',chartTitle).setOption('legend',{position:'none'})
+        .setOption('colors',[teal]).build();
+      sh.insertChart(chart);
+    }
+  }
+  let row=15;
+  if(p.riskMatrix && Array.isArray(p.riskMatrix) && p.riskMatrix.length){
+    sh.getRange(row,1,1,8).merge().setValue('MATRIZ DE RISCOS');
+    sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
+    const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
+      ...p.riskMatrix.slice(0,30).map(x=>[x.risk,x.probability,x.impact,x.level,x.evidence,x.action,x.owner,x.dueDate])];
+    sh.getRange(row,1,riskRows.length,8).setValues(riskRows);
+    sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');row+=riskRows.length+1;
+  }
+  if(p.actionPlan && Array.isArray(p.actionPlan) && p.actionPlan.length){
+    sh.getRange(row,1,1,8).merge().setValue('PLANO DE AÇÃO');
+    sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
+    const actions=[['Ação','Prioridade','Responsável','Prazo','Status','Evidência','Resultado esperado','Observações'],
+      ...p.actionPlan.slice(0,50).map(x=>[x.action,x.priority,x.owner,x.dueDate,x.status,x.evidence,x.expectedResult,x.notes])];
+    sh.getRange(row,1,actions.length,8).setValues(actions);
+    sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');
+  }
+  sh.getRange('A1:H40').setVerticalAlignment('middle').setWrap(true);
+  sh.setFrozenRows(3);
+}
+
 function arquemPdf_(p, keep) {
   const prop=PropertiesService.getScriptProperties().getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID');
   let file;
@@ -457,6 +614,7 @@ function arquemPdf_(p, keep) {
   arquemAddHeading_(body,p.title,DocumentApp.ParagraphHeading.HEADING1);
   body.appendParagraph('Referência: '+p.from+' a '+p.to+
     (p.partial?'  |  DADOS PARCIAIS — sincronização em andamento':''));
+  arquemAddExecutivePdfOverview_(body,p);
   const m=p.metrics||{};
   arquemAddHeading_(body,'Resumo executivo');
   if(p.productionFlow){
@@ -593,6 +751,7 @@ function arquemXlsx_(p, keep) {
   const ss=SpreadsheetApp.create('ARQUEM_planilha_temporaria_'+Date.now());
   keep.push(ss.getId());
   const first=ss.getSheets()[0]; first.setName('Resumo');
+  arquemAddExecutiveExcelDashboard_(ss,p);
   arquemSheet_(first,
     ['Indicador','Resultado'],
     (p.productionFlow?[
@@ -800,7 +959,7 @@ function arquemCreateSheet_(ss,title,headers,rows){
 function arquemSheet_(sh,headers,rows){
   const head=headers.map(arquemCell_);
   sh.getRange(1,1,1,head.length).setValues([head]);
-  sh.getRange(1,1,1,head.length).setBackground('#173b65')
+  sh.getRange(1,1,1,head.length).setBackground('#082B55')
     .setFontColor('#ffffff').setFontWeight('bold').setFontSize(11);
   sh.setRowHeight(1,34);
   sh.setHiddenGridlines(true);
@@ -809,7 +968,7 @@ function arquemSheet_(sh,headers,rows){
     const data=rows.map(r=>headers.map((_,i)=>typeof r[i]==='number'?r[i]:arquemCell_(r[i])));
     sh.getRange(2,1,data.length,headers.length).setValues(data);
     sh.getRange(2,1,data.length,headers.length)
-      .setBackgrounds(data.map((_,i)=>Array(headers.length).fill(i%2===0?'#f2f6fc':'#ffffff')))
+      .setBackgrounds(data.map((_,i)=>Array(headers.length).fill(i%2===0?'#EAF2F8':'#ffffff')))
       .setVerticalAlignment('middle').setFontSize(10);
     // Filtros para localizar chamados, setores, colaboradores e atividades rapidamente.
     sh.getRange(1,1,data.length+1,headers.length).createFilter();
