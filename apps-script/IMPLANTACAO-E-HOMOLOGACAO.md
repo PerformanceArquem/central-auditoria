@@ -17,18 +17,18 @@ Atualizar o gerador de anexos **sem modificar a autenticação, segredos, URL p�
 5. Executar **sem envio** no editor, na ordem:
    - `arquemValidarPublicacaoSemEnvio()`
    - `arquemHomologarSecoesSemEnvio()`
-   - `arquemHomologarKeilaSemEnvio()` — deve retornar 2 anexos, com exemplos de movimentações
+   - `arquemHomologarKeilaSemEnvio()` — deve retornar 2 anexos, com dados fictícios de totais, sem movimentações individuais
    - `arquemHomologarCSATSemEnvio()` — deve retornar 2 anexos e classificar nota **8** como positiva.
-6. Conferir se `arquemCapacidadesAnexos_()` retorna `paperTemplateConfigured: true`, `keilaProductionReady: true` e `csatNotesReady: true`. A versão de Rastreabilidade exigida pelo backend é **arquem-8-keila-movements**.
+6. Conferir se `arquemCapacidadesAnexos_()` retorna `paperTemplateConfigured: true`, `keilaProductionReady: true` e `csatNotesReady: true`. A versão de Rastreabilidade exigida pelo backend é **arquem-6-keila-flow-only**.
 7. Implantar uma **nova versão da implantação existente** (e não uma URL separada), preservando o acesso já autorizado. Depois consultar a ação de leitura `attachment_probe` no backend; ela não envia mensagens.
-8. Testar geração e conteúdo dos PDF/XLSX com dados **fictícios** antes de autorizar disparo real. Validar: páginas e tabelas da Produção, abas Resumo/Entradas/Saídas/Movimentações, links; abas CSAT - Notas e notas 8–10.
+8. Testar geração e conteúdo dos PDF/XLSX com dados **fictícios** antes de autorizar disparo real. Validar: páginas e tabelas da Produção, aba Resumo única, dois totais e gráfico; sem linhas de chamados; abas CSAT - Notas e notas 8–10.
 9. Só depois, validar um envio de e-mail **expressamente autorizado**, com proteção por período e destinatário, sem reenvio automático de mensagens antigas.
 
 ## Regras operacionais
 - Envio matinal em **lotes de até 2 relatórios**, entre 08h45 e 08h59, segunda–sexta, exceto feriados cadastrados.
 - Relatórios diários tomam o último dia útil como referência. O trabalho de fins de semana/feriados deve continuar discriminado, sem criar jornada obrigatória.
 - CSAT positivo: notas 8, 9 e 10; negativas: 1–7. Carla e Kassio recebem CSAT do Suporte e o detalhamento de avaliações disponibilizado pela origem.
-- Rastreabilidade da Keila: entradas e saídas com cada movimentação, sem métricas de Qualidade/CSAT nesse relatório.
+- Rastreabilidade da Keila: somente totais de entradas e saídas e gráfico comparativo; nenhuma movimentação, chamado, cliente ou colaborador nos anexos.
 - O parcial da equipe às 12h é uma rotina separada.
 
 ## Restrições
