@@ -1,5 +1,13 @@
 name: Homologar PDF e Excel real da Keila sem email
 on:
+  pull_request:
+    branches:
+      - feature/gestao-liberacao-relatorios
+    paths:
+      - '.github/workflows/test-keila-real.yml'
+      - 'apps-script/arquem-relatorios-anexos.gs'
+      - 'supabase/functions/audit-email-dispatch/production-flow-keila.ts'
+      - 'supabase/functions/audit-email-dispatch/production-flow-keila_test.ts'
   workflow_dispatch:
 permissions:
   contents: read
