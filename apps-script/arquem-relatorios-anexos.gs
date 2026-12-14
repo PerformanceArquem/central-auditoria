@@ -462,7 +462,7 @@ function arquemMetricasExecutivas_(p) {
     ['HORAS APONTADAS',arquemH_(hours)],
     ['APONTAMENTOS',String(Number(m.appointments)||0)],
     ['CHAMADOS TRABALHADOS',String(Number(m.tickets)||0)],
-    ['COLABORADORES',String((p.collaborators||quality).length)]
+    ['COLABORADORES',String((Array.isArray(p.collaborators)&&p.collaborators.length?p.collaborators:quality).length)]
   ];
 }
 function arquemAddExecutivePdfOverview_(body,p) {
@@ -493,13 +493,7 @@ function arquemAddExecutivePdfOverview_(body,p) {
     note.editAsText().setBold(true).setForegroundColor(amber);
   }
   let chartData=null, chartTitle='';
-  if(p.productionFlow){
-    chartTitle='Entradas x Saídas da Produção';
-    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Fluxo')
-      .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
-      .addRow(['Entradas',Number(p.productionFlow.entered)||0])
-      .addRow(['Saídas',Number(p.productionFlow.exited)||0]).build();
-  } else if((p.customers||[]).length>1){
+  if((p.customers||[]).length>1){
     chartTitle='Distribuição de horas por empresa';
     chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Empresa')
       .addColumn(Charts.ColumnType.NUMBER,'Horas');
@@ -516,6 +510,25 @@ function arquemAddExecutivePdfOverview_(body,p) {
     const chart=Charts.newBarChart().setDataTable(chartData).setDimensions(560,245)
       .setTitle(chartTitle).setLegendPosition(Charts.Position.NONE).build();
     body.appendImage(chart.getAs('image/png'));
+  }
+  if(Array.isArray(p.riskMatrix)&&p.riskMatrix.length){
+    arquemAddHeading_(body,'Matriz de riscos');
+    const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
+      ...p.riskMatrix.slice(0,30).map(x=>[String(x.risk||''),String(x.probability||''),
+        String(x.impact||''),String(x.level||''),String(x.evidence||''),String(x.action||''),
+        String(x.owner||''),String(x.dueDate||'')])];
+    arquemEstilizarTabelaPdf_(body.appendTable(riskRows));
+  }
+  if(Array.isArray(p.actionPlan)&&p.actionPlan.length){
+    arquemAddHeading_(body,'Plano de ação');
+    const actionRows=[['Ação','Prioridade','Responsável','Prazo','Status','Resultado esperado'],
+      ...p.actionPlan.slice(0,50).map(x=>[String(x.action||''),String(x.priority||''),
+        String(x.owner||''),String(x.dueDate||''),String(x.status||''),String(x.expectedResult||'')])];
+    arquemEstilizarTabelaPdf_(body.appendTable(actionRows));
+  }
+  if(Array.isArray(p.recommendations)&&p.recommendations.length){
+    arquemAddHeading_(body,'Análise e recomendações');
+    p.recommendations.slice(0,12).forEach(x=>body.appendListItem(String(x.text||x)));
   }
   body.appendHorizontalRule();
   const section=body.appendParagraph('VISÃO EXECUTIVA E DETALHAMENTO');
@@ -611,9 +624,6 @@ function arquemPdf_(p, keep) {
     body.appendParagraph('CENTRAL DE AUDITORIA  |  RELATÓRIO GERENCIAL').editAsText().setForegroundColor('#218c89');
     body.appendHorizontalRule();
   }
-  arquemAddHeading_(body,p.title,DocumentApp.ParagraphHeading.HEADING1);
-  body.appendParagraph('Referência: '+p.from+' a '+p.to+
-    (p.partial?'  |  DADOS PARCIAIS — sincronização em andamento':''));
   arquemAddExecutivePdfOverview_(body,p);
   const m=p.metrics||{};
   arquemAddHeading_(body,'Resumo executivo');
