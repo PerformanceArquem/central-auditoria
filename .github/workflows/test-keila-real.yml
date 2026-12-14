@@ -38,10 +38,12 @@ jobs:
             exit 1
           }
           mkdir -p artifacts/keila
-          CLASP_RESULT_JSON="$result" node <<'NODE'
+          printf '%s' "$result" > clasp-result.json
+          unset result
+          node <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');
-          const payload = JSON.parse(process.env.CLASP_RESULT_JSON || '{}');
+          const payload = JSON.parse(fs.readFileSync('clasp-result.json', 'utf8') || '{}');
           if (payload.error) throw new Error(payload.error.message || 'Apps Script retornou erro.');
           const result = payload.response;
           if (!result || result.ok !== true || result.sent !== false ||
