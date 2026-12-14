@@ -457,13 +457,10 @@ function arquemPdf_(p, keep) {
   arquemAddHeading_(body,'Resumo executivo');
   if(p.productionFlow){
     const flow=p.productionFlow;
+    // Uma única tabela, com os dois totais, evita duplicidade visual no resumo.
     arquemEstilizarTabelaPdf_(body.appendTable([
       ['ENTRADAS','SAÍDAS'],
       [String(Number(flow.entered)||0),String(Number(flow.exited)||0)]
-    ]));
-    arquemEstilizarTabelaPdf_(body.appendTable([
-      ['INDICADOR','TOTAL'],['ENTRADAS',String(Number(flow.entered)||0)],
-      ['SAÍDAS',String(Number(flow.exited)||0)]
     ]));
     const chartData=Charts.newDataTable()
       .addColumn(Charts.ColumnType.STRING,'Fluxo')
