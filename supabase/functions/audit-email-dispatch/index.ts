@@ -1252,6 +1252,10 @@ async function manualOfficial(payload: R) {
     reportSections:reportSectionFlags(rec),
     metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
     directionOverview:overview.metrics,forecastPreview:forecast.rows,
+    // Pacote estruturado para homologação de anexos: somente leitura, sem fila,
+    // sem registro de disparo e sem chamada a sendMail/Gmail.
+    reportData:reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows,quality),
+    sent:false,
     // Até cinco exemplos por categoria para conferência sem expor todos os dados.
     ticketPreview:tickets.preview
   });
