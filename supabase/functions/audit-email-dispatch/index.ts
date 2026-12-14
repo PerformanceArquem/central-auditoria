@@ -1246,19 +1246,36 @@ async function manualOfficial(payload: R) {
   // Mesmo com zero apontamentos, o teste manual verifica o envio e informa a ausencia no corpo.
   const partial = !checkpoint.completed || !coverage.ready;
   const empty = !report.metrics.appointments;
-  // Prévia de auditoria não cria disparos, não acessa o Gmail e não muda agendamentos.
-  if (previewOnly) return json({ok:true,preview:true,release:RELEASE_ID,
-    recipient:target,kind,from,to,partial,empty,
-    reportSections:reportSectionFlags(rec),
-    metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
-    directionOverview:overview.metrics,forecastPreview:forecast.rows,
-    // Pacote estruturado para homologação de anexos: somente leitura, sem fila,
-    // sem registro de disparo e sem chamada a sendMail/Gmail.
-    reportData:reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows,quality),
-    sent:false,
-    // Até cinco exemplos por categoria para conferência sem expor todos os dados.
-    ticketPreview:tickets.preview
-  });
+  // Prévia de auditoria não cria disparos nem altera agendamentos.
+  if (previewOnly) {
+    const packet=reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows,quality);
+    let attachmentPreview=null;
+    // Opcional: gerar os dois arquivos reais no Apps Script, em pasta privada,
+    // usando uma ação própria que não passa pelo fluxo de envio.
+    if (payload.generateAttachments === true) {
+      if (!E('GMAIL_MAIL_SECRET')) return json({ok:false,error:'Segredo do gerador de anexos não configurado'},503);
+      const endpoint=validUrl();
+      const generated=await fetch(endpoint,{
+        method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'attachments_preview',previewOnly:true,reportData:packet}),
+        signal:AbortSignal.timeout(60000)
+      });
+      if(!generated.ok) return json({ok:false,error:'Gerador de anexos indisponível (HTTP '+generated.status+')'},502);
+      const result=await generated.json().catch(()=>null) as R|null;
+      if(result?.ok!==true || result?.sent!==false || !Array.isArray(result.files) || result.files.length!==2)
+        return json({ok:false,error:'A geração sem envio não confirmou PDF e Excel'},502);
+      attachmentPreview=result;
+    }
+    return json({ok:true,preview:true,release:RELEASE_ID,
+      recipient:target,kind,from,to,partial,empty,
+      reportSections:reportSectionFlags(rec),
+      metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
+      directionOverview:overview.metrics,forecastPreview:forecast.rows,
+      reportData:packet,attachmentPreview,sent:false,
+      // Até cinco exemplos por categoria para conferência sem expor todos os dados.
+      ticketPreview:tickets.preview
+    });
+  }
   const subject = reportSubject(rec,kind,from,to,{prefix:'[TESTE MANUAL]'+(partial?' [DADOS PARCIAIS]':'')+(empty?' [SEM APONTAMENTOS]':'')});
   const body = '[TESTE MANUAL DE ENVIO]'+
     '\nEste e-mail verifica o recebimento e não é um relatório definitivo.'+
