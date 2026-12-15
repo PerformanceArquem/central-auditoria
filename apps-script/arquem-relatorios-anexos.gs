@@ -389,6 +389,83 @@ const arquemInternalCreateReportAttachments_ = (function () {
   };
 })();
 
+
+/**
+ * Matriz corporativa independente de responsável: testa cada área configurada
+ * nos quatro ciclos de relatório. Usa somente dados sintéticos e não envia e-mail.
+ * ARQUEM_CORPORATE_REPORT_AREAS deve conter a lista oficial completa em JSON.
+ */
+function arquemTesteRelatoriosCorporativosSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
+  const props=PropertiesService.getScriptProperties();
+  const raw=String(props.getProperty('ARQUEM_CORPORATE_REPORT_AREAS')||'').trim();
+  if(!raw)throw new Error('Configure ARQUEM_CORPORATE_REPORT_AREAS com a lista oficial de áreas em JSON.');
+  let areas;
+  try{areas=JSON.parse(raw);}catch(_){throw new Error('ARQUEM_CORPORATE_REPORT_AREAS precisa ser um JSON válido.');}
+  if(!Array.isArray(areas)||!areas.length||areas.some(x=>typeof x!=='string'||!x.trim())||
+     new Set(areas.map(x=>x.trim().toLowerCase())).size!==areas.length)
+    throw new Error('A lista de áreas precisa conter nomes válidos e sem duplicidade.');
+  const periods=[
+    {type:'diario',from:'2026-12-01',to:'2026-12-01'},
+    {type:'semanal',from:'2026-11-30',to:'2026-12-06'},
+    {type:'mensal',from:'2026-11-01',to:'2026-11-30'},
+    {type:'anual',from:'2026-01-01',to:'2026-12-31'}
+  ];
+  const results=[];
+  for(const area of areas){
+    for(const period of periods){
+      const packet={
+        schema:'arquem-mail-v1',
+        title:'Homologação corporativa — '+area.trim()+' — '+period.type,
+        from:period.from,to:period.to,partial:false,historicalIncomplete:false,
+        metrics:{minutes:480,appointments:1,tickets:1},
+        collaborators:[{name:'Colaborador demonstrativo',sector:area.trim(),
+          minutes:480,minimumMinutes:384,targetMinutes:480,minimumGap:0,targetGap:0,
+          ruleSource:'Referência de homologação'}],
+        daily:[{date:period.to,person:'Colaborador demonstrativo',sector:area.trim(),
+          minutes:480,referenceMinutes:480,minimumMinutes:384,status:'Meta de homologação'}],
+        customers:[{name:'Empresa demonstrativa',minutes:480,tickets:1,appointments:1}],
+        activities:[{name:'Atividade demonstrativa',minutes:480}],
+        tickets:[{id:'HML-CORP-001',client:'Empresa demonstrativa',
+          owner:'Responsável demonstrativo',status:'Homologação',ageDays:0}],
+        forecastVariances:[],csatRatings:[],collaboratorsSummary:[]
+      };
+      const files=arquemInternalCreateReportAttachments_(packet);
+      const pdf=Array.isArray(files)&&files.find(x=>x.getContentType()==='application/pdf');
+      const xlsx=Array.isArray(files)&&files.find(x=>String(x.getName()).endsWith('.xlsx'));
+      if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
+        throw new Error('Falha na geração PDF/XLSX: '+area+' / '+period.type);
+      results.push({area:area.trim(),period:period.type,formats:['pdf','xlsx'],
+        files:files.map(x=>({name:x.getName(),type:x.getContentType(),bytes:x.getBytes().length}))});
+    }
+  }
+  return {ok:true,sent:false,productionReady:false,areas:areas.map(x=>x.trim()),
+    periods:periods.map(x=>x.type),cases:results.length,results};
+}
+
+/** Registra a homologação geral somente após todos os casos da matriz passarem. */
+function arquemHomologarRelatoriosCorporativosSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
+  const props=PropertiesService.getScriptProperties();
+  const base=arquemExecValidarPublicacaoSemEnvio();
+  if(base.ok!==true||base.sent!==false)
+    throw new Error('A validação-base de PDF/XLSX e do modelo corporativo precisa passar.');
+  const matrix=arquemTesteRelatoriosCorporativosSemEnvio();
+  const expected=matrix.areas.length*4;
+  if(matrix.ok!==true||matrix.sent!==false||matrix.productionReady!==false||
+     matrix.cases!==expected||matrix.results.length!==expected)
+    throw new Error('A matriz corporativa não foi concluída integralmente.');
+  props.setProperties({
+    ARQUEM_CORPORATE_REPORTS_VALIDATED_AT:new Date().toISOString(),
+    ARQUEM_CORPORATE_REPORTS_VALIDATED_TEMPLATE_ID:props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'',
+    ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION:'arquem-corporate-matrix-v1',
+    ARQUEM_CORPORATE_REPORTS_VALIDATED_AREAS:JSON.stringify(matrix.areas),
+    ARQUEM_CORPORATE_REPORTS_VALIDATED_PERIODS:JSON.stringify(matrix.periods)
+  },false);
+  return {ok:true,sent:false,productionReady:false,cases:matrix.cases,
+    areas:matrix.areas,periods:matrix.periods};
+}
+
 function arquemExecFilename_(str) {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,55);
