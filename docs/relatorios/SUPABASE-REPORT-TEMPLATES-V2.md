@@ -198,3 +198,14 @@ O workflow inclui o novo teste nos gatilhos de push/pull request e no comando De
 **CI deste novo teste:** ainda sem execução confirmada para o commit do workflow no momento desta atualização. Não declarar esta etapa aprovada até o Actions concluir.
 
 A suíte valida contratos de estilo em memória; não cria PDF/XLSX binários, não executa DocumentApp/SpreadsheetApp, não acessa Drive, Storage ou Gmail. A homologação visual real continua pendente.
+
+
+## Correção do workflow e execução da suíte integrada
+
+Na revisão do workflow, foi identificada uma falha de configuração: o caminho do teste integrado havia sido concatenado incorretamente em uma entrada de `pull_request`, e o comando `deno test` não incluía o arquivo `report-template-rendering-pipeline.test.ts`. Assim, a execução anterior `49594784270` **não deve ser interpretada como aprovação da suíte integrada**; ela aprovou apenas os passos que estavam efetivamente configurados.
+
+A configuração foi corrigida no commit `36d409eb3facdad12a0baa12822831247856c05d`, incluindo o teste nos gatilhos e no comando Deno. A primeira execução completa (`49595042502`) encontrou um erro de tipagem no próprio teste (campo opcional inferido como `unknown`). O teste foi corrigido no commit `c953f83b6cac83b3af1de3335bcda7d4e63e7cef`.
+
+A execução `49595177756` terminou com sucesso: a suíte Deno — agora incluindo o pipeline integrado — passou, o `deno check` do dispatcher passou e o teste Node da ponte Apps Script passou. Isso valida contratos e integração simulada, **não** a geração binária ou inspeção visual de PDF/XLSX.
+
+A homologação dos arquivos finais continua condicionada a um renderizador executável fora dos Google Services reais ou a um projeto Google de teste isolado, com Drive/Docs/Sheets próprios e formalmente autorizado. Não executar o Apps Script atual com a conta corporativa enquanto essa separação não existir.
