@@ -39,6 +39,8 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-provider.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-gate.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-gate.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-rendering-pipeline.test.ts"
       - "supabase/functions/audit-email-dispatch/index.ts"
       - "apps-script/arquem-relatorios-anexos.gs"
