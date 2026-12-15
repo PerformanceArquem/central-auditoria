@@ -2,10 +2,10 @@ import { createAuthenticatedTemplateFetcher } from "./report-template-storage-fe
 
 Deno.test("authenticated template fetcher adds server-side Storage headers", async () => {
   let capturedUrl = "";
-  let capturedHeaders: Headers | null = null;
+  const captured = { headers: new Headers() };
   const fetcher = createAuthenticatedTemplateFetcher("test-server-key", async (input, init) => {
     capturedUrl = String(input);
-    capturedHeaders = new Headers(init?.headers);
+    captured.headers = new Headers(init?.headers);
     return new Response("{}", { status: 200 });
   });
   const response = await fetcher("https://storage.example.test/storage/v1/object/report-templates/v2/manifest.json", {
@@ -13,9 +13,9 @@ Deno.test("authenticated template fetcher adds server-side Storage headers", asy
   });
   if (!response.ok || !capturedUrl.includes("/manifest.json"))
     throw new Error("Storage request did not complete");
-  if (capturedHeaders?.get("apikey") !== "test-server-key" ||
-      capturedHeaders?.get("Authorization") !== "Bearer test-server-key" ||
-      capturedHeaders?.get("Accept") !== "application/json")
+  if (captured.headers.get("apikey") !== "test-server-key" ||
+      captured.headers.get("Authorization") !== "Bearer test-server-key" ||
+      captured.headers.get("Accept") !== "application/json")
     throw new Error("Storage authentication or caller headers were not preserved");
 });
 
