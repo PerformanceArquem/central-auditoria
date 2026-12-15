@@ -33,7 +33,7 @@ function doPost(e) {
           !arquemCapacidadesAnexos_().paperTemplateConfigured) {
         throw new Error('Anexos não homologados: execute a validação sem envio e confirme o modelo.');
       }
-      if (typeof arquemInternalCreateReportAttachments_ !== 'undefined' ||
+      if (typeof arquemInternalCreateReportAttachments_ === 'undefined' ||
           !dados.reportData || dados.reportData.schema !== 'arquem-mail-v1') {
         throw new Error('Dados ou gerador de anexos inválidos');
       }
