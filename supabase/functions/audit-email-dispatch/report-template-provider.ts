@@ -9,12 +9,6 @@ export type ReportTemplateContext = {
   emailShell: string;
 };
 
-/**
- * Server-side composition seam for report generation.
- * The caller supplies its authenticated fetcher; tests inject a mock fetcher.
- * This module does not read environment variables, hold credentials, call
- * Google APIs, send email, or mutate report/business data.
- */
 export async function loadReportTemplateContext(options: {
   fetcher: ManifestFetch;
   storageBaseUrl: string;
@@ -26,12 +20,16 @@ export async function loadReportTemplateContext(options: {
 }): Promise<ReportTemplateContext> {
   const manifest = await loadReportTemplateManifest(options);
   const assetPath = manifest.email.shellPath;
-  const assetUrl = `${options.storageBaseUrl.replace(/\\/$/, "")}/storage/v1/object/${encodeURIComponent(options.bucket ?? "report-templates")}/${assetPath.split("/").map(encodeURIComponent).join("/")}`;
+  const bucket = options.bucket ?? "report-templates";
+  const assetUrl = options.storageBaseUrl.replace(/\/$/, "") + "/storage/v1/object/" +
+    encodeURIComponent(bucket) + "/" + assetPath.split("/").map(encodeURIComponent).join("/");
   const assetResponse = await options.fetcher(assetUrl, { method: "GET", headers: { Accept: "text/html" } });
-  if (!assetResponse.ok) throw new Error(`Template shell: Storage respondeu HTTP ${assetResponse.status}.`);
+  if (!assetResponse.ok) throw new Error("Template shell: Storage respondeu HTTP " + assetResponse.status + ".");
   const contentType = assetResponse.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("text/html")) throw new Error("Template shell: MIME type deve ser text/html.");
   const maxAssetBytes = options.maxAssetBytes ?? 128 * 1024;
+  if (!Number.isInteger(maxAssetBytes) || maxAssetBytes < 1 || maxAssetBytes > 512 * 1024)
+    throw new Error("Template shell: limite de tamanho inválido.");
   const declaredLength = Number(assetResponse.headers.get("content-length") ?? 0);
   if (declaredLength > maxAssetBytes) throw new Error("Template shell: ativo excede o tamanho máximo.");
   const reader = assetResponse.body?.getReader();
@@ -56,9 +54,9 @@ export async function loadReportTemplateContext(options: {
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  const emailShell = new TextDecoder().decode(bytes);
-  if ((emailShell.match(/\\{\\{REPORT_CONTENT\\}\\}/g) ?? []).length !== 1 ||
-      /<\\s*(script|iframe|object|embed)\\b|\\son\\w+\\s*=|javascript:/i.test(emailShell)) {
+  const emailShell = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  if ((emailShell.match(/\{\{REPORT_CONTENT\}\}/g) ?? []).length !== 1 ||
+      /<\s*(script|iframe|object|embed)\b|\son\w+\s*=|javascript:/i.test(emailShell)) {
     throw new Error("Template shell: HTML inseguro ou placeholder REPORT_CONTENT ausente/duplicado.");
   }
   const tokens = buildReportTemplateTokens(manifest);
