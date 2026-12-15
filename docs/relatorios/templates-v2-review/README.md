@@ -64,3 +64,24 @@ A geração local com dependências disponíveis foi concluída usando o manifes
 A inspeção visual identificou e corrigiu dois pontos no gerador: alinhamento do nome da aba de indicadores com o manifesto e configuração de impressão em uma página de largura para cada aba. A segunda renderização ficou consistente: painel completo com quatro cards e gráfico; matriz de indicadores legível; aba de dados separada.
 
 **Limite da validação:** esta é uma prévia técnica com dados fictícios, não uma homologação do relatório operacional. O PDF/XLSX não foram enviados ao Storage, Drive ou e-mail. A execução foi local e isolada; a validação de CI do repositório ainda precisa ocorrer separadamente.
+
+## Revisão de layout após referência visual do dashboard
+
+A prévia simplificada anterior foi considerada insuficiente e não deve ser usada como padrão aprovado. O candidato v2 foi reestruturado para se aproximar da referência enviada:
+- página A4 em paisagem;
+- cabeçalho azul-marinho com marca ARQUEM tipográfica provisória, título e período;
+- quatro cards horizontais de indicadores com variação;
+- painéis de participação, evolução mensal e distribuição por área;
+- análise executiva, destaques e pontos de atenção/recomendações;
+- faixa inferior de plano de ação;
+- planilha com painel e gráficos editáveis, além das abas de indicadores e dados;
+- shell de e-mail com cabeçalho institucional, período, conteúdo executivo e plano de ação.
+
+**Limitações e pendências obrigatórias:**
+1. O logotipo oficial não foi extraído nem incorporado. A marca vetorial tipográfica no PDF é apenas provisória; substituir pelo arquivo oficial aprovado.
+2. Os números e nomes no gerador são fixtures de demonstração e não representam dados operacionais.
+3. A versão revisada do gerador foi atualizada no repositório, mas ainda precisa de execução técnica e inspeção visual dos novos arquivos antes de qualquer aprovação.
+4. O shell HTML está preparado, mas o renderer de e-mail ainda precisa fornecer e sanitizar os marcadores de título, período, conteúdo e plano de ação.
+5. Nenhum manifesto ou shell foi publicado no Storage; nenhum envio de e-mail, Drive ou deploy foi realizado.
+
+**Status: candidato de layout revisado; homologação visual e funcional pendente.**
