@@ -48,7 +48,7 @@ Deno.test("builds an email-safe shell with the shared palette, width and spacing
 
 Deno.test("email shell bounds width and rejects unsafe style values", () => {
   const html = wrapExecutiveEmailHtml("Conteúdo", {
-    maxWidth: 1200, fontFamily: 'Arial"><script>',
+    maxWidth: 1200, fontFamily: 'Arial; background:url(javascript:alert(1))',
     textColor: "red", backgroundColor: "url(javascript:alert(1))",
     primaryColor: "red", accentColor: "red", spacingUnit: 99,
   });
