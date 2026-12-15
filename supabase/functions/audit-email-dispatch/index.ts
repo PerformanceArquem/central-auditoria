@@ -976,7 +976,27 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     : reportData;
   let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
   if (templateContext) {
-    outgoingHtml = wrapReportEmailDocument(outgoingHtml, templateContext.renderers.email, templateContext.emailShell);
+    const actionPlanValue = reportData?.actionPlan;
+    const actionPlanText = typeof actionPlanValue === 'string'
+      ? actionPlanValue
+      : Array.isArray(actionPlanValue)
+        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\\n')
+        : '';
+    const periodFrom = String(reportData?.from || '');
+    const periodTo = String(reportData?.to || '');
+    const reportPeriod = periodFrom && periodTo
+      ? periodFrom + ' a ' + periodTo
+      : periodFrom || periodTo;
+    outgoingHtml = wrapReportEmailDocument(
+      outgoingHtml,
+      templateContext.renderers.email,
+      templateContext.emailShell,
+      {
+        title: String(reportData?.title || cleanSubject),
+        period: reportPeriod,
+        actionPlan: actionPlanText,
+      },
+    );
   }
   const cleanHtml=corporateCopy(outgoingHtml);
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
