@@ -283,34 +283,34 @@ for cell in ws[11][5:7]: fill(cell,blue); cell.font=Font(bold=True,color="FFFFFF
 for idx,(name,val) in enumerate(areas,12): ws.cell(idx,6,name); ws.cell(idx,7,val)
 bar=BarChart(); bar.type="col"; bar.style=10; bar.title="Evolução mensal — entradas e saídas"; bar.y_axis.title="Quantidade de eventos"; bar.x_axis.title="Mês"
 bar.add_data(Reference(ws,min_col=2,max_col=3,min_row=11,max_row=15),titles_from_data=True)
-bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=7; bar.width=13
+bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=6; bar.width=8
 ws.add_chart(bar,"A17")
 ws.merge_cells("A16:D16"); ws["A16"]="O gráfico compara volumes de entradas e saídas; saldo mensal aparece separado na coluna D."; ws["A16"].font=Font(italic=True,color="079B62",size=9)
 # Explicit two-category share data in dedicated source cells
 ws["I11"]="Tipo"; ws["J11"]="Quantidade"; ws["I12"]="Entradas"; ws["J12"]=1248; ws["I13"]="Saídas"; ws["J13"]=1176
 donut= DoughnutChart(); donut.title="Participação no período"; donut.add_data(Reference(ws,min_col=10,min_row=11,max_row=13),titles_from_data=True)
-donut.set_categories(Reference(ws,min_col=9,min_row=12,max_row=13)); donut.height=7; donut.width=10
-ws.add_chart(donut,"F17")
+donut.set_categories(Reference(ws,min_col=9,min_row=12,max_row=13)); donut.height=6; donut.width=8
+ws.add_chart(donut,"E17")
 area_chart=DoughnutChart(); area_chart.title="Entradas por área"
 area_chart.add_data(Reference(ws,min_col=7,min_row=11,max_row=14),titles_from_data=True)
-area_chart.set_categories(Reference(ws,min_col=6,min_row=12,max_row=14)); area_chart.height=7; area_chart.width=10
-ws.add_chart(area_chart,"K17")
+area_chart.set_categories(Reference(ws,min_col=6,min_row=12,max_row=14)); area_chart.height=6; area_chart.width=8
+ws.add_chart(area_chart,"I17")
 # Executive text blocks
 for row,title,body,start,end in [
-    (33,"ANÁLISE EXECUTIVA",analysis,1,5),
-    (33,"PRINCIPAIS DESTAQUES","\n".join("✓ "+x for x in highlights),6,9),
-    (33,"PONTOS DE ATENÇÃO E RECOMENDAÇÕES","\n".join("! "+x for x in alerts),10,14)]:
+    (33,"ANÁLISE EXECUTIVA",analysis,1,4),
+    (33,"PRINCIPAIS DESTAQUES","\n".join("✓ "+x for x in highlights),5,8),
+    (33,"PONTOS DE ATENÇÃO E RECOMENDAÇÕES","\n".join("! "+x for x in alerts),9,12)]:
     ws.merge_cells(start_row=row,start_column=start,end_row=row,end_column=end)
     c=ws.cell(row,start,title); c.font=Font(bold=True,color="FFFFFF"); fill(c,navy)
     ws.merge_cells(start_row=row+1,start_column=start,end_row=row+5,end_column=end)
     c=ws.cell(row+1,start,body); c.alignment=Alignment(wrap_text=True,vertical="top")
     c.font=Font(name="Arial",size=10,color=navy); fill(c,"F3F8FC")
-ws.merge_cells("A40:N41"); ws["A40"]="PLANO DE AÇÃO  |  "+action
+ws.merge_cells("A40:L41"); ws["A40"]="PLANO DE AÇÃO  |  "+action
 ws["A40"].font=Font(bold=True,color="FFFFFF",size=10); fill(ws["A40"],navy); ws["A40"].alignment=Alignment(wrap_text=True,vertical="center")
-for col in range(1,15): ws.column_dimensions[chr(64+col)].width=14
+for col in range(1,13): ws.column_dimensions[chr(64+col)].width=11
 ws.freeze_panes="A11"; ws.sheet_properties.pageSetUpPr.fitToPage=True
 ws.page_setup.orientation="landscape"; ws.page_setup.fitToWidth=1; ws.page_setup.fitToHeight=1
-ws.print_area="A1:N41"
+ws.print_area="A1:L41"
 # Details tabs
 for title,headers,rows in [
     ("Indicadores",["Indicador","Valor","Variação","Observação"],[[k,v,d,cap] for k,v,d,cap,_ in kpis]),
