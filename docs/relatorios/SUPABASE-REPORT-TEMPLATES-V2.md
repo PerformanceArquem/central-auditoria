@@ -72,12 +72,13 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 
 ## Integração planejada
 
-1. Criar um leitor isolado de manifesto, com versão explicitamente configurada.
-2. Validar schema, versão, tamanho máximo, MIME type e caminhos permitidos.
-3. Aplicar os tokens nos três renderizadores sem alterar filtros, cálculos, destinatários ou autenticação.
-4. Manter fallback para o modelo atual enquanto a nova versão não estiver validada.
-5. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
-6. Nunca ativar automaticamente a versão nova em produção.
+1. Criar um leitor isolado de manifesto, com versão explicitamente configurada. (implementado; leitura exercitada apenas com Storage mockado.)
+2. Validar schema, versão, tamanho máximo, MIME type e caminhos permitidos. (implementado e coberto por testes unitários.)
+3. Converter o manifesto validado em tokens puros compartilhados por PDF, Excel e e-mail. (implementado como adaptador independente; ainda não conectado aos renderizadores.)
+4. Integrar os tokens nos três renderizadores sem alterar filtros, cálculos, destinatários ou autenticação. (pendente.)
+5. Manter fallback para o modelo atual enquanto a nova versão não estiver validada.
+6. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
+7. Nunca ativar automaticamente a versão nova em produção.
 
 ## Segurança e isolamento
 
@@ -94,6 +95,9 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 
 ### Testes unitários (sem serviços externos)
 - Manifesto válido e versões suportadas.
+- Mapeamento consistente da paleta e tipografia para os contratos de PDF, Excel e e-mail.
+- Normalização de fonte, espaçamento e largura do e-mail.
+- Garantia de que a conversão de tokens não altera o manifesto de entrada.
 - JSON inválido, schema inválido e campos obrigatórios ausentes.
 - Bloqueio de caminho traversal, URLs externas e referências fora de `v2/`.
 - MIME types inesperados e ativos ausentes.
@@ -110,6 +114,10 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 - Conferir PDF e XLSX gerados visualmente.
 - Comparar o HTML do e-mail com o PDF/Excel.
 - Só então propor ativação controlada, com rollback para versão anterior.
+
+## Estado dos testes automatizados
+
+No commit `3df4a16c10b6505f2906108ff3463845b621c15f`, o workflow `Validate report template manifest` executou com sucesso: 10 testes passaram e nenhum falhou. Os testes usam fixtures sintéticas e resposta HTTP simulada; não houve acesso ao Storage real nem geração/inspeção de PDF ou XLSX.
 
 ## Critérios de conclusão
 
