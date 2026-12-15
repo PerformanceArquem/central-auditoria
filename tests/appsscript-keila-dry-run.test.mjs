@@ -29,9 +29,9 @@ test('Keila homologation entrypoint is guarded and does not send email',()=>{
  for(const signature of entrypoints){
   const startAt=combined.indexOf(signature);
   assert.notEqual(startAt,-1,signature+' must exist');
-  const endAt=combined.indexOf('\\n}',startAt);
+  const endAt=combined.indexOf('\n}',startAt);
   assert.notEqual(endAt,-1,signature+' must close');
   const body=combined.slice(startAt,endAt);
-  assert.doesNotMatch(body,/MailApp\\.sendEmail|GmailApp\\.sendEmail/);
+  assert.doesNotMatch(body,/MailApp\.sendEmail|GmailApp\.sendEmail/);
  }
 });
