@@ -73,16 +73,16 @@ Fluxo proposto:
 
 1. Concluído: bucket `report-templates` criado como privado.
 2. Concluído: limite de tamanho e MIME types definidos.
-3. Pendente: policies de leitura/publicação; não há policies diretas em `storage.objects`.
+3. Pendente: policy SELECT mínima em `storage.objects` para `public.audit_is_email_admin()`; nenhuma policy foi criada. Não haverá policy de publicação nesta fase.
 4. Pendente: publicar manifesto e ativos institucionais aprovados em `v2/`.
 5. Pendente: validar leitura autenticada e bloqueio de leitura anônima.
 
 ### Fase C — integração Cloudflare
 
 1. Implementado na branch: `functions/api/report-templates/v2/manifest.ts`, rota GET `/api/report-templates/v2/manifest`.
-2. A Function exige JWT Supabase, valida a sessão via Auth, lê somente `v2/manifest.json` encaminhando o JWT do usuário e a chave publishable, respeitando as policies RLS do Storage e valida o manifesto pelo schema compartilhado; respostas são `private, no-store` e há limite de 64 KiB.
+2. A Function exige JWT Supabase, valida a sessão via Auth e verifica o perfil administrativo com `public.audit_is_email_admin()`; somente depois tenta ler `v2/manifest.json` encaminhando o JWT do usuário e a chave publishable. O manifesto é validado pelo schema compartilhado; respostas são `private, no-store` e há limite de 64 KiB.
 3. Não é necessária chave privilegiada no Cloudflare: a Function usa a sessão do usuário e a chave publishable já configurada no Preview.
-4. Testes isolados da rota adicionados; execução CI pendente de confirmação. Teste real depende de policy RLS e manifesto publicados.
+4. Testes isolados cobrem sessão inválida, usuário sem perfil admin, falha de Storage e leitura simulada; execução CI ainda sem confirmação. Teste real depende de policy RLS e manifesto publicados.
 5. Não habilitar Production nem reutilizar secrets de Preview em Production.
 
 ### Fase D — validação de ponta a ponta
