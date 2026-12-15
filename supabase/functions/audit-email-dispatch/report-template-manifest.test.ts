@@ -15,7 +15,7 @@ const fixture = {
   pdf: { titleSize: 18 },
   excel: { headerBold: true },
   email: { maxWidth: 700, shellPath: "v2/email/executive-shell.html" },
-  assets: [{ path: "v2/email/executive-shell.html", contentType: "image/svg+xml" }],
+  assets: [{ path: "v2/email/executive-shell.html", contentType: "text/html" }],
 };
 
 Deno.test("accepts a valid pinned manifest", () => {
