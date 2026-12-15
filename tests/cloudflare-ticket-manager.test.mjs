@@ -96,3 +96,48 @@ test('rejects unsupported actions without touching the database', async () => {
     assert.equal(calls.length, 1);
   });
 });
+
+
+test('loads tickets only after corporate authentication and with the homologation admin secret', async () => {
+  const calls = [];
+  const testEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: 'test-only-admin-secret' };
+  await withMockedFetch(async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith('/auth/v1/user')) return authenticatedUserResponse();
+    assert.match(String(url), /\/rest\/v1\/tm_tickets\?/);
+    assert.equal(options.headers.Authorization, 'Bearer test-only-admin-secret');
+    return new Response(JSON.stringify([{ data: { id: 'HML-TEST-1', status: 'Em andamento' } }]), {
+      status: 200, headers: { 'content-type': 'application/json' }
+    });
+  }, async () => {
+    const response = await onRequest({
+      request: new Request('https://preview.example/api/ticket-manager?action=loadTickets', {
+        headers: { Authorization: 'Bearer preview-test-session' }
+      }),
+      env: testEnv
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { tickets: [{ id: 'HML-TEST-1', status: 'Em andamento' }] });
+    assert.equal(calls.length, 2);
+  });
+});
+
+test('rejects oversized upsert batches before calling the database', async () => {
+  const calls = [];
+  const testEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: 'test-only-admin-secret' };
+  await withMockedFetch(async (url) => {
+    calls.push(String(url));
+    return authenticatedUserResponse();
+  }, async () => {
+    const response = await onRequest({
+      request: new Request('https://preview.example/api/ticket-manager?action=upsertTickets', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer preview-test-session', 'content-type': 'application/json' },
+        body: JSON.stringify({ tickets: Array.from({ length: 6 }, (_, i) => ({ id: 'HML-' + i })) })
+      }),
+      env: testEnv
+    });
+    assert.equal(response.status, 400);
+    assert.equal(calls.length, 1);
+  });
+});
