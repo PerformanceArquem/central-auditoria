@@ -75,3 +75,21 @@ test('blocks homologation when production mode is explicitly enabled',()=>{
  assert.throws(()=>context.arquemValidarPublicacaoSemEnvio(),/Homologação bloqueada/);
  assert.equal(map.has('ARQUEM_ATTACHMENTS_VALIDATED'),false);
 });
+
+test('blocks every directly invocable attachment homologation entrypoint without isolated authorization',()=>{
+ const {context,map}=environment();
+ const entrypoints=[
+  'arquemExecValidarPublicacaoSemEnvio',
+  'arquemExecHomologarKeilaSemEnvio',
+  'arquemHomologarSecoesSemEnvio',
+  'arquemExecTesteKeilaSemEnvio',
+  'arquemHomologarCSATSemEnvio',
+  'arquemExecTesteAnexosSemEnvio',
+  'arquemHomologarAjustesSemEnvio'
+ ];
+ for(const name of entrypoints){
+  assert.equal(typeof context[name],'function',name+' must remain callable for the guard test');
+  assert.throws(()=>context[name](),/Homologação bloqueada/,name+' must reject an unisolated runtime');
+ }
+ assert.equal(map.size,0,'blocked entrypoints must not write Script Properties');
+});
