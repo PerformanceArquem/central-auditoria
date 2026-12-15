@@ -80,9 +80,9 @@ Fluxo proposto:
 ### Fase C — integração Cloudflare
 
 1. Implementado na branch: `functions/api/report-templates/v2/manifest.ts`, rota GET `/api/report-templates/v2/manifest`.
-2. A Function exige JWT Supabase, valida a sessão via Auth, lê somente `v2/manifest.json` usando `SUPABASE_SERVICE_ROLE_KEY` exclusivamente no servidor e valida o manifesto pelo schema compartilhado; respostas são `private, no-store` e há limite de 64 KiB.
-3. Pendente: cadastrar `SUPABASE_SERVICE_ROLE_KEY` como Secret criptografado exclusivamente no ambiente Preview. Não usar valor plain-text nem copiar para Production.
-4. Pendente: teste automatizado/preview com manifesto e usuário de homologação.
+2. A Function exige JWT Supabase, valida a sessão via Auth, lê somente `v2/manifest.json` encaminhando o JWT do usuário e a chave publishable, respeitando as policies RLS do Storage e valida o manifesto pelo schema compartilhado; respostas são `private, no-store` e há limite de 64 KiB.
+3. Não é necessária chave privilegiada no Cloudflare: a Function usa a sessão do usuário e a chave publishable já configurada no Preview.
+4. Testes isolados da rota adicionados; execução CI pendente de confirmação. Teste real depende de policy RLS e manifesto publicados.
 5. Não habilitar Production nem reutilizar secrets de Preview em Production.
 
 ### Fase D — validação de ponta a ponta
@@ -113,4 +113,4 @@ Fluxo proposto:
 - Bucket privado criado; policies de acesso ainda ausentes.
 - Rota Pages Function implementada na branch `feat/supabase-report-templates-v2`, commit `35458eab718182fbd0be9d46eef163a82a910b1a`.
 - Nenhum Secret foi configurado, nenhum manifesto foi publicado e nenhum deploy manual foi disparado.
-- Próximo bloqueio: cadastrar Secret `SUPABASE_SERVICE_ROLE_KEY` somente no ambiente Preview, confirmar autenticação da aplicação e executar testes automatizados antes de publicar o preview.
+- Próximo bloqueio: definir a autorização de leitura por perfil e criar policy RLS mínima para o bucket, depois validar com usuário de homologação.
