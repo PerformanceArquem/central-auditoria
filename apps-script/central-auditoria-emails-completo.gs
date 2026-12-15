@@ -255,7 +255,7 @@ function arquemCapacidadesAnexos_() {
         corporateAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
     }catch(_){corporateReportsReady=false;corporateAreas=[];}
   }
-  return {sucesso:true,attachmentsVersion:'arquem-corporate-matrix-v1',formats:['pdf','xlsx'],
+  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',corporateReportsVersion:'arquem-corporate-matrix-v1',formats:['pdf','xlsx'],
     paperTemplateConfigured:ready,corporateReportsReady,corporateAreas,executiveEmailBodySupported:corporateReportsReady,
     keilaQualityReady:ready &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
