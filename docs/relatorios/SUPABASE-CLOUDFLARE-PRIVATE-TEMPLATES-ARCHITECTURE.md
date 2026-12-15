@@ -11,8 +11,9 @@ Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase exis
 - Projeto: `supabase-celeste-curtain`.
 - Project ref: `dvaaicqajlppuigeyejr`.
 - Estado: `ACTIVE_HEALTHY`, região `us-east-1`.
-- Consulta somente leitura em `storage.buckets`: nenhum bucket cadastrado.
-- O bucket `report-templates` ainda não existe.
+- Bucket privado `report-templates` criado e conferido.
+- Limite de 5 MiB por objeto; MIME allowlist: JSON, HTML, CSS, PNG, JPEG e SVG.
+- Nenhuma policy foi adicionada à tabela `storage.objects`; acesso direto por clientes continua bloqueado.
 
 ### Cloudflare
 
@@ -21,7 +22,7 @@ Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase exis
 - Produção do Pages está desabilitada; previews de branches `feat/*` e `homologacao/*` estão configurados.
 - O projeto Pages tem `uses_functions=true`, portanto a primeira opção a avaliar é uma Pages Function no projeto já existente, sem criar uma segunda hospedagem.
 - A última tentativa de preview observada para o commit de documentação foi ignorada por `path_config`: os caminhos de documentação não estão na lista de paths que disparam deploy. Não houve deploy desse commit.
-- A configuração de preview do Pages contém atualmente uma URL Supabase diferente do projeto `supabase-celeste-curtain`. A variável/credencial existente não foi alterada nem copiada para este documento. Essa divergência precisa ser resolvida antes de qualquer conexão.
+- A configuração de Preview do Pages foi atualizada e verificada para apontar ao projeto `supabase-celeste-curtain`. Production permaneceu intocado.
 - Existe também um Worker chamado `central-auditoria`. A inspeção de arquitetura foi somente leitura; não foi constatada uma conexão configurada com o projeto Supabase escolhido. Não alterar esse Worker nesta etapa.
 
 ## Arquitetura recomendada
@@ -70,18 +71,18 @@ Fluxo proposto:
 
 ### Fase B — Storage privado
 
-1. Após autorização específica, criar o bucket `report-templates` como privado.
-2. Definir limite de tamanho e MIME types permitidos (JSON, PNG/JPEG/SVG aprovados e HTML/CSS estritamente necessários).
-3. Criar políticas mínimas de leitura e de administração, conforme os perfis confirmados.
-4. Subir manifesto e ativos institucionais aprovados em `v2/`.
-5. Validar leitura autenticada e bloqueio de leitura anônima.
+1. Concluído: bucket `report-templates` criado como privado.
+2. Concluído: limite de tamanho e MIME types definidos.
+3. Pendente: policies de leitura/publicação; não há policies diretas em `storage.objects`.
+4. Pendente: publicar manifesto e ativos institucionais aprovados em `v2/`.
+5. Pendente: validar leitura autenticada e bloqueio de leitura anônima.
 
 ### Fase C — integração Cloudflare
 
-1. Implementar Pages Function isolada para leitura do manifesto.
-2. Guardar somente variáveis não secretas como configuração comum; qualquer segredo necessário deve ser armazenado como Secret criptografado no ambiente Preview.
-3. Configurar o projeto Supabase correto no Preview, depois de confirmar a divergência atual.
-4. Testar com manifesto de homologação e usuário de teste.
+1. Implementado na branch: `functions/api/report-templates/v2/manifest.ts`, rota GET `/api/report-templates/v2/manifest`.
+2. A Function exige JWT Supabase, valida a sessão via Auth, lê somente `v2/manifest.json` usando `SUPABASE_SERVICE_ROLE_KEY` exclusivamente no servidor e valida o manifesto pelo schema compartilhado; respostas são `private, no-store` e há limite de 64 KiB.
+3. Pendente: cadastrar `SUPABASE_SERVICE_ROLE_KEY` como Secret criptografado exclusivamente no ambiente Preview. Não usar valor plain-text nem copiar para Production.
+4. Pendente: teste automatizado/preview com manifesto e usuário de homologação.
 5. Não habilitar Production nem reutilizar secrets de Preview em Production.
 
 ### Fase D — validação de ponta a ponta
@@ -109,5 +110,7 @@ Fluxo proposto:
 - Inventário Supabase/Cloudflare consultado em modo somente leitura.
 - Prévia PDF e XLSX local gerada com dados sintéticos e inspecionada estruturalmente/visualmente; ver registro no documento `SUPABASE-REPORT-TEMPLATES-V2.md`.
 - Variáveis do ambiente Preview foram atualizadas e verificadas; nenhuma variável de produção foi alterada.
-- Bucket, políticas e Function ainda não foram criados. Nenhum deploy manual foi disparado.
-- Próximo bloqueio: autorização explícita para criar o bucket privado `report-templates` no projeto `supabase-celeste-curtain`, após confirmar a identidade de leitura/publicação.
+- Bucket privado criado; policies de acesso ainda ausentes.
+- Rota Pages Function implementada na branch `feat/supabase-report-templates-v2`, commit `35458eab718182fbd0be9d46eef163a82a910b1a`.
+- Nenhum Secret foi configurado, nenhum manifesto foi publicado e nenhum deploy manual foi disparado.
+- Próximo bloqueio: cadastrar Secret `SUPABASE_SERVICE_ROLE_KEY` somente no ambiente Preview, confirmar autenticação da aplicação e executar testes automatizados antes de publicar o preview.
