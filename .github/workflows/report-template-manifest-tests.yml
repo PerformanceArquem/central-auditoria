@@ -15,6 +15,12 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-provider.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.ts"
       - "supabase/functions/audit-email-dispatch/report-template-rendering-pipeline.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-gate.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-gate.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-email.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-storage-fetcher.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-storage-fetcher.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-packet.test.ts"
       - "supabase/functions/audit-email-dispatch/index.ts"
       - "apps-script/arquem-relatorios-anexos.gs"
       - "apps-script/arquem-relatorios-template-v2.gs"
@@ -58,7 +64,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Run isolated manifest, tokens and renderer adapter tests
-        run: deno test functions/api/report-templates/v2/manifest.test.ts supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts supabase/functions/audit-email-dispatch/report-template-provider.test.ts supabase/functions/audit-email-dispatch/report-template-packet.test.ts supabase/functions/audit-email-dispatch/report-template-rendering-pipeline.test.ts
+        run: deno test functions/api/report-templates/v2/manifest.test.ts supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts supabase/functions/audit-email-dispatch/report-template-provider.test.ts supabase/functions/audit-email-dispatch/report-template-packet.test.ts supabase/functions/audit-email-dispatch/report-template-rendering-pipeline.test.ts supabase/functions/audit-email-dispatch/report-template-gate.test.ts supabase/functions/audit-email-dispatch/report-template-storage-fetcher.test.ts
       - name: Type-check dispatcher integration seam
         run: deno check supabase/functions/audit-email-dispatch/index.ts
       - name: Test Apps Script compatible renderer bridge (no Google services)
