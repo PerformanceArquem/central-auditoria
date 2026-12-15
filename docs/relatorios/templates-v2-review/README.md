@@ -137,3 +137,15 @@ O shell e a prévia sintética receberam regras para telas estreitas:
 Verificação estática do shell e da prévia: **10/10 itens** (media query mobile, classes de empilhamento, quatro cards marcados, conteúdo sintético identificado, marcadores preenchidos, ausência de scripts e de ativos externos).
 
 **Limite:** a inspeção visual em navegador não foi concluída nesta etapa. A sessão de navegador automatizada não iniciou porque o saldo da ferramenta de navegação está zerado. Portanto, não declarar compatibilidade visual confirmada em Gmail/Outlook. A próxima validação deve abrir a prévia em Gmail/Outlook ou em navegador com viewport desktop e mobile.
+
+
+### Validação local sem serviço pago
+
+Foi incluído `email/validate-preview.py`, validador estrutural executável localmente com Python padrão (sem dependências e sem acesso à rede):
+
+```bash
+cd docs/relatorios/templates-v2-review/email
+python validate-preview.py
+```
+
+O script verifica estrutura HTML, identificação dos dados sintéticos, quatro cards, regras mobile, cabeçalho responsivo, marcadores pendentes, scripts, ativos externos, fallback Outlook e plano de ação. Na revisão do conteúdo da branch, os mesmos 11 critérios foram conferidos e **11/11 passaram**. Essa conferência do conteúdo versionado não equivale a executar o script no computador do usuário nem a renderizar em clientes de e-mail.
