@@ -585,11 +585,13 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
       const chart=sh.newChart().setChartType(Charts.ChartType.BAR)
         .addRange(sh.getRange(11,1,rows.length,2)).setPosition(11,4,0,0)
         .setOption('title',chartTitle).setOption('legend',{position:'none'})
+        .setOption('height',300).setOption('width',620)
         .setOption('colors',[teal]).build();
       sh.insertChart(chart);
     }
   }
-  let row=15;
+  // Reserva espaço abaixo do gráfico do painel antes das seções de risco/ação.
+  let row=rows.length>1?27:15;
   if(p.riskMatrix && Array.isArray(p.riskMatrix) && p.riskMatrix.length){
     sh.getRange(row,1,1,8).merge().setValue('MATRIZ DE RISCOS');
     sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
