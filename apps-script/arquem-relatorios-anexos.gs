@@ -767,13 +767,9 @@ function arquemExecXlsx_(p, keep) {
      ['Histórico',p.historicalIncomplete?'Comparativo anual PRELIMINAR':'Verificar cobertura']]));
   if(!p.productionFlow)first.getRange('B4').setNumberFormat('[h]:mm:ss');
   if(p.productionFlow){
-    const chart=first.newChart().setChartType(Charts.ChartType.BAR)
-      .addRange(first.getRange(5,1,2,2)).setPosition(9,4,0,0)
-      .setOption('title','Entradas x Saídas da Produção')
-      .setOption('legend',{position:'none'}).build();
-    first.insertChart(chart);
+    // O gráfico executivo de rosca já está no Painel Executivo.
+    // Evita duplicar um gráfico de barras no Resumo.
     SpreadsheetApp.flush();
-    // A exportação é feita no final, após criar e validar as abas de rastreabilidade.
   }
   if(p.productionFlow){
     const flow=p.productionFlow;
