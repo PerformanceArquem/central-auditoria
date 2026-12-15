@@ -139,6 +139,12 @@ for row in [["Conformes",9,"Fictício"],["Atenção",2,"Fictício"],["Críticos"
 for cell in data_ws[1]:
     cell.fill=PatternFill("solid",fgColor=palette["secondary"].lstrip("#"))
     cell.font=Font(bold=True,color="FFFFFF")
+for sheet in wb.worksheets:
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 1
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.print_area = sheet.dimensions
 wb.save(out_xlsx)
 
 # Reabre e verifica os dois binários gerados.
