@@ -109,3 +109,18 @@ Após os commits de correção, a leitura do gerador atualizado confirmou:
 - tamanho, orientação e margens do PDF consumidos do manifesto: OK.
 
 **Resultado: 10/10 verificações estáticas passaram.** Isso não substitui a execução do script, a geração dos arquivos PDF/XLSX, a conferência de páginas/abas e gráficos no arquivo final, nem a inspeção visual. Nenhuma evidência de renderização nova foi produzida nesta etapa.
+
+
+### Refinamento do corpo do e-mail — 15/12/2026
+
+O shell HTML de revisão foi refinado para uma apresentação executiva mais limpa e compatível com clientes de e-mail:
+- cabeçalho institucional ARQUEM com título e período em destaque;
+- estrutura baseada em tabelas e estilos inline, com largura fluida e limite visual de 760 px;
+- preheader oculto para melhorar a prévia da mensagem na caixa de entrada;
+- área central reservada ao conteúdo executivo produzido pelo renderer;
+- faixa de plano de ação e rodapé institucional;
+- cores alinhadas ao manifesto v2.
+
+**Escopo desta alteração:** somente o HTML candidato em `docs/relatorios/templates-v2-review/email/`. Nenhuma alteração foi feita no fluxo de envio, no renderer de produção, nos destinatários, nos agendamentos ou nos anexos. O marcador `{{REPORT_CONTENT}}` continua exigindo conteúdo já escapado e sanitizado pelo renderer.
+
+**Validação pendente:** renderização em Gmail e Outlook, teste com conteúdo sintético identificado como não operacional e inspeção visual em desktop/mobile. Não houve envio de e-mail nem publicação do template.
