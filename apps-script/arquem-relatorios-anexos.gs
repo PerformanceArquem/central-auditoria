@@ -325,8 +325,12 @@ function arquemPrepararPacoteKeila_(packet) {
   const safe=Object.assign({},packet);
   safe.productionFlow={entered,exited};
   safe.metrics={entered,exited};
+  // O relatório de fluxo da Keila é estritamente agregado: não transportar
+  // destaques, riscos, recomendações ou planos de ação de outros relatórios.
   ['collaborators','daily','tickets','customers','activities','forecastVariances',
-   'productionWorkload','productionQuality','csatRatings','timing'].forEach(k=>safe[k]=[]);
+   'productionWorkload','productionQuality','csatRatings','timing','riskMatrix',
+   'actionPlan','recommendations'].forEach(k=>safe[k]=[]);
+  delete safe.csat;
   safe.reportSections={daily_detail:false,customers:false,activities:false};
   return safe;
 }
@@ -971,7 +975,9 @@ function arquemExecSheet_(sh,headers,rows){
  * Links dos anexos são opcionais; os arquivos continuam anexados ao e-mail.
  */
 function arquemEmailHtmlExecutivo_(packet, links) {
-  const p=arquemExecSanearPacote_(packet||{});
+  let p=arquemExecSanearPacote_(packet||{});
+  // O corpo do e-mail deve respeitar a mesma restrição do PDF/XLSX da Keila.
+  if(p.productionFlow) p=arquemPrepararPacoteKeila_(p);
   const l=links||{};
   const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8';
   const esc=function(v){
