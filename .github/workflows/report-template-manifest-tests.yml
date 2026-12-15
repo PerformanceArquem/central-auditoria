@@ -1,0 +1,32 @@
+name: Validate report template manifest
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/audit-email-dispatch/report-template-manifest.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-manifest.test.ts"
+      - ".github/workflows/report-template-manifest-tests.yml"
+  push:
+    branches:
+      - feat/supabase-report-templates-v2
+    paths:
+      - "supabase/functions/audit-email-dispatch/report-template-manifest.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-manifest.test.ts"
+      - ".github/workflows/report-template-manifest-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Deno unit tests (mocked Storage only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run isolated manifest tests
+        run: deno test --no-check supabase/functions/audit-email-dispatch/report-template-manifest.test.ts
