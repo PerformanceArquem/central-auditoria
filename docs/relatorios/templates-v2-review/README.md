@@ -94,3 +94,18 @@ Complemento da correção: o título do gráfico Excel foi ajustado para “Evol
 ### Consumo dos parâmetros de página
 
 O gerador de prévia PDF passou a consumir do manifesto a página A4, a orientação e as quatro margens (em pontos). A alteração alinha a composição da prévia aos parâmetros declarados no contrato visual; permanece pendente executar o gerador e inspecionar o PDF resultante.
+
+
+### Rechecagem estática consolidada — 15/12/2026
+
+Após os commits de correção, a leitura do gerador atualizado confirmou:
+- saldo mensal exibido separadamente das barras: OK;
+- lógica anterior de sobreposição do saldo ausente: OK;
+- título do gráfico Excel identifica entradas e saídas: OK;
+- eixo vertical identifica quantidade de eventos: OK;
+- coluna de saldo identificada como diferença e nota explicativa presente: OK;
+- fixtures explicitamente marcadas como fictícias/não operacionais: OK;
+- três abas esperadas e três gráficos editáveis previstos no round-trip: OK;
+- tamanho, orientação e margens do PDF consumidos do manifesto: OK.
+
+**Resultado: 10/10 verificações estáticas passaram.** Isso não substitui a execução do script, a geração dos arquivos PDF/XLSX, a conferência de páginas/abas e gráficos no arquivo final, nem a inspeção visual. Nenhuma evidência de renderização nova foi produzida nesta etapa.
