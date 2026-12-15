@@ -1004,6 +1004,18 @@ function arquemEmailHtmlExecutivo_(packet, links) {
       ';padding:15px 8px;text-align:center;font:700 20px Arial,sans-serif">'+esc(x[1])+
       '</div></td>';
   }).join('');
+  let flowHtml='';
+  if(p.productionFlow){
+    const entered=Number(p.productionFlow.entered)||0, exited=Number(p.productionFlow.exited)||0;
+    const total=entered+exited, entryPct=total?entered/total*100:0, exitPct=total?exited/total*100:0;
+    flowHtml='<h3 style="color:'+blue+'">Composição das movimentações</h3>'+
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">'+
+      '<tr><td width="'+entryPct+'%" style="height:15px;background:'+blue+'"></td>'+
+      '<td width="'+exitPct+'%" style="height:15px;background:'+teal+'"></td></tr></table>'+
+      '<p style="font:12px Arial,sans-serif;color:#26384A">Entradas: '+esc(entered)+' ('+entryPct.toFixed(1)+'%)'+
+      ' &nbsp; | &nbsp; Saídas: '+esc(exited)+' ('+exitPct.toFixed(1)+'%)'+
+      ' &nbsp; | &nbsp; Saldo: '+esc(entered-exited)+'</p>';
+  }
   const highlights=[];
   if(p.productionFlow){
     highlights.push('Entradas no período: '+esc(p.productionFlow.entered));
@@ -1045,8 +1057,8 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     esc(p.from)+' a '+esc(p.to)+'</div></td></tr>'+
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
-    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif"><h3 style="color:'+blue+'">Destaques do período</h3>'+
-    caveat+list+'</td></tr>'+
+    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif">'+flowHtml+
+    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
     '</table></body></html>';
