@@ -26,12 +26,12 @@ Escopo: leitura estática do fluxo `audit-email-dispatch`; nenhuma alteração n
 
 ## Plano seguro antes de ativar
 
-1. Definir e versionar o contrato de entrada do Apps Script para tokens V2, mantendo compatibilidade com pacotes legados.
-2. Implementar um renderizador de e-mail que consuma o shell aprovado e substitua somente marcadores permitidos, com escape/sanitização de conteúdo dinâmico.
-3. Implementar consumo de tokens PDF/Excel no gerador real e validar os anexos sem envio.
-4. Injetar carregamento do manifesto versionado com fetcher autenticado no servidor; validar versão, MIME, tamanho e caminhos permitidos.
-5. Criar testes de contrato para o pacote completo (HTML + PDF + XLSX), fallback legado, manifesto indisponível, versão divergente e flag desativada.
-6. Executar prévias oficiais sem envio com dados reais autorizados, conferir PDF/XLSX e renderizar e-mail em clientes desktop/mobile.
+1. Preservar o contrato Apps Script existente e ampliar testes de regressão para `templateTokensV2` em PDF, Excel e HTML, incluindo valores inválidos e ausência de tokens.
+2. Injetar carregamento do manifesto versionado com fetcher autenticado no servidor; validar versão, MIME, tamanho e caminhos permitidos.
+3. Fazer os chamadores aprovados passarem contexto V2 para `sendMail`, mantendo a flag desativada por padrão e sem habilitar Storage até configuração segura.
+4. Definir como o shell de e-mail aprovado será consumido: atualmente o Apps Script preserva o HTML explícito recebido; para aplicar o shell candidato, o backend deve passar HTML já renderizado/sanitizado ou optar explicitamente pela geração executiva Apps Script. Não aceitar HTML arbitrário nos marcadores.
+5. Criar testes de contrato de ponta a ponta para pacote completo (HTML + PDF + XLSX), fallback legado, manifesto indisponível, versão divergente, flag desativada e equivalência visual.
+6. Executar prévias oficiais sem envio somente em ambiente isolado autorizado; conferir PDF/XLSX e renderizar e-mail em clientes desktop/mobile.
 7. Só depois de aprovação explícita, habilitar opt-in em homologação. Produção, cron e envio permanecem fora desta revisão.
 
 ## Guardrails mantidos
