@@ -22,8 +22,8 @@ test('Keila flow sanitizer retains aggregate totals and removes individual and q
 });
 
 test('Keila homologation entrypoint is guarded and does not send email',()=>{
- const combined=main+'\\n'+extension;
+ const combined=main+'\n'+extension;
  assert.match(combined,/function arquemTesteKeilaSemEnvio\\(\\)\\s*\\{\\s*arquemExigirProjetoHomologacaoIsolado_\\(\\)/);
  assert.match(combined,/function arquemHomologarKeilaSemEnvio\\(\\)\\s*\\{\\s*arquemExigirProjetoHomologacaoIsolado_\\(\\)/);
- assert.doesNotMatch(combined,/MailApp\\.sendEmail|GmailApp\\.sendEmail/);
+ assert.doesNotMatch(combined,/MailApp\.sendEmail|GmailApp\.sendEmail/);
 });
