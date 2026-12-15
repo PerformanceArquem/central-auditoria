@@ -1,3 +1,5 @@
+import { withReportTemplateTokens } from "./report-template-packet.ts";
+import type { ReportTemplateContext } from "./report-template-provider.ts";
 import {forecastSection} from "./forecast-variance.ts";
 import {renderHourCharts,renderCsatChart,canReceiveCsat,reportIdentity,reportSubject} from "./email-visuals.ts";
 import {reportTiming,timingContent,TIMING_NOTICE} from "./late-adjustments.ts";
@@ -923,7 +925,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
    activities:reportSectionOn(rec,'activities')?(data.activities||[]):[],forecastVariances:forecastRows
  };
 }
-async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R) {
+async function sendMail(email: string, subject: string, text: string, html?: string, reportData?:R, templateV2?: { enabled: boolean; context?: ReportTemplateContext }) {
   if (!isEmail(email)) throw new Error('Endereco de e-mail invalido');
   if (!E('GMAIL_MAIL_SECRET')) throw new Error('GMAIL_MAIL_SECRET nao configurado');
   if(reportData&&!reportData.productionFlow){
@@ -941,7 +943,12 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanSubject=corporateCopy(subject);
   const cleanText=corporateCopy(text);
   const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
-  const cleanReportData=reportData?corporatePacket(reportData):undefined;
+  // Template v2 is opt-in and requires a prevalidated context supplied by the caller.
+  // No Storage/network access occurs here; default callers preserve the legacy packet.
+  const reportWithTemplate = reportData && templateV2?.enabled === true
+    ? withReportTemplateTokens(reportData, templateV2.context as ReportTemplateContext, true) as R
+    : reportData;
+  const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
   if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
