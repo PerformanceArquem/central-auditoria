@@ -73,6 +73,14 @@ test('Keila executive charts use doughnut-style entry and exit composition',()=>
   assert.match(extensionSource,/setOption\('pieSliceText',p\.productionFlow\?'percentage':'none'\)/);
 });
 
+test('Keila XLSX keeps one executive doughnut chart and no duplicate summary bar chart',()=>{
+  const start=extensionSource.indexOf('function arquemExecXlsx_(p, keep)');
+  const end=extensionSource.indexOf('function ',start+20);
+  const xlsx=extensionSource.slice(start,end<0?undefined:end);
+  assert.match(extensionSource,/setChartType\(p\.productionFlow\?Charts\.ChartType\.PIE:Charts\.ChartType\.BAR\)/);
+  assert.doesNotMatch(xlsx,/first\.newChart\(\)/);
+});
+
 test('executive email shows proportional entry and exit composition for Keila flow',()=>{
   const context={};
   vm.createContext(context);
