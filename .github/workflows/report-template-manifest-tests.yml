@@ -5,8 +5,6 @@ on:
     paths:
       - "functions/api/report-templates/v2/manifest.ts"
       - "functions/api/report-templates/v2/manifest.test.ts"
-      - "functions/api/report-templates/v2/manifest.ts"
-      - "functions/api/report-templates/v2/manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-manifest.ts"
       - "supabase/functions/audit-email-dispatch/report-template-manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-tokens.ts"
