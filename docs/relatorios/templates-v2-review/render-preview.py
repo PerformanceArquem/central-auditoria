@@ -94,25 +94,26 @@ class DonutFlowable(Flowable):
         self.width=width; self.height=height
     def draw(self):
         d=Drawing(self.width,self.height)
-        pie=Doughnut(); pie.x=4; pie.y=2; pie.width=43*mm; pie.height=43*mm
+        pie=Doughnut(); pie.x=1; pie.y=6; pie.width=32*mm; pie.height=32*mm
         pie.data=self.values; pie.labels=None; pie.startAngle=90; pie.direction="clockwise"
         pie.slices.strokeWidth=1; pie.slices.strokeColor=WHITE
         pie.slices[0].fillColor=BLUE; pie.slices[1].fillColor=CYAN
         if len(self.values)>2: pie.slices[2].fillColor=colors.HexColor("#929292")
         d.add(pie)
-        d.add(String(25*mm,22*mm,self.center,textAnchor="middle",fontName="Helvetica-Bold",
-                     fontSize=15,fillColor=NAVY))
-        d.add(String(25*mm,15*mm,"Entradas",textAnchor="middle",fontName="Helvetica",
-                     fontSize=8,fillColor=NAVY))
+        d.add(String(17*mm,22*mm,self.center,textAnchor="middle",fontName="Helvetica-Bold",
+                     fontSize=11,fillColor=NAVY))
+        d.add(String(17*mm,16*mm,"Entradas",textAnchor="middle",fontName="Helvetica",
+                     fontSize=6.5,fillColor=NAVY))
+        label_x=35*mm
+        value_x=self.width-2*mm
         y=self.height-12
-        total=sum(self.values)
         for i,(lab,val) in enumerate(zip(self.labels,self.values)):
             col=[BLUE,CYAN,colors.HexColor("#929292")][i%3]
-            d.add(Circle(55*mm,y,2.1,fillColor=col,strokeColor=col))
-            d.add(String(59*mm,y-2,lab,fontName="Helvetica-Bold",fontSize=8,fillColor=NAVY))
-            d.add(String(82*mm,y-2,f"{val:,}".replace(",","."),fontName="Helvetica",
-                         fontSize=8,fillColor=NAVY))
-            y-=11
+            d.add(Circle(label_x,y,1.7,fillColor=col,strokeColor=col))
+            d.add(String(label_x+3*mm,y-2,lab,fontName="Helvetica-Bold",fontSize=6.5,fillColor=NAVY))
+            d.add(String(value_x,y-2,f"{val:,}".replace(",","."),textAnchor="end",
+                         fontName="Helvetica",fontSize=6.5,fillColor=NAVY))
+            y-=10
         d.drawOn(self.canv,0,0)
 
 class TrendFlowable(Flowable):
@@ -229,7 +230,7 @@ analysis_cell=Table([[Paragraph("ANÁLISE EXECUTIVA",styles["PanelTitle"])],
 analysis_cell.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),NAVY),("BACKGROUND",(0,1),(-1,-1),WHITE),
     ("BOX",(0,0),(-1,-1),0.5,GRID),("LEFTPADDING",(0,0),(-1,-1),7),("RIGHTPADDING",(0,0),(-1,-1),7),
     ("TOPPADDING",(0,1),(-1,-1),7),("VALIGN",(0,0),(-1,-1),"TOP")]))
-highlight_body=[Paragraph("✓  "+x,styles["BodyBold"]) for x in highlights]
+highlight_body=[Paragraph("+  "+x,styles["BodyBold"]) for x in highlights]
 high_cell=Table([[Paragraph("PRINCIPAIS DESTAQUES",styles["PanelTitle"])],
                  [Table([[p] for p in highlight_body],colWidths=[w_total*.29-12*mm])]],
                 colWidths=[w_total*.29],rowHeights=[9*mm,35*mm])
