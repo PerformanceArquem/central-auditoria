@@ -47,6 +47,62 @@ test('real executive email renderer includes metrics, risks, actions and safe li
   assert.doesNotMatch(html,/javascript:alert/);
 });
 
+
+test('PDF executive overview helper renders its real title and KPI table with Docs mocks',()=>{
+  const context={DocumentApp:{
+    HorizontalAlignment:{CENTER:'CENTER'},
+    ParagraphHeading:{TITLE:'TITLE',HEADING1:'HEADING1'},
+    VerticalAlignment:{CENTER:'CENTER'}
+  }};
+  vm.createContext(context);
+  vm.runInContext(extensionSource,context);
+  const paragraphs=[],tables=[];
+  const textStyle={setBold(){return this;},setFontSize(){return this;},setForegroundColor(){return this;}};
+  const paragraph=label=>({label,setAlignment(){return this;},setHeading(){return this;},editAsText(){return textStyle;}});
+  const body={
+    appendParagraph(value){paragraphs.push(String(value));return paragraph(String(value));},
+    appendTable(rows){tables.push(rows);return {getCell(){return {
+      setBackgroundColor(){return this;},editAsText(){return textStyle;},setVerticalAlignment(){return this;}
+    };}};},
+    appendHorizontalRule(){}
+  };
+  context.arquemAddExecutivePdfOverview_(body,{
+    title:'PDF executivo real',from:'2026-12-01',to:'2026-12-07',
+    metrics:{minutes:600,appointments:12,tickets:5},collaborators:[{name:'Equipe'}]
+  });
+  assert.ok(paragraphs.includes('PDF executivo real'));
+  assert.ok(paragraphs.some(x=>x.includes('VISÃO EXECUTIVA E DETALHAMENTO')));
+  assert.equal(tables.length,1);
+  assert.ok(tables[0][0].includes('HORAS APONTADAS'));
+});
+
+test('Excel executive dashboard helper builds its real title and KPI cells with Sheets mocks',()=>{
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(extensionSource,context);
+  const values=[],sheetNames=[];
+  const range={
+    merge(){return this;},setValue(v){values.push(String(v));return this;},
+    setValues(v){values.push(...v.flat().map(String));return this;},
+    setBackground(){return this;},setFontColor(){return this;},setFontWeight(){return this;},
+    setFontSize(){return this;},setHorizontalAlignment(){return this;},
+    setVerticalAlignment(){return this;},setWrap(){return this;}
+  };
+  const sheet={
+    setHiddenGridlines(){},setColumnWidths(){},setColumnWidth(){},setRowHeight(){},setRowHeights(){},
+    getRange(){return range;},setFrozenRows(){}
+  };
+  const ss={insertSheet(name){sheetNames.push(name);return sheet;}};
+  context.arquemAddExecutiveExcelDashboard_(ss,{
+    title:'Excel executivo real',from:'2026-12-01',to:'2026-12-07',
+    metrics:{minutes:600,appointments:12,tickets:5},collaborators:[{name:'Equipe'}]
+  });
+  assert.deepEqual(sheetNames,['Painel Executivo']);
+  assert.ok(values.includes('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA'));
+  assert.ok(values.includes('Excel executivo real'));
+  assert.ok(values.includes('HORAS APONTADAS'));
+});
+
 test('homologation without sending never marks production ready',()=>{
   assert.match(extensionSource,/homologatedWithoutSend:true,productionReady:false/);
   assert.doesNotMatch(extensionSource,/productionReady:true/);
