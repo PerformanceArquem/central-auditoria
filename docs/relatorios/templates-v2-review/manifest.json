@@ -15,12 +15,12 @@
   },
   "pdf": {
     "pageSize": "A4",
-    "orientation": "portrait",
+    "orientation": "landscape",
     "margins": {
-      "top": 36,
-      "right": 36,
-      "bottom": 42,
-      "left": 36
+      "top": 94,
+      "right": 26,
+      "bottom": 48,
+      "left": 26
     },
     "title": {
       "size": 20,
@@ -28,7 +28,7 @@
       "colorToken": "primary"
     },
     "sectionHeading": {
-      "size": 12,
+      "size": 11,
       "weight": "bold",
       "colorToken": "secondary"
     },
@@ -40,7 +40,8 @@
       "columns": 4,
       "gap": 8,
       "borderRadius": 6,
-      "accentTopBorder": true
+      "accentTopBorder": true,
+      "layout": "horizontal"
     },
     "tables": {
       "headerFillToken": "secondary",
@@ -51,7 +52,8 @@
     "footer": {
       "includePageNumber": true,
       "includePeriod": true,
-      "includeConfidentiality": true
+      "includeConfidentiality": true,
+      "actionPlanBand": true
     }
   },
   "excel": {
