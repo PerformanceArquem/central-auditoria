@@ -1,0 +1,69 @@
+import {
+  loadReportTemplateManifest,
+  validateReportTemplateManifest,
+} from "./report-template-manifest.ts";
+
+const fixture = {
+  schemaVersion: 1,
+  templateVersion: "v2",
+  brand: {
+    name: "ARQUEM SISTEMAS",
+    colors: { primary: "#17365D", secondary: "#4472C4", accent: "#00A6A6", background: "#FFFFFF", text: "#173453" },
+    fontFamily: "Arial, sans-serif",
+    spacingUnit: 8,
+  },
+  pdf: { titleSize: 18 },
+  excel: { headerBold: true },
+  email: { maxWidth: 700, shellPath: "v2/email/executive-shell.html" },
+  assets: [{ path: "v2/email/executive-shell.html", contentType: "image/svg+xml" }],
+};
+
+Deno.test("accepts a valid pinned manifest", () => {
+  const parsed = validateReportTemplateManifest(fixture, "v2");
+  if (parsed.templateVersion !== "v2") throw new Error("version mismatch");
+});
+
+Deno.test("rejects a mismatched version", () => {
+  let rejected = false;
+  try { validateReportTemplateManifest(fixture, "v3"); } catch { rejected = true; }
+  if (!rejected) throw new Error("expected version rejection");
+});
+
+Deno.test("rejects unsafe asset paths", () => {
+  const bad = structuredClone(fixture);
+  bad.assets[0].path = "../secrets.json";
+  let rejected = false;
+  try { validateReportTemplateManifest(bad, "v2"); } catch { rejected = true; }
+  if (!rejected) throw new Error("expected path rejection");
+});
+
+Deno.test("loads JSON from a mocked private Storage response", async () => {
+  let requested = "";
+  const result = await loadReportTemplateManifest({
+    storageBaseUrl: "https://example.supabase.co",
+    expectedVersion: "v2",
+    fetcher: async (url, init) => {
+      requested = url;
+      if (init?.method !== "GET") throw new Error("unexpected method");
+      return new Response(JSON.stringify(fixture), {
+        status: 200,
+        headers: { "content-type": "application/json", "content-length": String(JSON.stringify(fixture).length) },
+      });
+    },
+  });
+  if (result.templateVersion !== "v2") throw new Error("manifest not loaded");
+  if (!requested.includes("/storage/v1/object/report-templates/v2/manifest.json"))
+    throw new Error("unexpected Storage path");
+});
+
+Deno.test("rejects non-JSON Storage responses", async () => {
+  let rejected = false;
+  try {
+    await loadReportTemplateManifest({
+      storageBaseUrl: "https://example.supabase.co",
+      expectedVersion: "v2",
+      fetcher: async () => new Response("nope", { headers: { "content-type": "text/plain" } }),
+    });
+  } catch { rejected = true; }
+  if (!rejected) throw new Error("expected MIME rejection");
+});
