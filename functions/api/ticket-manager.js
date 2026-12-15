@@ -1,18 +1,19 @@
 import { publicConfig, verifyAccess, json } from '../_session.js';
 
 const MAX_BODY_TICKETS = 5;
+const MAX_TICKET_BYTES = 250000;
+const MAX_STATE_BYTES = 1000000;
 const STATE_ID = 'shared';
-const MAX_BODY_BYTES = 250000;
 
 function responseError(message, status) {
   return json({ error: message }, status);
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = MAX_TICKET_BYTES) {
   const declared = Number(request.headers.get('content-length') || 0);
-  if (declared > MAX_BODY_BYTES) throw Object.assign(new Error('Lote excede o limite permitido.'), { status: 413 });
+  if (declared > maxBytes) throw Object.assign(new Error('Lote excede o limite permitido.'), { status: 413 });
   const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(raw).byteLength > maxBytes) {
     throw Object.assign(new Error('Lote excede o limite permitido.'), { status: 413 });
   }
   if (!raw.trim()) throw Object.assign(new Error('Corpo JSON vazio.'), { status: 400 });
@@ -25,7 +26,7 @@ async function readJson(request) {
   }
 }
 
-async function database(env, path, { method = 'GET', body, prefer } = {}) {
+async function database(env, path, { method = 'GET', body, prefer, maxBytes = MAX_TICKET_BYTES } = {}) {
   const config = publicConfig(env);
   const adminKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '');
   if (!adminKey) throw Object.assign(new Error('Backend de dados indisponível: secret administrativo não configurado no Preview.'), { status: 503 });
@@ -38,10 +39,24 @@ async function database(env, path, { method = 'GET', body, prefer } = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (prefer) headers.Prefer = prefer;
 
+  let serialized;
+  if (body !== undefined) {
+    serialized = JSON.stringify(body, (key, value) => {
+      if (key && typeof key === 'string' && typeof key.isWellFormed === 'function' && !key.isWellFormed()) {
+        throw Object.assign(new Error('Nome de campo contém caractere incompleto.'), { status: 400 });
+      }
+      if (typeof value !== 'string') return value;
+      const normalized = typeof value.toWellFormed === 'function' ? value.toWellFormed() : value;
+      return normalized;
+    });
+    if (!serialized || new TextEncoder().encode(serialized).byteLength > maxBytes) {
+      throw Object.assign(new Error(path.startsWith('tm_state?') ? 'Configurações compartilhadas excedem 1 MB.' : 'Lote excede o limite permitido.'), { status: 413 });
+    }
+  }
   const response = await fetch(config.url + '/rest/v1/' + path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: serialized,
     redirect: 'error',
     signal: AbortSignal.timeout(20000)
   });
@@ -75,6 +90,11 @@ export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   const action = url.searchParams.get('action') || '';
 
+  // Os módulos de Monitoria continuam bloqueados nesta etapa da homologação.
+  if (url.searchParams.has('monitoria')) {
+    return responseError('Monitoria está desativada nesta primeira homologação local.', 503);
+  }
+
   try {
     if (request.method === 'GET' && action === 'loadTickets') {
       const offset = Math.max(0, Math.min(1000000, Number.parseInt(url.searchParams.get('offset'), 10) || 0));
@@ -97,7 +117,7 @@ export async function onRequest({ request, env }) {
     }
 
     if (request.method === 'POST' && action === 'upsertTickets') {
-      const body = await readJson(request);
+      const body = await readJson(request, MAX_TICKET_BYTES);
       if (!Array.isArray(body.tickets) || body.tickets.length < 1 || body.tickets.length > MAX_BODY_TICKETS) {
         return responseError(`Envie de 1 a ${MAX_BODY_TICKETS} chamados por lote.`, 400);
       }
@@ -119,7 +139,7 @@ export async function onRequest({ request, env }) {
     }
 
     if (request.method === 'POST' && action === 'saveState') {
-      const body = await readJson(request);
+      const body = await readJson(request, MAX_STATE_BYTES);
       const state = body.state;
       if (!state || typeof state !== 'object' || Array.isArray(state)) {
         return responseError('Configurações inválidas.', 400);
@@ -132,6 +152,7 @@ export async function onRequest({ request, env }) {
       }
       await database(env, 'tm_state?on_conflict=id', {
         method: 'POST',
+        maxBytes: MAX_STATE_BYTES,
         body: [{ id: STATE_ID, state: safe, updated_at: new Date().toISOString() }],
         prefer: 'resolution=merge-duplicates,return=minimal'
       });
