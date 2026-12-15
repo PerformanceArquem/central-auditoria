@@ -26,7 +26,7 @@ const boundedString = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const hexColor = (value: unknown): value is string =>
   typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
-const safeObjectPath = (value: unknown): value is string =>
+const safeBucketName = (value: unknown): value is string =>\n  typeof value === "string" && /^[a-z0-9][a-z0-9_-]{1,61}[a-z0-9]$/.test(value);\nconst safeObjectPath = (value: unknown): value is string =>
   typeof value === "string" && value.length <= 180 &&
   /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(value) &&
   !value.startsWith("/") && !value.includes("..") && !value.includes("//");
@@ -59,7 +59,7 @@ export function validateReportTemplateManifest(
     if (seen.has(asset.path)) fail("caminho de ativo duplicado.");
     seen.add(asset.path);
   }
-  if (!seen.has(value.email.shellPath)) fail("shell do e-mail deve constar em assets.");
+  if (!seen.has(value.email.shellPath)) fail("shell do e-mail deve constar em assets.");\n  const shell = value.assets.find((asset) => isRecord(asset) && asset.path === value.email.shellPath);\n  if (!shell || shell.contentType !== "text/html") fail("shell do e-mail deve usar MIME type text/html.");
   return value as ReportTemplateManifest;
 }
 
@@ -80,7 +80,7 @@ export async function loadReportTemplateManifest(options: {
   const objectPath = options.objectPath ?? `v2/manifest.json`;
   const maxBytes = options.maxBytes ?? DEFAULT_REPORT_TEMPLATE_MAX_BYTES;
   if (!/^https:\/\/[^\s]+$/.test(options.storageBaseUrl)) fail("storageBaseUrl deve usar HTTPS.");
-  if (!safeObjectPath(objectPath) || !safeObjectPath(bucket)) fail("bucket ou caminho inválido.");
+  if (!safeObjectPath(objectPath) || !safeBucketName(bucket)) fail("bucket ou caminho inválido.");
   if (!Number.isInteger(maxBytes) || maxBytes < 256 || maxBytes > DEFAULT_REPORT_TEMPLATE_MAX_BYTES)
     fail("limite de tamanho inválido.");
   const url = `${options.storageBaseUrl.replace(/\/$/, "")}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath.split("/").map(encodeURIComponent).join("/")}`;
