@@ -2,6 +2,7 @@ import { loadReportTemplateContext } from "./report-template-provider.ts";
 import { withReportTemplateTokens } from "./report-template-packet.ts";
 import type { ReportTemplateTokens } from "./report-template-tokens.ts";
 import { buildReportRendererAdapters, wrapExecutiveEmailHtml } from "./report-template-renderer-adapters.ts";
+import { wrapReportEmailDocument } from "./report-template-email.ts";
 
 const manifestFixture = {
   schemaVersion: 1,
@@ -73,4 +74,20 @@ Deno.test("legacy packet remains unchanged when v2 is not explicitly enabled", a
   const packet = withReportTemplateTokens(source, await loadContext(), false);
   if (packet !== source || "templateTokensV2" in packet)
     throw new Error("legacy packet was not preserved exactly");
+});
+
+
+Deno.test("wraps legacy full HTML report without nesting document elements", async () => {
+  const context = await loadContext();
+  const legacy = '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"></head>' +
+    '<body><h1>Relatório executivo</h1><p>Conteúdo real do relatório</p></body></html>';
+  const output = wrapReportEmailDocument(legacy, context.renderers.email);
+  if ((output.match(/<!doctype html>/gi) || []).length !== 1 ||
+      (output.match(/<html\b/gi) || []).length !== 1 ||
+      (output.match(/<body\b/gi) || []).length !== 1)
+    throw new Error("V2 wrapper nested a full HTML document");
+  if (!output.includes("Relatório executivo") ||
+      !output.includes("Conteúdo real do relatório") ||
+      !output.includes("max-width:700px"))
+    throw new Error("V2 wrapper dropped report body content or shared styles");
 });
