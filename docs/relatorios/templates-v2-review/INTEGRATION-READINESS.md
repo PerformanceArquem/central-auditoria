@@ -17,6 +17,14 @@ Escopo: leitura estática do dispatcher e dos contratos Apps Script; testes loca
 5. **O shell HTML em documentação é candidato visual, não template ativo.** O shell e a prévia sintética não são buscados pelo dispatcher. O HTML explícito enviado atualmente também impede que o Apps Script gere seu HTML executivo com tokens.
 6. **Há testes automatizados da ponte V2.** `apps-script/tests/report-template-v2-bridge.test.cjs` verifica o mapeamento dos tokens, fallback legado, limites contra valores CSS inseguros, presença do adaptador nos três renderizadores e parsing do código sem executar APIs Google. Nesta etapa, o teste foi ampliado com execução isolada em VM dos três renderizadores: HTML executivo (cores/largura/tipografia, escape de conteúdo, rejeição de link JavaScript e fallback legado), PDF (cores, fonte e preenchimento de cartões via mock de DocumentApp) e Excel (preenchimentos e fonte via mock de SpreadsheetApp). Os testes foram atualizados no GitHub, mas não foram executados neste ambiente; a leitura do conteúdo no branch confirma apenas a presença das novas verificações.
 
+## Situação da validação automatizada
+
+- Workflow `Validate report template manifest` (run `49610090199`): concluído com sucesso.
+- Deno: 25 aprovados, 0 falhas.
+- `deno check` do `audit-email-dispatch/index.ts`: aprovado.
+- Apps Script bridge: 9 aprovados, 0 falhas.
+- A verificação separada `Workers Builds: central-auditoria` falhou antes de criar preview: o gatilho de Workers executou `npx wrangler preview`, mas o `wrangler.toml` não contém o bloco `previews`. Isso não invalida a suíte acima e não representa deploy de Pages nem publicação em produção. Não foi alterada a configuração de build/deploy.
+
 ## Riscos se ativado agora
 
 - Os anexos continuariam no tema legado porque o dispatcher não fornece `templateTokensV2`.
