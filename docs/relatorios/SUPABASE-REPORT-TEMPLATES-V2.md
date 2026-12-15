@@ -76,10 +76,11 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 2. Validar schema, versão, tamanho máximo, MIME type e caminhos permitidos. (implementado e coberto por testes unitários.)
 3. Converter o manifesto validado em tokens puros compartilhados por PDF, Excel e e-mail. (implementado.)
 4. Mapear os tokens para contratos de estilo dos renderizadores PDF, Excel e e-mail por adaptadores puros. (implementado e testado com fixtures.)
-5. Conectar esses contratos aos renderizadores Apps Script reais somente em etapa posterior, com ambiente Google de teste dedicado. (pendente; não executar nesta fase.)
+5. Preparar uma ponte Apps Script V8 que consome `templateTokensV2` opcionalmente e preserva o tema legado quando ausente. (implementada; teste estático/VM, sem Google Services.)
 6. Manter fallback para o modelo atual enquanto a nova versão não estiver validada.
-7. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
-8. Nunca ativar automaticamente a versão nova em produção.
+7. Compor manifesto, tokens e contratos por meio de `report-template-provider.ts`, com fetcher injetado e mockado nos testes. (implementado; ainda não conectado ao dispatcher nem ao Storage real.)
+8. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
+9. Nunca ativar automaticamente a versão nova em produção.
 
 ## Segurança e isolamento
 
@@ -149,3 +150,14 @@ A migração visual só será considerada homologada quando todos os testes auto
 - Migrar dados operacionais para Storage.
 - Criar ou alterar schema do banco.
 - Fazer merge, deploy ou ativação de produção.
+
+
+## Composição do contexto v2 — etapa simulada
+
+Foi adicionado `report-template-provider.ts`, uma função pura de composição assíncrona que recebe explicitamente um fetcher autenticado, carrega o manifesto com versão e tamanho limitados, deriva os tokens e monta os contratos de estilo para os renderizadores. O módulo não lê variáveis de ambiente, não mantém credenciais, não chama Google APIs e não envia mensagens.
+
+A suíte `report-template-provider.test.ts` cobre a composição com fetcher mockado e a rejeição de versão divergente. O workflow foi atualizado no commit `8e1001724b91189b8f457cb81b57c43d801e3f09` para executar os testes Deno do manifesto, tokens, adaptadores e provider, além da suíte Node da ponte Apps Script.
+
+**Estado da execução:** ainda não foi possível confirmar uma execução Actions para esse commit. O status combinado mostra somente o check Vercel já conhecido como bloqueado; não há resultado de CI novo que permita declarar a suíte aprovada. Não contornar nem alterar o Vercel.
+
+O provider ainda não está conectado ao dispatcher `audit-email-dispatch`, não injeta `templateTokensV2` no pacote enviado ao Apps Script e não acessa o Storage real. Essa integração continua bloqueada até existir um mecanismo de autenticação/escopo mínimo aprovado e um ambiente de homologação sem serviços de produção. Nenhum teste Apps Script foi executado em conta Google.
