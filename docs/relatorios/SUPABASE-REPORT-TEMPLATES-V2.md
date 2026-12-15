@@ -176,3 +176,14 @@ A suíte `report-template-packet.test.ts` cobre:
 O workflow agora inclui provider e packet adapter nos gatilhos de push e pull request e executa ambas as suítes Deno, além do teste Node da ponte Apps Script. Execução Actions `49593813102` concluída com sucesso; o job isolado passou, incluindo os passos Deno e Node. A alteração seguinte no workflow apenas alinhou os caminhos de disparo para pull requests.
 
 **Limite deliberado:** esse adaptador ainda não foi ligado ao dispatcher `index.ts` nem ao envio Apps Script. Não carregamos Storage real, não lemos secrets, não alteramos autenticação, destinatários, filtros, cálculos, agenda, anexos ou envio. O fluxo operacional permanece exatamente no tema legado até aprovação de um ambiente isolado e integração end-to-end. A falha de status Vercel continua externa/pré-existente e não foi contornada.
+
+
+## Dispatcher — ponto de integração opt-in (sem I/O)
+
+Foi adicionada uma extensão opcional à assinatura interna de `sendMail` em `audit-email-dispatch/index.ts`. O parâmetro final `templateV2` é desabilitado por omissão e só acrescenta tokens se o chamador fornecer explicitamente `enabled: true` e um `ReportTemplateContext` previamente validado. O contexto é passado por injeção; o dispatcher não carrega manifesto, não consulta Storage e não lê credenciais para esta funcionalidade.
+
+O pacote enriquecido passa pelo mesmo `corporatePacket`, verificação de conteúdo, validações de anexos e envio já existentes. A transformação adiciona apenas `templateTokensV2`; não altera destinatários, filtros, cálculos, períodos, reserva de disparo, autenticação ou agenda. Todos os chamadores existentes continuam sem o sexto argumento e, portanto, seguem o caminho legado.
+
+O workflow foi ampliado para observar alterações no dispatcher e executar `deno check` sobre `index.ts`, além das suítes isoladas Deno e Node. **A execução desse novo type-check ainda não foi confirmada.** O único status combinado consultado continua exibindo o check Vercel bloqueado, sem evidência de falha no código novo.
+
+Não há carregamento real de Storage nem ativação por variável de ambiente. A integração operacional permanece desabilitada até testes end-to-end em ambiente isolado, incluindo verificação de que o Apps Script recebe e aplica os tokens sem alterar o comportamento legado.
