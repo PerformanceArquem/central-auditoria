@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase existente para consumir os modelos executivos v2 do Storage privado, mantendo autenticação e autorização no servidor. Esta especificação é preparatória: não cria recursos, não altera variáveis, não publica código e não habilita integrações.
+Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase existente para consumir os modelos executivos v2 do Storage privado, mantendo autenticação e autorização no servidor. Este documento registra a arquitetura, as alterações autorizadas e o estado atual da homologação. A integração ainda não está ativada em produção.
 
 ## Inventário verificado em 15/12/2026
 
@@ -20,8 +20,8 @@ Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase exis
 - Projeto Pages existente: `central-auditoria-homologacao`.
 - Endereço do projeto: `https://central-auditoria-homologacao.pages.dev`.
 - Produção do Pages está desabilitada; previews de branches `feat/*` e `homologacao/*` estão configurados.
-- O projeto Pages tem `uses_functions=true`, portanto a primeira opção a avaliar é uma Pages Function no projeto já existente, sem criar uma segunda hospedagem.
-- A última tentativa de preview observada para o commit de documentação foi ignorada por `path_config`: os caminhos de documentação não estão na lista de paths que disparam deploy. Não houve deploy desse commit.
+- O projeto Pages tem `uses_functions=true`; a rota privada foi implementada como Pages Function no projeto existente.
+- Commits apenas de documentação foram ignorados por `path_config`. Após adicionar `cloudflare-preview/index.html` para satisfazer o diretório de saída já configurado, o preview foi publicado automaticamente; não houve deploy manual nem publicação em produção.
 - A configuração de Preview do Pages foi atualizada e verificada para apontar ao projeto `supabase-celeste-curtain`. Production permaneceu intocado.
 - Existe também um Worker chamado `central-auditoria`. A inspeção de arquitetura foi somente leitura; não foi constatada uma conexão configurada com o projeto Supabase escolhido. Não alterar esse Worker nesta etapa.
 
@@ -53,7 +53,7 @@ Fluxo proposto:
 - Bucket privado; nunca publicar os objetos de templates por URL pública.
 - Não colocar chave secret/service_role no frontend, no Git, em HTML ou em variáveis plain-text.
 - Preferir identidade JWT do usuário e RLS para leitura. Uma chave privilegiada só pode existir no backend e exige validação explícita de autorização antes de qualquer operação.
-- Não assumir que todo usuário autenticado pode publicar ou alterar templates. A regra de quem pode ler, enviar, substituir ou aprovar templates precisa ser definida antes das políticas.
+- Não assumir que todo usuário autenticado pode publicar ou alterar templates. Nesta fase foi concedida somente leitura a administradores ativos; permissões de envio, substituição e aprovação continuam sem policy.
 - Leitura de manifesto e ativos com paths allowlisted dentro de `v2/`; sem path fornecido livremente pelo cliente.
 - Versões aprovadas são imutáveis. Mudanças futuras geram `v3/`; não sobrescrever `v2/`.
 - Não armazenar relatórios operacionais, chamados, dados pessoais, destinatários ou anexos de e-mail no bucket de templates.
