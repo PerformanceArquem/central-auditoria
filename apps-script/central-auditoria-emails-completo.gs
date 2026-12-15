@@ -256,7 +256,7 @@ function arquemCapacidadesAnexos_() {
     }catch(_){corporateReportsReady=false;corporateAreas=[];}
   }
   return {sucesso:true,attachmentsVersion:'arquem-corporate-matrix-v1',formats:['pdf','xlsx'],
-    paperTemplateConfigured:ready,corporateReportsReady,corporateAreas,
+    paperTemplateConfigured:ready,corporateReportsReady,corporateAreas,executiveEmailBodySupported:corporateReportsReady,
     keilaQualityReady:ready &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID')===id &&
