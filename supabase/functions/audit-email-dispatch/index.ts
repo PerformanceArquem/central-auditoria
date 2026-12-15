@@ -976,7 +976,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     : reportData;
   let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
   if (templateContext) {
-    outgoingHtml = wrapReportEmailDocument(outgoingHtml, templateContext.renderers.email);
+    outgoingHtml = wrapReportEmailDocument(outgoingHtml, templateContext.renderers.email, templateContext.emailShell);
   }
   const cleanHtml=corporateCopy(outgoingHtml);
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
