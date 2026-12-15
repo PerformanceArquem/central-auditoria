@@ -25,6 +25,7 @@ on:
   push:
     branches:
       - feat/supabase-report-templates-v2
+      - homologacao/report-template-v2-gate
     paths:
       - "functions/api/report-templates/v2/manifest.ts"
       - "functions/api/report-templates/v2/manifest.test.ts"
