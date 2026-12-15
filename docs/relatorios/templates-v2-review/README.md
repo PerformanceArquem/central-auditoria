@@ -42,28 +42,9 @@ Resultado: todas as verificações estruturais executadas nesta revisão passara
 
 Ainda pendente: inspeção visual aprovada, seleção do logotipo oficial, teste de renderização PDF/XLSX consumindo estes tokens e autorização separada para publicar os objetos no Storage privado.
 
-## Prévia binária local — preparação do teste
+## Histórico da prévia binária anterior
 
-Foi adicionado `render-preview.py`, acompanhado de `requirements-preview.txt`, para gerar PDF e XLSX localmente a partir do manifesto e de fixtures fictícias. O script prevê:
-- PDF com cabeçalho institucional, cards, tabela de áreas e matriz de riscos.
-- XLSX com painel executivo, matriz de riscos, aba de dados e gráfico.
-- Reabertura do XLSX e checagem de abas/gráfico.
-- Identificação explícita de dados fictícios e não operacionais.
-
-A revisão estática confirmou que o script referencia os tokens do manifesto, usa fixtures sintéticas e declara as dependências necessárias.
-
-**Estado: script preparado, ainda não executado.** Não declarar PDF/XLSX gerados ou visualmente aprovados até execução real e inspeção dos arquivos. O script não acessa rede, Google Services, Storage ou e-mail.
-
-## Execução local da prévia — 15/12/2026
-
-A geração local com dependências disponíveis foi concluída usando o manifesto v2 e fixtures sintéticas equivalentes ao gerador versionado. Os binários foram reabertos e verificados:
-- PDF: 1 página A4, texto extraível, cards e tabelas presentes.
-- XLSX: 3 abas conforme o manifesto (`Painel Executivo`, `Indicadores`, `Dados`), 1 gráfico no painel, filtros e congelamento de painéis.
-- Exportação de conferência do XLSX para PDF: 3 páginas, uma por aba, com ajuste de largura para impressão.
-
-A inspeção visual identificou e corrigiu dois pontos no gerador: alinhamento do nome da aba de indicadores com o manifesto e configuração de impressão em uma página de largura para cada aba. A segunda renderização ficou consistente: painel completo com quatro cards e gráfico; matriz de indicadores legível; aba de dados separada.
-
-**Limite da validação:** esta é uma prévia técnica com dados fictícios, não uma homologação do relatório operacional. O PDF/XLSX não foram enviados ao Storage, Drive ou e-mail. A execução foi local e isolada; a validação de CI do repositório ainda precisa ocorrer separadamente.
+Uma versão anterior e simplificada do gerador foi executada localmente com fixtures sintéticas. Naquela execução, foram verificados PDF de uma página e XLSX com três abas. **Essa evidência se refere somente à versão anterior do gerador** e não valida o redesenho atual baseado na referência visual.
 
 ## Revisão de layout após referência visual do dashboard
 
