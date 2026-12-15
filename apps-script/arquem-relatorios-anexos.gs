@@ -28,6 +28,8 @@
  * O registro de aprovacao perde validade se o modelo for editado depois.
  */
 function arquemExecValidarPublicacaoSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!id)throw new Error('Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID antes de validar o papel timbrado.');
@@ -53,6 +55,8 @@ function arquemExecValidarPublicacaoSemEnvio() {
  * Só grava confirmação após PDF e XLSX reais terem sido gerados.
  */
 function arquemExecHomologarKeilaSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const base=arquemExecValidarPublicacaoSemEnvio();
   if(base.ok!==true || base.sent!==false)throw new Error('Validação corporativa não confirmada');
@@ -74,6 +78,8 @@ function arquemExecHomologarKeilaSemEnvio() {
  * O gerador recusa abas vedadas e verifica PDF/XLSX antes de liberar o recurso.
  */
 function arquemHomologarSecoesSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const template=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!template)throw new Error('Modelo timbrado obrigatorio para homologar as secoes.');
@@ -151,6 +157,8 @@ function arquemExecCapacidadesAnexos_() {
  * Gera PDF e XLSX temporários, confere os arquivos e os descarta.
  */
 function arquemExecTesteKeilaSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',
     title:'Homologação — Entradas e Saídas da Produção — Keila',
@@ -224,6 +232,8 @@ function arquemTesteCSATSemEnvio() {
  * Registra a aprovação do novo CSAT depois de gerar anexos reais, sem enviar e-mail.
  */
 function arquemHomologarCSATSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const corp=arquemExecValidarPublicacaoSemEnvio();
   if(corp.ok!==true||corp.sent!==false)throw new Error('Papel timbrado corporativo não validado');
@@ -238,6 +248,8 @@ function arquemHomologarCSATSemEnvio() {
   return {ok:true,sent:false,csatNotesReady:true,files:check.files};
 }
 function arquemExecTesteAnexosSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',title:'Relatório de validação — Produção',
     from:'2026-11-02',to:'2026-11-08',partial:true,historicalIncomplete:true,
@@ -269,6 +281,8 @@ function arquemExecTesteAnexosSemEnvio() {
   return result;
 }
 function arquemHomologarAjustesSemEnvio() {
+  // Defense in depth: internal Apps Script functions are globally invocable.
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={schema:'arquem-mail-v1',title:'HOMOLOGAÇÃO SEM ENVIO — Ajustes posteriores',from:'2026-11-11',to:'2026-11-11',
     metrics:{minutes:60,appointments:1,tickets:1},collaborators:[],daily:[],customers:[],activities:[],tickets:[],
     timing:{notice:'As horas permanecem na data do trabalho. A identificação posterior não comprova quando a pessoa registrou o apontamento.',adjustments:[
