@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "templateVersion": "v2",
+  "brand": {
+    "name": "ARQUEM SISTEMAS",
+    "colors": {
+      "primary": "#082B55",
+      "secondary": "#124A83",
+      "accent": "#08A6B8",
+      "background": "#FFFFFF",
+      "text": "#26384A"
+    },
+    "fontFamily": "Arial",
+    "spacingUnit": 8
+  },
+  "pdf": {
+    "pageSize": "A4",
+    "orientation": "portrait",
+    "margins": {
+      "top": 36,
+      "right": 36,
+      "bottom": 42,
+      "left": 36
+    },
+    "title": {
+      "size": 20,
+      "weight": "bold",
+      "colorToken": "primary"
+    },
+    "sectionHeading": {
+      "size": 12,
+      "weight": "bold",
+      "colorToken": "secondary"
+    },
+    "body": {
+      "size": 9,
+      "colorToken": "text"
+    },
+    "indicatorCards": {
+      "columns": 4,
+      "gap": 8,
+      "borderRadius": 6,
+      "accentTopBorder": true
+    },
+    "tables": {
+      "headerFillToken": "secondary",
+      "headerText": "#FFFFFF",
+      "alternateRows": true,
+      "grid": "#D9E2EC"
+    },
+    "footer": {
+      "includePageNumber": true,
+      "includePeriod": true,
+      "includeConfidentiality": true
+    }
+  },
+  "excel": {
+    "sheetNames": [
+      "Painel Executivo",
+      "Indicadores",
+      "Dados"
+    ],
+    "title": {
+      "fillToken": "primary",
+      "fontColor": "#FFFFFF",
+      "fontSize": 16
+    },
+    "sectionHeader": {
+      "fillToken": "secondary",
+      "fontColor": "#FFFFFF",
+      "fontSize": 11
+    },
+    "indicatorCards": {
+      "fillToken": "background",
+      "accentToken": "accent",
+      "columns": 4
+    },
+    "tables": {
+      "headerFillToken": "secondary",
+      "headerFontColor": "#FFFFFF",
+      "alternatingRows": true,
+      "freezeHeader": true,
+      "autoFilter": true
+    },
+    "numberFormats": {
+      "percentage": "0.0%",
+      "integer": "#,##0",
+      "decimal": "#,##0.00",
+      "date": "dd/mm/yyyy"
+    },
+    "charts": {
+      "preferred": [
+        "column",
+        "doughnut",
+        "line"
+      ],
+      "showLegend": true
+    }
+  },
+  "email": {
+    "maxWidth": 760,
+    "shellPath": "v2/email/executive-shell.html"
+  },
+  "assets": [
+    {
+      "path": "v2/email/executive-shell.html",
+      "contentType": "text/html"
+    }
+  ]
+}
