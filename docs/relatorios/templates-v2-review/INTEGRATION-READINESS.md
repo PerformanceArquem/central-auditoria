@@ -2,38 +2,37 @@
 
 Data da revisão: 15/12/2026  
 Branch: `feat/supabase-report-templates-v2`  
-Escopo: leitura estática do fluxo `audit-email-dispatch`; nenhuma alteração no dispatcher, no Apps Script, nos destinatários ou nos agendamentos.
+Escopo: leitura estática do dispatcher e dos contratos Apps Script; testes locais adicionados sem executar serviços Google.
 
 ## Resultado
 
-**A integração operacional V2 ainda não está pronta para ativação.** Os módulos de manifesto, tokens, adaptadores e packet estão preparados como contratos isolados, mas não existe evidência suficiente de que o fluxo de envio atual consuma o template V2 de ponta a ponta.
+**A integração operacional V2 ainda não está pronta para ativação.** O Apps Script já contém consumidores dos tokens V2 para os renderizadores de PDF, Excel e HTML executivo. O bloqueio está na passagem dos tokens pelo dispatcher, no carregamento do manifesto e na homologação isolada do fluxo completo.
 
 ## Constatações verificadas
 
 1. **O parâmetro opcional não chega aos chamadores atuais.** A função `sendMail` declara `templateV2?`, mas os pontos de chamada encontrados no dispatcher não passam esse argumento. Portanto, o caminho `withReportTemplateTokens(...)` permanece inativo no fluxo atual.
-2. **O HTML enviado continua sendo o HTML legado.** O `cleanHtml` é formado a partir de `reportEmailHtml` ou do fallback corporativo. A função `wrapExecutiveEmailHtml` não aparece conectada ao caminho de envio.
-3. **O pacote não comprova consumo no Apps Script.** No modo opt-in, os tokens são anexados a `reportData` e encaminhados no objeto `reportData`, mas não foi verificado um consumidor Apps Script que leia `templateTokensV2`.
-4. **O manifesto não é carregado em runtime.** `loadReportTemplateContext` exige um fetcher autenticado injetado. A leitura do dispatcher não encontrou composição desse contexto nem carregamento do bucket privado.
-5. **Os adaptadores PDF/Excel são contratos de estilo.** Eles mapeiam cores, fontes e espaçamentos; não substituem os geradores atuais nem provam que o Apps Script aplica os tokens.
-6. **A prévia HTML em documentação é candidata visual.** O shell e a prévia sintética no repositório não são buscados pelo dispatcher e não devem ser tratados como template publicado ou ativo.
+2. **O HTML enviado continua sendo o HTML legado do backend.** O dispatcher envia `reportEmailHtml` ou o fallback corporativo. No Apps Script, `arquemPrepararHtmlEmail_` preserva o HTML explícito; somente gera o HTML executivo quando o campo `html` não é informado.
+3. **O consumidor Apps Script V2 existe.** `apps-script/arquem-relatorios-template-v2.gs` lê `packet.templateTokensV2`, valida cores, fontes e dimensões e devolve estilos limitados. `apps-script/arquem-relatorios-anexos.gs` consulta esse adaptador em `arquemAddExecutivePdfOverview_`, `arquemAddExecutiveExcelDashboard_` e `arquemEmailHtmlExecutivo_`. Os tokens, porém, ainda não chegam pelo caminho normal do dispatcher.
+4. **O manifesto não é carregado em runtime pelo dispatcher.** `loadReportTemplateContext` exige um fetcher autenticado injetado. A leitura do dispatcher não encontrou composição desse contexto nem carregamento do bucket privado.
+5. **O shell HTML em documentação é candidato visual, não template ativo.** O shell e a prévia sintética não são buscados pelo dispatcher. O HTML explícito enviado atualmente também impede que o Apps Script gere seu HTML executivo com tokens.
+6. **Há testes automatizados da ponte V2.** `apps-script/tests/report-template-v2-bridge.test.cjs` verifica o mapeamento dos tokens, fallback legado, limites contra valores CSS inseguros, presença do adaptador nos três renderizadores e parsing do código sem executar APIs Google. Nesta etapa, o teste foi ampliado com execução isolada do HTML executivo em VM: aplicação de cores/largura/tipografia V2, escape de conteúdo, rejeição de link JavaScript e fallback legado. O teste foi atualizado no GitHub, mas não foi executado neste ambiente.
 
 ## Riscos se ativado agora
 
-- Tokens poderiam chegar ao Apps Script sem serem interpretados.
-- O corpo HTML poderia continuar no layout anterior enquanto o packet de anexos carregasse metadados V2, criando divergência visual.
-- A ausência de manifesto/contexto autenticado poderia causar falha caso o opt-in fosse ligado sem provisionamento.
-- A homologação estrutural do HTML não comprova renderização final de PDF, XLSX, Gmail ou Outlook.
+- Os anexos continuariam no tema legado porque o dispatcher não fornece `templateTokensV2`.
+- O corpo do e-mail pode manter o HTML legado do backend enquanto anexos usam estilos diferentes, caso apenas os tokens sejam ligados.
+- A ausência de manifesto/contexto autenticado pode causar falha caso o opt-in seja ligado sem provisionamento.
+- A homologação estrutural e os testes isolados não comprovam a geração final dos arquivos PDF/XLSX nem a renderização real em Gmail/Outlook.
 
 ## Plano seguro antes de ativar
 
-1. Preservar o contrato Apps Script existente e ampliar testes de regressão para `templateTokensV2` em PDF, Excel e HTML, incluindo valores inválidos e ausência de tokens.
+1. Ampliar os testes locais de PDF/XLSX com mocks controlados, verificando os estilos efetivamente aplicados, sem invocar Drive, Docs, Sheets, Gmail ou MailApp.
 2. Injetar carregamento do manifesto versionado com fetcher autenticado no servidor; validar versão, MIME, tamanho e caminhos permitidos.
 3. Fazer os chamadores aprovados passarem contexto V2 para `sendMail`, mantendo a flag desativada por padrão e sem habilitar Storage até configuração segura.
-4. Definir como o shell de e-mail aprovado será consumido: atualmente o Apps Script preserva o HTML explícito recebido; para aplicar o shell candidato, o backend deve passar HTML já renderizado/sanitizado ou optar explicitamente pela geração executiva Apps Script. Não aceitar HTML arbitrário nos marcadores.
-5. Criar testes de contrato de ponta a ponta para pacote completo (HTML + PDF + XLSX), fallback legado, manifesto indisponível, versão divergente, flag desativada e equivalência visual.
-6. Ampliar os testes automatizados locais para PDF/XLSX com mocks controlados, verificar estilos efetivamente aplicados e proteger contra regressões; não invocar serviços Google.
-7. Executar prévias oficiais sem envio somente em ambiente isolado autorizado; conferir PDF/XLSX e renderizar e-mail em clientes desktop/mobile.
-8. Só depois de aprovação explícita, habilitar opt-in em homologação. Produção, cron e envio permanecem fora desta revisão.
+4. Definir como o shell aprovado será consumido: o backend deverá enviar HTML já renderizado e sanitizado ou optar explicitamente pela geração executiva Apps Script. Não aceitar HTML arbitrário nos marcadores.
+5. Criar testes de contrato ponta a ponta para HTML + PDF + XLSX, fallback legado, manifesto indisponível, versão divergente, flag desativada e equivalência visual.
+6. Executar prévias oficiais sem envio somente em ambiente isolado autorizado; conferir PDF/XLSX e renderizar e-mail em clientes desktop/mobile.
+7. Só depois de aprovação explícita, habilitar opt-in em homologação. Produção, cron e envio permanecem fora desta revisão.
 
 ## Guardrails mantidos
 
