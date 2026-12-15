@@ -63,7 +63,7 @@ Fluxo proposto:
 
 ### Fase A — pré-requisitos de configuração
 
-1. Confirmar que o projeto Pages de homologação deve apontar para `supabase-celeste-curtain`, não para o projeto atualmente configurado.
+1. Concluído: Preview do Pages aponta para `supabase-celeste-curtain`; produção permaneceu sem variáveis e com deploys de produção desabilitados.
 2. Definir como o usuário se autentica na Central e como identificar o perfil autorizado a ler/publicar templates.
 3. Definir se a leitura ocorrerá via Pages Function com JWT/RLS ou por Edge Function dedicada com validação explícita.
 4. Confirmar que o plano/limites atuais comportam Storage e Functions sem custos inesperados.
@@ -108,5 +108,6 @@ Fluxo proposto:
 - Arquitetura especificada.
 - Inventário Supabase/Cloudflare consultado em modo somente leitura.
 - Prévia PDF e XLSX local gerada com dados sintéticos e inspecionada estruturalmente/visualmente; ver registro no documento `SUPABASE-REPORT-TEMPLATES-V2.md`.
-- Bucket, políticas, Function, variáveis Cloudflare e deploy ainda não foram criados ou alterados.
+- Variáveis do ambiente Preview foram atualizadas e verificadas; nenhuma variável de produção foi alterada.
+- Bucket, políticas e Function ainda não foram criados. Nenhum deploy manual foi disparado.
 - Próximo bloqueio: autorização explícita para criar o bucket privado `report-templates` no projeto `supabase-celeste-curtain`, após confirmar a identidade de leitura/publicação.
