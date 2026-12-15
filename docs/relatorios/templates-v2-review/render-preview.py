@@ -34,7 +34,9 @@ MUTED = colors.HexColor("#64748B")
 GREEN = colors.HexColor("#079B62")
 AMBER = colors.HexColor("#E5A23B")
 GRID = colors.HexColor("#D9E2EC")
-PAGE = landscape(A4)
+PAGE_BASE = {"A4": A4}[manifest["pdf"]["pageSize"]]
+PAGE = landscape(PAGE_BASE) if manifest["pdf"]["orientation"] == "landscape" else PAGE_BASE
+PDF_MARGINS = manifest["pdf"]["margins"]  # pontos, conforme contrato do manifesto
 OUT_PDF = ROOT / "ARQUEM-dashboard-executivo-v2-SINTETICO.pdf"
 OUT_XLSX = ROOT / "ARQUEM-dashboard-executivo-v2-SINTETICO.xlsx"
 
@@ -177,8 +179,9 @@ def on_page(canvas,doc):
     canvas.setFont("Helvetica-Bold",8); canvas.drawRightString(w-8*mm,5*mm,"ARQUEM")
     canvas.restoreState()
 
-doc=SimpleDocTemplate(str(OUT_PDF),pagesize=PAGE,leftMargin=9*mm,rightMargin=9*mm,
-                      topMargin=33*mm,bottomMargin=16*mm)
+doc=SimpleDocTemplate(str(OUT_PDF),pagesize=PAGE,
+                      leftMargin=PDF_MARGINS["left"],rightMargin=PDF_MARGINS["right"],
+                      topMargin=PDF_MARGINS["top"],bottomMargin=PDF_MARGINS["bottom"])
 story=[]
 # KPI cards row
 cards=[]
