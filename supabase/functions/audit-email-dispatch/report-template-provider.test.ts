@@ -13,7 +13,7 @@ const fixture = {
   email: { maxWidth: 700, shellPath: "v2/email/executive-shell.html" },
   assets: [{ path: "v2/email/executive-shell.html", contentType: "text/html" }],
 };
-const shell = "<!doctype html><html><body><main>{{REPORT_CONTENT}}</main></body></html>";
+const shell = "<!doctype html><html><body><h1>{{REPORT_TITLE}}</h1><p>{{REPORT_PERIOD}}</p><main>{{REPORT_CONTENT}}</main><footer>{{ACTION_PLAN}}</footer></body></html>";
 function mockFetcher(shellBody = shell, shellType = "text/html") {
   const requested: string[] = [];
   const fetcher = async (url: string) => {
@@ -52,8 +52,14 @@ Deno.test("rejects a manifest version mismatch", async () => {
   if (!rejected) throw new Error("provider accepted unexpected manifest version");
 });
 
-Deno.test("rejects unsafe shell markup and missing or duplicate placeholder", async () => {
-  for (const body of ["<html><script>alert(1)</script></html>", "<html>no slot</html>", "<html>{{REPORT_CONTENT}}{{REPORT_CONTENT}}</html>"]) {
+Deno.test("rejects unsafe shell markup and missing or duplicate required placeholders", async () => {
+  const invalidShells = [
+    "<html><script>alert(1)</script></html>",
+    "<html>{{REPORT_TITLE}}<main>{{REPORT_CONTENT}}</main><footer>{{ACTION_PLAN}}</footer></html>",
+    shell.replace("{{REPORT_CONTENT}}", "{{REPORT_CONTENT}}{{REPORT_CONTENT}}"),
+    shell.replace("{{ACTION_PLAN}}", ""),
+  ];
+  for (const body of invalidShells) {
     const mock = mockFetcher(body);
     let rejected = false;
     try { await loadReportTemplateContext({ fetcher: mock.fetcher, storageBaseUrl: "https://storage.example.test", expectedVersion: "v2" }); }
