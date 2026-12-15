@@ -21,6 +21,16 @@ test('attachment generator is lexical-private and not an editor-invocable global
   assert.match(extensionSource,/arquemExecXlsx_\(packet, keep\)/);
 });
 
+test('corporate homologation matrix covers configured areas and all four report cycles without Keila coupling',()=>{
+  assert.match(extensionSource,/function arquemTesteRelatoriosCorporativosSemEnvio\(\)/);
+  assert.match(extensionSource,/function arquemHomologarRelatoriosCorporativosSemEnvio\(\)/);
+  assert.match(extensionSource,/ARQUEM_CORPORATE_REPORT_AREAS/);
+  for(const period of ['diario','semanal','mensal','anual'])assert.match(extensionSource,new RegExp("type:'"+period+"'"));
+  assert.match(extensionSource,/ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION:'arquem-corporate-matrix-v1'/);
+  assert.match(mainSource,/corporateReportsReady,corporateAreas/);
+  assert.match(mainSource,/keilaQualityReady:/);
+});
+
 test('real PDF and XLSX renderers invoke the executive overview and dashboard',()=>{
   assert.match(extensionSource,/function arquemExecPdf_\(p, keep\)[\s\S]*?arquemAddExecutivePdfOverview_\(body,p\)/);
   assert.match(extensionSource,/function arquemExecXlsx_\(p, keep\)[\s\S]*?arquemAddExecutiveExcelDashboard_\(ss,p\)/);
