@@ -44,8 +44,8 @@ def main():
         "Regras responsivas até 600 px": "@media only screen and (max-width:600px)" in preview and "@media only screen and (max-width:600px)" in shell,
         "Cards empilham no mobile": ".kpi-cell" in preview and "display:block !important" in preview,
         "Cabeçalho responsivo": "email-header-brand" in preview and "email-header-title" in preview,
-        "Sem marcadores de template pendentes": not re.search(r"\\{\\{[A-Z_]+\\}\\}", preview),
-        "Sem JavaScript": not re.search(r"<\\s*script\\b", preview, re.I),
+        "Sem marcadores de template pendentes": not re.search(r"\{\{[A-Z_]+\}\}", preview),
+        "Sem JavaScript": not re.search(r"<\s*script\b", preview, re.I),
         "Sem imagens/estilos externos": not any(
             (a.get("src", "").startswith(("http://", "https://")) or
              (a.get("href", "").startswith(("http://", "https://")) and a.get("rel") == "stylesheet"))
