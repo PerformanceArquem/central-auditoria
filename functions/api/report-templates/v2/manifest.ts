@@ -1,7 +1,8 @@
+import { validateReportTemplateManifest } from "../../../../supabase/functions/audit-email-dispatch/report-template-manifest.ts";
+
 interface Env {
   SUPABASE_URL: string;
   SUPABASE_PUBLISHABLE_KEY: string;
-  SUPABASE_SERVICE_ROLE_KEY: string;
 }
 
 interface PagesContext {
@@ -25,14 +26,12 @@ const json = (body: unknown, status: number, extra: HeadersInit = {}) =>
     },
   });
 
-import { validateReportTemplateManifest } from "../../../../supabase/functions/audit-email-dispatch/report-template-manifest.ts";
-
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
   const authorization = request.headers.get("Authorization") ?? "";
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
   if (!match) return json({ error: "Autenticação obrigatória." }, 401);
 
-  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY || !env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
     return json({ error: "Integração de templates indisponível." }, 503);
   }
 
@@ -69,8 +68,8 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
     storageResponse = await fetch(objectUrl, {
       method: "GET",
       headers: {
-        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
         Accept: "application/json",
       },
     });
@@ -79,6 +78,9 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
   }
 
   if (storageResponse.status === 404) return json({ error: "Manifesto v2 ainda não publicado." }, 404);
+  if (storageResponse.status === 401 || storageResponse.status === 403) {
+    return json({ error: "Usuário sem permissão para ler os modelos." }, 403);
+  }
   if (!storageResponse.ok) return json({ error: "Falha ao consultar o Storage privado." }, 502);
 
   const contentType = storageResponse.headers.get("Content-Type") ?? "";
