@@ -85,3 +85,9 @@ A prévia simplificada anterior foi considerada insuficiente e não deve ser usa
 5. Nenhum manifesto ou shell foi publicado no Storage; nenhum envio de e-mail, Drive ou deploy foi realizado.
 
 **Status: candidato de layout revisado; homologação visual e funcional pendente.**
+
+### Revisão técnica adicional do gerador
+
+Na leitura estática posterior foram identificados riscos de corte dos rótulos dos gráficos de rosca nos painéis mais estreitos e incompatibilidade potencial de alguns símbolos com as fontes PDF padrão. O gerador foi ajustado para dimensionar rótulos conforme a largura disponível e usar glifos básicos compatíveis.
+
+**Não foi possível executar o gerador neste ambiente:** a tentativa de obter os arquivos brutos do repositório para execução local falhou por indisponibilidade de resolução de rede. Portanto, os ajustes foram commitados, mas não foram validados por execução. Não apresentar os arquivos como renderizados nem como visualmente aprovados até execução em ambiente com dependências disponíveis.
