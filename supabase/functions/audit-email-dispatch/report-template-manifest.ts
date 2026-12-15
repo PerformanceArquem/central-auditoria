@@ -38,35 +38,44 @@ export function validateReportTemplateManifest(
   expectedVersion: string,
 ): ReportTemplateManifest {
   if (!isRecord(value)) fail("JSON raiz deve ser um objeto.");
-  if (value.schemaVersion !== REPORT_TEMPLATE_SCHEMA_VERSION) fail("schemaVersion não suportada.");
-  if (!boundedString(value.templateVersion, 40) || value.templateVersion !== expectedVersion)
+  const root = value as Record<string, unknown>;
+  if (root.schemaVersion !== REPORT_TEMPLATE_SCHEMA_VERSION) fail("schemaVersion não suportada.");
+  if (!boundedString(root.templateVersion, 40) || root.templateVersion !== expectedVersion)
     fail("templateVersion diferente da versão solicitada.");
-  if (!isRecord(value.brand) || !boundedString(value.brand.name, 80) ||
-      !boundedString(value.brand.fontFamily, 100) ||
-      !Number.isFinite(Number(value.brand.spacingUnit)) || Number(value.brand.spacingUnit) < 1 ||
-      Number(value.brand.spacingUnit) > 32) fail("bloco brand inválido.");
-  const colors = value.brand.colors;
+
+  if (!isRecord(root.brand)) fail("bloco brand inválido.");
+  const brand = root.brand as Record<string, unknown>;
+  if (!boundedString(brand.name, 80) || !boundedString(brand.fontFamily, 100) ||
+      typeof brand.spacingUnit !== "number" || !Number.isFinite(brand.spacingUnit) ||
+      brand.spacingUnit < 1 || brand.spacingUnit > 32)
+    fail("bloco brand inválido.");
+  const colors = brand.colors;
   if (!isRecord(colors) || !["primary", "secondary", "accent", "background", "text"]
     .every((key) => hexColor(colors[key]))) fail("paleta de cores inválida.");
-  if (!isRecord(value.pdf) || !isRecord(value.excel)) fail("blocos pdf e excel são obrigatórios.");
-  if (!isRecord(value.email) || !Number.isInteger(value.email.maxWidth) ||
-      Number(value.email.maxWidth) < 480 || Number(value.email.maxWidth) > 900 ||
-      !safeObjectPath(value.email.shellPath)) fail("bloco email inválido.");
-  if (!Array.isArray(value.assets) || value.assets.length > 30) fail("lista assets inválida.");
+
+  if (!isRecord(root.pdf) || !isRecord(root.excel)) fail("blocos pdf e excel são obrigatórios.");
+  if (!isRecord(root.email)) fail("bloco email inválido.");
+  const email = root.email as Record<string, unknown>;
+  if (!Number.isInteger(email.maxWidth) || Number(email.maxWidth) < 480 ||
+      Number(email.maxWidth) > 900 || !safeObjectPath(email.shellPath))
+    fail("bloco email inválido.");
+
+  if (!Array.isArray(root.assets) || root.assets.length > 30) fail("lista assets inválida.");
+  const assets = root.assets as unknown[];
   const seen = new Set<string>();
-  for (const asset of value.assets) {
+  for (const asset of assets) {
     if (!isRecord(asset) || !safeObjectPath(asset.path) ||
         !["image/png", "image/jpeg", "image/svg+xml", "text/html", "text/css"].includes(String(asset.contentType)))
       fail("ativo inválido.");
     if (seen.has(asset.path)) fail("caminho de ativo duplicado.");
     seen.add(asset.path);
   }
-  if (!seen.has(value.email.shellPath)) fail("shell do e-mail deve constar em assets.");
-  const shell = value.assets.find((asset) => isRecord(asset) && asset.path === value.email.shellPath);
-  if (!shell || shell.contentType !== "text/html") fail("shell do e-mail deve usar MIME type text/html.");
+  if (!seen.has(email.shellPath)) fail("shell do e-mail deve constar em assets.");
+  const shell = assets.find((asset) => isRecord(asset) && asset.path === email.shellPath);
+  if (!isRecord(shell) || shell.contentType !== "text/html")
+    fail("shell do e-mail deve usar MIME type text/html.");
   return value as ReportTemplateManifest;
 }
-
 /**
  * Loads a version-pinned manifest from a private Storage bucket.
  * The caller must provide a server-side authenticated fetcher; this module
@@ -94,8 +103,9 @@ export async function loadReportTemplateManifest(options: {
   if (!contentType.toLowerCase().includes("application/json")) fail("MIME type não é application/json.");
   const declaredLength = Number(response.headers.get("content-length") ?? 0);
   if (declaredLength > maxBytes) fail("manifesto excede o tamanho máximo.");
-  if (!response.body) fail("resposta Storage sem corpo.");
-  const reader = response.body.getReader();
+  const body = response.body;
+  if (!body) fail("resposta Storage sem corpo.");
+  const reader = body!.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
