@@ -4,6 +4,9 @@ on:
     paths:
       - 'supabase/functions/audit-email-dispatch/**'
       - 'apps-script/arquem-relatorios-anexos.gs'
+      - 'tests/appsscript-complete-integration.test.mjs'
+      - 'tests/appsscript-attachment-readiness.test.mjs'
+      - 'apps-script/central-auditoria-emails-completo.gs'
       - 'tests/corporate-email-policy.test.ts'
       - '.github/workflows/validate-corporate-email.yml'
   workflow_dispatch:

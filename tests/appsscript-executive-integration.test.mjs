@@ -12,11 +12,40 @@ test('main and executive module have no duplicate global function declarations',
   assert.deepEqual(duplicates,[]);
 });
 
-test('main attachment entrypoint delegates to the real executive generator',()=>{
-  assert.match(mainSource,/function arquemCreateReportAttachments_\(packet\)\s*\{[\s\S]*?return arquemExecCreateReportAttachments_\(packet\);/);
-  assert.match(extensionSource,/function arquemExecCreateReportAttachments_\(packet\)/);
-  assert.match(extensionSource,/const pdf\s*=\s*arquemExecPdf_\(packet, keep\)/);
-  assert.match(extensionSource,/const xlsx\s*=\s*arquemExecXlsx_\(packet, keep\)/);
+test('attachment generator is lexical-private and not an editor-invocable global function',()=>{
+  assert.match(mainSource,/arquemInternalCreateReportAttachments_\(dados\.reportData\)/);
+  assert.match(extensionSource,/const arquemInternalCreateReportAttachments_ = \(function \(\) \{/);
+  assert.doesNotMatch(extensionSource,/function arquemExecCreateReportAttachments_\(/);
+  assert.match(extensionSource,/return function \(packet\)/);
+  assert.match(extensionSource,/arquemExecPdf_\(packet, keep\)/);
+  assert.match(extensionSource,/arquemExecXlsx_\(packet, keep\)/);
+});
+
+test('corporate homologation matrix covers configured areas and all four report cycles without Keila coupling',()=>{
+  assert.match(extensionSource,/function arquemTesteRelatoriosCorporativosSemEnvio\(\)/);
+  assert.match(extensionSource,/function arquemHomologarRelatoriosCorporativosSemEnvio\(\)/);
+  assert.match(extensionSource,/ARQUEM_CORPORATE_REPORT_AREAS/);
+  for(const period of ['diario','semanal','mensal','anual'])assert.match(extensionSource,new RegExp("type:'"+period+"'"));
+  assert.match(extensionSource,/ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION:'arquem-corporate-matrix-v1'/);
+  assert.match(extensionSource,/formats:\['pdf','xlsx','email-html'\]/);
+  assert.match(extensionSource,/arquemEmailHtmlExecutivo_\(packet\)/);
+  assert.match(mainSource,/corporateReportsReady,corporateAreas,executiveEmailBodySupported:corporateReportsReady/);
+  assert.match(mainSource,/keilaQualityReady:/);
+});
+
+test('corporate matrix is guarded, synthetic-only and never sends email',()=>{
+  const start=extensionSource.indexOf('function arquemTesteRelatoriosCorporativosSemEnvio()');
+  const end=extensionSource.indexOf('function arquemHomologarRelatoriosCorporativosSemEnvio()',start);
+  assert.notEqual(start,-1);
+  assert.notEqual(end,-1);
+  const body=extensionSource.slice(start,end);
+  assert.match(body,/arquemExigirProjetoHomologacaoIsolado_\(\)/);
+  assert.match(body,/HML-CORP-001/);
+  assert.match(body,/Empresa demonstrativa/);
+  assert.match(body,/Colaborador demonstrativo/);
+  assert.doesNotMatch(body,/MailApp\.sendEmail|GmailApp\.sendEmail|UrlFetchApp/);
+  assert.match(body,/ARQUEM_CORPORATE_REPORT_AREAS/);
+  assert.match(body,/new Set\(areas\.map/);
 });
 
 test('real PDF and XLSX renderers invoke the executive overview and dashboard',()=>{

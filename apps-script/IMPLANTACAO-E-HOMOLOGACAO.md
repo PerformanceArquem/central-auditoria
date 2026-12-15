@@ -1,3 +1,14 @@
+> **POLÍTICA VIGENTE DE HOMOLOGAÇÃO — prevalece sobre as instruções históricas abaixo**
+>
+> - Não executar estas funções no projeto Apps Script original nem em uma implantação publicada.
+> - Não executar homologações que usem `DriveApp`, `DocumentApp`, `SpreadsheetApp`, `GmailApp` ou `MailApp` contra serviços reais.
+> - O modo isolado e as propriedades de confirmação não tornam o Google Drive uma sandbox: a criação e a lixeira de arquivos ainda afetam a conta Google autenticada.
+> - Enquanto não existir uma conta/Drive de teste dedicado e formalmente autorizado, a validação permitida é somente local/CI, com serviços simulados. Não marcar anexos ou relatórios como homologados com base apenas em testes estáticos ou mocks.
+> - Não implantar, publicar, enviar e-mails, alterar propriedades no projeto real ou consultar dados operacionais durante esta etapa.
+> - A matriz corporativa `arquemTesteRelatoriosCorporativosSemEnvio()` está implementada, mas **não deve ser executada** até que exista um ambiente Google de teste isolado, inclusive Drive, e autorização expressa.
+>
+> A seção abaixo é documentação histórica do fluxo anterior. Qualquer etapa que conflite com esta política está suspensa.
+
 # Publicação controlada — anexos da Central de Auditoria
 
 ## Objetivo

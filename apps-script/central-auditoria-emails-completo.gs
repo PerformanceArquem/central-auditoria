@@ -33,11 +33,11 @@ function doPost(e) {
           !arquemCapacidadesAnexos_().paperTemplateConfigured) {
         throw new Error('Anexos não homologados: execute a validação sem envio e confirme o modelo.');
       }
-      if (typeof arquemCreateReportAttachments_ !== 'function' ||
+      if (typeof arquemInternalCreateReportAttachments_ === 'undefined' ||
           !dados.reportData || dados.reportData.schema !== 'arquem-mail-v1') {
         throw new Error('Dados ou gerador de anexos inválidos');
       }
-      anexos = arquemCreateReportAttachments_(dados.reportData);
+      anexos = arquemInternalCreateReportAttachments_(dados.reportData);
       if (!Array.isArray(anexos) || anexos.length !== 2) {
         throw new Error('É necessário gerar PDF e Excel');
       }
@@ -122,7 +122,7 @@ function testarCapacidadesSemEnvio() {
  *
  * 2) Na mesma rotina, depois de autenticar e antes de enviar:
  *    const anexos = dados.reportData
- *      ? arquemCreateReportAttachments_(dados.reportData) : [];
+ *      ? arquemInternalCreateReportAttachments_(dados.reportData) : [];
  *
  * 3) Passe attachments: anexos em GmailApp.sendEmail(..., {htmlBody: ...,attachments: anexos}).
  *    NÃO misturar com outras listas de anexos sem combinar explicitamente.
@@ -162,7 +162,28 @@ function testarCapacidadesSemEnvio() {
  * Valida o modelo timbrado, gera PDF/Excel de exemplo e NAO envia e-mails.
  * O registro de aprovacao perde validade se o modelo for editado depois.
  */
+/**
+ * Bloqueio de segurança para rotinas de homologação que criam arquivos no Drive
+ * ou gravam Script Properties. Exige confirmação explícita vinculada ao ID
+ * do projeto Apps Script em execução; não é uma autorização de envio.
+ */
+function arquemExigirProjetoHomologacaoIsolado_() {
+  const props=PropertiesService.getScriptProperties();
+  const runtimeProjectId=String(ScriptApp.getScriptId()||'').trim();
+  const configuredProjectId=String(props.getProperty('ARQUEM_HOMOLOGATION_ISOLATED_PROJECT_ID')||'').trim();
+  const mode=String(props.getProperty('ARQUEM_HOMOLOGATION_MODE')||'').trim();
+  const confirmation=String(props.getProperty('ARQUEM_HOMOLOGATION_CONFIRMATION')||'').trim();
+  const productionMode=String(props.getProperty('ARQUEM_PRODUCTION_MODE')||'').trim().toLowerCase();
+  if(productionMode==='true' || productionMode==='1' || productionMode==='enabled' ||
+     !runtimeProjectId || configuredProjectId!==runtimeProjectId ||
+     mode!=='isolated' || confirmation!=='ARQUEM-ISOLATED-HOMOLOGATION-ONLY') {
+    throw new Error('Homologação bloqueada: configure a confirmação de projeto Apps Script isolado antes de gerar arquivos ou gravar propriedades.');
+  }
+  return {isolated:true,projectId:runtimeProjectId};
+}
+
 function arquemValidarPublicacaoSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!id)throw new Error('Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID antes de validar o papel timbrado.');
@@ -188,6 +209,7 @@ function arquemValidarPublicacaoSemEnvio() {
  * Só grava confirmação após PDF e XLSX reais terem sido gerados.
  */
 function arquemHomologarKeilaSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const base=arquemValidarPublicacaoSemEnvio();
   if(base.ok!==true || base.sent!==false)throw new Error('Validação corporativa não confirmada');
@@ -220,8 +242,21 @@ function arquemCapacidadesAnexos_() {
         checkedAt>=file.getLastUpdated().getTime();
     }catch(_){ready=false;}
   }
-  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',formats:['pdf','xlsx'],
-    paperTemplateConfigured:ready,
+  let corporateReportsReady=false;
+  let corporateAreas=[];
+  const corporateAt=Date.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_AT')||'');
+  if(ready && props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION')==='arquem-corporate-matrix-v1' &&
+     props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_TEMPLATE_ID')===id && Number.isFinite(corporateAt)){
+    try{
+      corporateAreas=JSON.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_AREAS')||'[]');
+      const approvedPeriods=JSON.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_PERIODS')||'[]');
+      corporateReportsReady=Array.isArray(corporateAreas) && corporateAreas.length>0 &&
+        ['diario','semanal','mensal','anual'].every(x=>approvedPeriods.includes(x)) &&
+        corporateAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
+    }catch(_){corporateReportsReady=false;corporateAreas=[];}
+  }
+  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',corporateReportsVersion:'arquem-corporate-matrix-v1',formats:['pdf','xlsx'],
+    paperTemplateConfigured:ready,corporateReportsReady,corporateAreas,executiveEmailBodySupported:corporateReportsReady,
     keilaQualityReady:ready &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID')===id &&
@@ -235,6 +270,7 @@ function arquemCapacidadesAnexos_() {
  * Gera PDF e XLSX temporários, confere os arquivos e os descarta.
  */
 function arquemTesteKeilaSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',
     title:'Homologação — Entradas e Saídas da Produção — Keila',
@@ -254,7 +290,7 @@ function arquemTesteKeilaSemEnvio() {
         status:'Saída · Produção → Suporte',ageDays:0,url:'https://arquem.movidesk.com/Ticket/Edit/100769'}
     ]
   };
-  const attachments=arquemCreateReportAttachments_(packet);
+  const attachments=arquemInternalCreateReportAttachments_(packet);
   if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
   const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
   const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
@@ -268,6 +304,7 @@ function arquemTesteKeilaSemEnvio() {
 }
 
 function arquemTesteAnexosSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',title:'Relatório de validação — Produção',
     from:'2026-11-02',to:'2026-11-08',partial:true,historicalIncomplete:true,
@@ -286,7 +323,7 @@ function arquemTesteAnexosSemEnvio() {
   if(arquemH_(3964)!=='66:04:00' ||
      Math.abs(arquemExcelHora_(3964)*1440-3964)>0.000001)
     throw new Error('Formato de horas incorreto');
-  const files=arquemCreateReportAttachments_(packet);
+  const files=arquemInternalCreateReportAttachments_(packet);
   if(files.length!==2)throw new Error('Esperados 2 anexos');
   const pdf=files.find(b=>b.getContentType()==='application/pdf');
   const xlsx=files.find(b=>b.getName().endsWith('.xlsx'));
@@ -334,14 +371,6 @@ function arquemSanearPacote_(value) {
   }
   return value;
 }
-function arquemCreateReportAttachments_(packet) {
-  // Único ponto de entrada usado pelo doPost e pelos testes sem envio.
-  // A implementação executiva fica isolada no módulo complementar.
-  if (typeof arquemExecCreateReportAttachments_ !== 'function')
-    throw new Error('Módulo de relatórios executivos não instalado; geração interrompida.');
-  return arquemExecCreateReportAttachments_(packet);
-}
-
 function arquemFilename_(str) {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,55);
