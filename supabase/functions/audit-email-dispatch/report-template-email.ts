@@ -39,7 +39,7 @@ export function wrapReportEmailDocument(
     .replace("{{ACTION_PLAN}}", escapeHtml(fields.actionPlan ?? ""))
     .replace("{{REPORT_CONTENT}}", fragment);
 
-  if (/\\{\\{[A-Z0-9_]+\\}\\}/.test(output)) {
+  if (/\{\{[A-Z0-9_]+\}\}/.test(output)) {
     throw new Error("Template shell contém placeholders não resolvidos.");
   }
   return output;
