@@ -100,7 +100,8 @@ test("executive email renderer applies v2 tokens to the generated HTML at runtim
 
   assert.match(html, /max-width:700px/);
   assert.match(html, /background:#17365D/);
-  assert.match(html, /background:#00A6A6/);
+  assert.match(html, /background:#F0F4F8/);
+  assert.match(html, /color:#4472C4/);
   assert.match(html, /color:#173453/);
   assert.match(html, /Relatório &lt;V2&gt;/);
   assert.match(html, /Recomendação: Revisar a fila prioritária/);
@@ -125,7 +126,8 @@ test("executive email renderer keeps legacy styles when v2 tokens are absent", (
 
   assert.match(html, /max-width:760px/);
   assert.match(html, /background:#082B55/);
-  assert.match(html, /background:#08A6B8/);
+  assert.match(html, /background:#EAF2F8/);
+  assert.match(html, /color:#124A83/);
 });
 
 test("PDF executive overview applies v2 colors and font through mocked document services", () => {
