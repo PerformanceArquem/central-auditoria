@@ -45,6 +45,35 @@ Deno.test("retorna 503 quando configuração pública do Supabase está ausente"
   assertEquals(response.status, 503);
 });
 
+Deno.test("bloqueia usuário autenticado sem perfil administrador antes do Storage", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/auth/v1/user")) {
+      return new Response(JSON.stringify({ id: "viewer-user" }), { status: 200 });
+    }
+    if (url.endsWith("/rest/v1/rpc/audit_is_email_admin")) {
+      return new Response("false", { status: 200 });
+    }
+    throw new Error("Storage não deveria ser consultado para usuário sem permissão");
+  };
+  try {
+    const response = await onRequestGet({
+      request: new Request("https://preview.example/api/report-templates/v2/manifest", {
+        headers: { Authorization: "Bearer viewer-jwt" },
+      }),
+      env,
+    });
+    assertEquals(response.status, 403);
+    assertEquals(calls.length, 2);
+    assertEquals(calls.some((url) => url.includes("/storage/v1/")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 Deno.test("valida sessão e lê manifesto com JWT do usuário via RLS", async () => {
   const originalFetch = globalThis.fetch;
   const calls: Array<{ url: string; init?: RequestInit }> = [];
