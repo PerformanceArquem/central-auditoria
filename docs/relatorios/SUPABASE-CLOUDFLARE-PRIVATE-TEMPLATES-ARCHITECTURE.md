@@ -4,16 +4,16 @@
 
 Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase existente para consumir os modelos executivos v2 do Storage privado, mantendo autenticação e autorização no servidor. Este documento registra a arquitetura, as alterações autorizadas e o estado atual da homologação. A integração ainda não está ativada em produção.
 
-## Inventário verificado em 15/12/2026
+## Inventário e ressalva de homologação — revisão em 15/12/2026
 
-### Supabase
+> **BLOQUEIO DE SEGURANÇA:** o projeto `supabase-celeste-curtain` (`dvaaicqajlppuigeyejr`) não é o Supabase autorizado para a Central de Auditoria. Não o consultar, utilizar nem modificar. O Project Ref indicado anteriormente para a Central é `yrergpnmxxcuggiassem`, mas o conector atual não possui permissão para consultá-lo. Portanto, nenhum estado de projeto, bucket ou policy desse projeto correto foi confirmado nesta revisão.
 
-- Projeto: `supabase-celeste-curtain`.
-- Project ref: `dvaaicqajlppuigeyejr`.
-- Estado: `ACTIVE_HEALTHY`, região `us-east-1`.
-- Bucket privado `report-templates` criado e conferido.
-- Limite de 5 MiB por objeto; MIME allowlist: JSON, HTML, CSS, PNG, JPEG e SVG.
-- Policy `report_templates_admin_read_v2` aplicada e verificada: permite somente SELECT no bucket `report-templates` para usuários autenticados aprovados por `public.audit_is_email_admin()`. Nenhuma permissão de escrita foi concedida.
+### Supabase — estado confirmado
+
+- O único projeto listado pelo conector é `supabase-celeste-curtain`, ref `dvaaicqajlppuigeyejr`; ele está fora do escopo autorizado e não foi utilizado.
+- A consulta ao projeto esperado `yrergpnmxxcuggiassem` retornou erro de permissão.
+- **Não há confirmação operacional nesta revisão** de bucket `report-templates`, limite de objetos, MIME allowlist ou policy `report_templates_admin_read_v2` no projeto correto.
+- Qualquer anotação histórica abaixo que atribua bucket/policy ao projeto `supabase-celeste-curtain` deve ser tratada como não aplicável à Central e não como evidência de implantação.
 
 ### Cloudflare
 
@@ -22,10 +22,12 @@ Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase exis
 - Produção do Pages está desabilitada; previews de branches `feat/*` e `homologacao/*` estão configurados.
 - O projeto Pages tem `uses_functions=true`; a rota privada foi implementada como Pages Function no projeto existente.
 - Commits apenas de documentação foram ignorados por `path_config`. Após adicionar `cloudflare-preview/index.html` para satisfazer o diretório de saída já configurado, o preview foi publicado automaticamente; não houve deploy manual nem publicação em produção.
-- A configuração de Preview do Pages foi atualizada e verificada para apontar ao projeto `supabase-celeste-curtain`. Production permaneceu intocado.
+- O inventário anterior registrou a configuração de Preview do Pages apontando para `supabase-celeste-curtain`; como esse projeto foi identificado como incorreto, essa configuração é **inadequada e não deve ser usada** para homologação. Ela não foi alterada nesta revisão. Production permaneceu intocado.
 - Existe também um Worker chamado `central-auditoria`. A inspeção de arquitetura foi somente leitura; não foi constatada uma conexão configurada com o projeto Supabase escolhido. Não alterar esse Worker nesta etapa.
 
 ## Arquitetura recomendada
+
+**Pré-condição ainda não atendida:** antes de qualquer leitura real de manifesto ou ativo privado, corrigir a configuração de Preview para usar somente o projeto Supabase correto (`yrergpnmxxcuggiassem`) após recuperar acesso e validar sua identidade. Não copiar secrets nem testar contra `dvaaicqajlppuigeyejr`. A existência do bucket e da policy no projeto correto permanece pendente de verificação.
 
 Manter o Pages existente como interface web e usar uma Pages Function como backend intermediário (BFF) para as rotas de templates. Não expor Storage privado diretamente no navegador e não mover a aplicação para Vercel.
 
