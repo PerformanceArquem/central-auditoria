@@ -1,0 +1,99 @@
+export const REPORT_TEMPLATE_SCHEMA_VERSION = 1;
+export const DEFAULT_REPORT_TEMPLATE_BUCKET = "report-templates";
+export const DEFAULT_REPORT_TEMPLATE_MAX_BYTES = 64 * 1024;
+
+export type ReportTemplateManifest = {
+  schemaVersion: 1;
+  templateVersion: string;
+  brand: {
+    name: string;
+    colors: { primary: string; secondary: string; accent: string; background: string; text: string };
+    fontFamily: string;
+    spacingUnit: number;
+  };
+  pdf: Record<string, unknown>;
+  excel: Record<string, unknown>;
+  email: { maxWidth: number; shellPath: string };
+  assets: Array<{ path: string; contentType: string }>;
+};
+
+export type ManifestFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+const fail = (message: string): never => { throw new Error(`Template manifest: ${message}`); };
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const boundedString = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const hexColor = (value: unknown): value is string =>
+  typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
+const safeObjectPath = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 180 &&
+  /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(value) &&
+  !value.startsWith("/") && !value.includes("..") && !value.includes("//");
+
+export function validateReportTemplateManifest(
+  value: unknown,
+  expectedVersion: string,
+): ReportTemplateManifest {
+  if (!isRecord(value)) fail("JSON raiz deve ser um objeto.");
+  if (value.schemaVersion !== REPORT_TEMPLATE_SCHEMA_VERSION) fail("schemaVersion não suportada.");
+  if (!boundedString(value.templateVersion, 40) || value.templateVersion !== expectedVersion)
+    fail("templateVersion diferente da versão solicitada.");
+  if (!isRecord(value.brand) || !boundedString(value.brand.name, 80) ||
+      !boundedString(value.brand.fontFamily, 100) ||
+      !Number.isFinite(value.brand.spacingUnit) || Number(value.brand.spacingUnit) < 1 ||
+      Number(value.brand.spacingUnit) > 32) fail("bloco brand inválido.");
+  const colors = value.brand.colors;
+  if (!isRecord(colors) || !["primary", "secondary", "accent", "background", "text"]
+    .every((key) => hexColor(colors[key]))) fail("paleta de cores inválida.");
+  if (!isRecord(value.pdf) || !isRecord(value.excel)) fail("blocos pdf e excel são obrigatórios.");
+  if (!isRecord(value.email) || !Number.isInteger(value.email.maxWidth) ||
+      Number(value.email.maxWidth) < 480 || Number(value.email.maxWidth) > 900 ||
+      !safeObjectPath(value.email.shellPath)) fail("bloco email inválido.");
+  if (!Array.isArray(value.assets) || value.assets.length > 30) fail("lista assets inválida.");
+  const seen = new Set<string>();
+  for (const asset of value.assets) {
+    if (!isRecord(asset) || !safeObjectPath(asset.path) ||
+        !["image/png", "image/jpeg", "image/svg+xml"].includes(String(asset.contentType)))
+      fail("ativo inválido.");
+    if (seen.has(asset.path)) fail("caminho de ativo duplicado.");
+    seen.add(asset.path);
+  }
+  if (!seen.has(value.email.shellPath)) fail("shell do e-mail deve constar em assets.");
+  return value as ReportTemplateManifest;
+}
+
+/**
+ * Loads a version-pinned manifest from a private Storage bucket.
+ * The caller must provide a server-side authenticated fetcher; this module
+ * deliberately knows nothing about service-role keys or Supabase credentials.
+ */
+export async function loadReportTemplateManifest(options: {
+  fetcher: ManifestFetch;
+  storageBaseUrl: string;
+  bucket?: string;
+  objectPath?: string;
+  expectedVersion: string;
+  maxBytes?: number;
+}): Promise<ReportTemplateManifest> {
+  const bucket = options.bucket ?? DEFAULT_REPORT_TEMPLATE_BUCKET;
+  const objectPath = options.objectPath ?? `v2/manifest.json`;
+  const maxBytes = options.maxBytes ?? DEFAULT_REPORT_TEMPLATE_MAX_BYTES;
+  if (!/^https:\/\/[^\s]+$/.test(options.storageBaseUrl)) fail("storageBaseUrl deve usar HTTPS.");
+  if (!safeObjectPath(objectPath) || !safeObjectPath(bucket)) fail("bucket ou caminho inválido.");
+  if (!Number.isInteger(maxBytes) || maxBytes < 256 || maxBytes > DEFAULT_REPORT_TEMPLATE_MAX_BYTES)
+    fail("limite de tamanho inválido.");
+  const url = `${options.storageBaseUrl.replace(/\/$/, "")}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath.split("/").map(encodeURIComponent).join("/")}`;
+  const response = await options.fetcher(url, { method: "GET", headers: { Accept: "application/json" } });
+  if (!response.ok) fail(`Storage respondeu HTTP ${response.status}.`);
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) fail("MIME type não é application/json.");
+  const declaredLength = Number(response.headers.get("content-length") ?? 0);
+  if (declaredLength > maxBytes) fail("manifesto excede o tamanho máximo.");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) fail("tamanho do manifesto inválido.");
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { fail("JSON malformado."); }
+  return validateReportTemplateManifest(parsed, options.expectedVersion);
+}
