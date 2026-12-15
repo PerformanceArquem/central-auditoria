@@ -33,6 +33,21 @@ test('corporate homologation matrix covers configured areas and all four report 
   assert.match(mainSource,/keilaQualityReady:/);
 });
 
+test('corporate matrix is guarded, synthetic-only and never sends email',()=>{
+  const start=extensionSource.indexOf('function arquemTesteRelatoriosCorporativosSemEnvio()');
+  const end=extensionSource.indexOf('function arquemHomologarRelatoriosCorporativosSemEnvio()',start);
+  assert.notEqual(start,-1);
+  assert.notEqual(end,-1);
+  const body=extensionSource.slice(start,end);
+  assert.match(body,/arquemExigirProjetoHomologacaoIsolado_\(\)/);
+  assert.match(body,/HML-CORP-001/);
+  assert.match(body,/Empresa demonstrativa/);
+  assert.match(body,/Colaborador demonstrativo/);
+  assert.doesNotMatch(body,/MailApp\.sendEmail|GmailApp\.sendEmail|UrlFetchApp/);
+  assert.match(body,/ARQUEM_CORPORATE_REPORT_AREAS/);
+  assert.match(body,/new Set\(areas\.map/);
+});
+
 test('real PDF and XLSX renderers invoke the executive overview and dashboard',()=>{
   assert.match(extensionSource,/function arquemExecPdf_\(p, keep\)[\s\S]*?arquemAddExecutivePdfOverview_\(body,p\)/);
   assert.match(extensionSource,/function arquemExecXlsx_\(p, keep\)[\s\S]*?arquemAddExecutiveExcelDashboard_\(ss,p\)/);
