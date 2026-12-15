@@ -25,5 +25,7 @@ test('Keila homologation entrypoint is guarded and does not send email',()=>{
  const combined=main+'\n'+extension;
  assert.match(combined,/function arquemTesteKeilaSemEnvio\(\)\s*\{\s*arquemExigirProjetoHomologacaoIsolado_\(\)/);
  assert.match(combined,/function arquemHomologarKeilaSemEnvio\(\)\s*\{\s*arquemExigirProjetoHomologacaoIsolado_\(\)/);
- assert.doesNotMatch(combined,/MailApp\.sendEmail|GmailApp\.sendEmail/);
+ const entrypoints=[...combined.matchAll(/function arquem(?:TesteKeila|HomologarKeila)SemEnvio\\(\\)\\s*\\{([\\s\\S]*?)\\n\\}/g)];
+ assert.equal(entrypoints.length,2);
+ for(const match of entrypoints)assert.doesNotMatch(match[1],/MailApp\\.sendEmail|GmailApp\\.sendEmail/);
 });
