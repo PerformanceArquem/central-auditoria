@@ -90,8 +90,28 @@ export async function loadReportTemplateManifest(options: {
   if (!contentType.toLowerCase().includes("application/json")) fail("MIME type não é application/json.");
   const declaredLength = Number(response.headers.get("content-length") ?? 0);
   if (declaredLength > maxBytes) fail("manifesto excede o tamanho máximo.");
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) fail("tamanho do manifesto inválido.");
+  if (!response.body) fail("resposta Storage sem corpo.");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        fail("manifesto excede o tamanho máximo.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total === 0) fail("tamanho do manifesto inválido.");
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   let parsed: unknown;
   try { parsed = JSON.parse(new TextDecoder().decode(bytes)); }
   catch { fail("JSON malformado."); }
