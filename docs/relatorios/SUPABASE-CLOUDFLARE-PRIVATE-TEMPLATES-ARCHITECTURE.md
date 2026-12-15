@@ -33,8 +33,8 @@ Fluxo proposto:
 
 1. Usuário autenticado acessa a Central de Auditoria no Pages.
 2. A interface chama uma rota da Pages Function, por exemplo `/api/report-templates/v2/manifest`.
-3. A Function valida a sessão do usuário e encaminha a identidade JWT para a camada Supabase.
-4. A camada de servidor lê `v2/manifest.json` no bucket privado `report-templates`.
+3. A Function valida a sessão via Auth e consulta `public.audit_is_email_admin()` com o JWT do usuário.
+4. Somente se a RPC retornar `true`, a Function lê `v2/manifest.json` no bucket privado `report-templates`, usando a chave publishable e o mesmo JWT.
 5. O backend valida schema e versão usando o leitor já implementado e devolve somente os tokens visuais aprovados.
 6. Para ativos privados, o backend valida autorização antes de servir o conteúdo ou emitir uma URL assinada de curtíssima duração. URLs assinadas são credenciais bearer até expirarem; não devem ser gravadas em logs nem persistidas.
 7. Os renderizadores consomem os tokens; filtros, métricas, dados de chamados, destinatários e regras de negócio continuam no pipeline atual.
@@ -65,15 +65,15 @@ Fluxo proposto:
 ### Fase A — pré-requisitos de configuração
 
 1. Concluído: Preview do Pages aponta para `supabase-celeste-curtain`; produção permaneceu sem variáveis e com deploys de produção desabilitados.
-2. Definir como o usuário se autentica na Central e como identificar o perfil autorizado a ler/publicar templates.
-3. Definir se a leitura ocorrerá via Pages Function com JWT/RLS ou por Edge Function dedicada com validação explícita.
+2. Concluído: identificada a autenticação Supabase e a função `public.audit_is_email_admin()`, que exige registro ativo em `public.audit_users` com `role='admin'`.
+3. Concluído: leitura via Pages Function com JWT/RLS e checagem administrativa explícita antes de consultar o Storage.
 4. Confirmar que o plano/limites atuais comportam Storage e Functions sem custos inesperados.
 
 ### Fase B — Storage privado
 
 1. Concluído: bucket `report-templates` criado como privado.
 2. Concluído: limite de tamanho e MIME types definidos.
-3. Pendente: policy SELECT mínima em `storage.objects` para `public.audit_is_email_admin()`; nenhuma policy foi criada. Não haverá policy de publicação nesta fase.
+3. Pendente de autorização para aplicação: policy SELECT restrita ao bucket `report-templates` e à função `public.audit_is_email_admin()`. Nenhuma policy foi criada. Não haverá policy de publicação nesta fase.
 4. Pendente: publicar manifesto e ativos institucionais aprovados em `v2/`.
 5. Pendente: validar leitura autenticada e bloqueio de leitura anônima.
 
@@ -94,6 +94,23 @@ Fluxo proposto:
 5. Verificar que usuários sem autorização não leem manifesto/ativos e não conseguem publicar.
 6. Somente depois propor ativação controlada.
 
+### Policy RLS proposta — NÃO APLICADA
+
+A autorização existente foi identificada em `public.audit_is_email_admin()`. A única policy necessária nesta fase é leitura do objeto no bucket de templates para administradores ativos:
+
+```sql
+create policy "report_templates_admin_read_v2"
+on storage.objects
+for select
+to authenticated
+using (
+  bucket_id = 'report-templates'
+  and (select public.audit_is_email_admin())
+);
+```
+
+Esta policy não concede INSERT, UPDATE ou DELETE. Não usar `to public`, não tornar o bucket público e não criar policy de escrita nesta fase. A criação permanece pendente de autorização expressa; até lá, o Storage deve continuar negando a leitura por RLS.
+
 ## Critérios de aceite
 
 - Nenhum objeto acessível anonimamente.
@@ -113,4 +130,4 @@ Fluxo proposto:
 - Bucket privado criado; policies de acesso ainda ausentes.
 - Rota Pages Function implementada na branch `feat/supabase-report-templates-v2`, commit `35458eab718182fbd0be9d46eef163a82a910b1a`.
 - Nenhum Secret foi configurado, nenhum manifesto foi publicado e nenhum deploy manual foi disparado.
-- Próximo bloqueio: definir a autorização de leitura por perfil e criar policy RLS mínima para o bucket, depois validar com usuário de homologação.
+- Próximo bloqueio: autorização explícita para aplicar a policy SELECT mínima abaixo no Supabase; depois validar leitura com admin e bloqueio com usuário sem perfil admin.
