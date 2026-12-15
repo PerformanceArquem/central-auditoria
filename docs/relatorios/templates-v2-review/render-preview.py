@@ -29,7 +29,9 @@ C = brand["colors"]
 NAVY, BLUE, CYAN, PALE, TEXT = [colors.HexColor(C[k]) for k in
     ("primary", "secondary", "accent", "background", "text")]
 WHITE = colors.white
-LIGHT_BLUE = colors.HexColor("#E7F2FA")
+LIGHT_BLUE = colors.HexColor("#F1F6FB")
+CARD_WHITE = colors.HexColor("#FFFFFF")
+SOFT_CYAN = colors.HexColor("#E8F7FA")
 MUTED = colors.HexColor("#64748B")
 GREEN = colors.HexColor("#079B62")
 AMBER = colors.HexColor("#E5A23B")
@@ -78,7 +80,7 @@ styles.add(ParagraphStyle(name="SubTitle", parent=styles["Normal"], fontName="He
 styles.add(ParagraphStyle(name="CardLabel", parent=styles["Normal"], fontName="Helvetica-Bold",
     fontSize=8, leading=10, textColor=NAVY))
 styles.add(ParagraphStyle(name="CardValue", parent=styles["Normal"], fontName="Helvetica-Bold",
-    fontSize=20, leading=22, textColor=NAVY))
+    fontSize=23, leading=25, textColor=NAVY))
 styles.add(ParagraphStyle(name="CardDelta", parent=styles["Normal"], fontName="Helvetica-Bold",
     fontSize=7, leading=9, textColor=GREEN))
 styles.add(ParagraphStyle(name="PanelTitle", parent=styles["Normal"], fontName="Helvetica-Bold",
@@ -159,6 +161,7 @@ def panel(title, body, width):
 def on_page(canvas,doc):
     canvas.saveState()
     w,h=PAGE
+    canvas.setFillColor(colors.HexColor("#F7FAFD")); canvas.rect(0,0,w,h,fill=1,stroke=0)
     canvas.setFillColor(NAVY); canvas.rect(0,h-29*mm,w,29*mm,fill=1,stroke=0)
     canvas.setFillColor(CYAN); canvas.rect(0,h-29*mm,3*mm,29*mm,fill=1,stroke=0)
     # Marca tipográfica provisória; não simula nem inventa o arquivo oficial do logotipo.
@@ -195,9 +198,10 @@ for label,value,delta,caption,icon in kpis:
                 [Paragraph(value,styles["CardValue"])],
                 [Paragraph(f"▲ {delta} {caption}",styles["CardDelta"])]],
                colWidths=[(PAGE[0]-30*mm)/4],rowHeights=[7*mm,12*mm,7*mm])
-    cell.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),LIGHT_BLUE),("BOX",(0,0),(-1,-1),0.5,GRID),
-        ("LINEBEFORE",(0,0),(0,-1),2.5,CYAN),("VALIGN",(0,0),(-1,-1),"MIDDLE"),
-        ("LEFTPADDING",(0,0),(-1,-1),5),("RIGHTPADDING",(0,0),(-1,-1),4)]))
+    cell.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),CARD_WHITE),("BOX",(0,0),(-1,-1),0.7,GRID),
+        ("LINEBEFORE",(0,0),(0,-1),3,CYAN),("VALIGN",(0,0),(-1,-1),"MIDDLE"),
+        ("LEFTPADDING",(0,0),(-1,-1),8),("RIGHTPADDING",(0,0),(-1,-1),6),
+        ("TOPPADDING",(0,0),(-1,-1),2),("BOTTOMPADDING",(0,0),(-1,-1),2)]))
     cards.append(cell)
 row=Table([cards],colWidths=[(PAGE[0]-18*mm)/4]*4)
 row.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),2),
@@ -254,9 +258,9 @@ def header_row(sheet,row,start,end):
     for cells in sheet.iter_rows(min_row=row,max_row=row,min_col=start,max_col=end):
         for cell in cells:
             fill(cell,blue); cell.font=Font(name="Arial",bold=True,color="FFFFFF",size=10)
-ws.merge_cells("A1:N2"); ws["A1"]="ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA  |  RELATÓRIO EXECUTIVO"
+ws.merge_cells("A1:L2"); ws["A1"]="ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA  |  RELATÓRIO EXECUTIVO"
 ws["A1"].font=Font(name="Arial",size=17,bold=True,color="FFFFFF"); fill(ws["A1"],navy); ws["A1"].alignment=Alignment(vertical="center")
-ws.merge_cells("A3:N3"); ws["A3"]="ENTRADAS E SAÍDAS DA PRODUÇÃO  |  01/11/2026 A 30/11/2026  |  DADOS FICTÍCIOS — NÃO OPERACIONAL"
+ws.merge_cells("A3:L3"); ws["A3"]="ENTRADAS E SAÍDAS DA PRODUÇÃO  |  01/11/2026 A 30/11/2026  |  DADOS FICTÍCIOS — NÃO OPERACIONAL"
 ws["A3"].font=Font(name="Arial",size=10,bold=True,color="9DE6F4"); fill(ws["A3"],navy)
 for i,(label,value,delta,caption,icon) in enumerate(kpis):
     col=1+i*3
@@ -277,17 +281,17 @@ for cell in ws[11][5:7]: fill(cell,blue); cell.font=Font(bold=True,color="FFFFFF
 for idx,(name,val) in enumerate(areas,12): ws.cell(idx,6,name); ws.cell(idx,7,val)
 bar=BarChart(); bar.type="col"; bar.style=10; bar.title="Evolução mensal — entradas e saídas"; bar.y_axis.title="Quantidade de eventos"; bar.x_axis.title="Mês"
 bar.add_data(Reference(ws,min_col=2,max_col=3,min_row=11,max_row=15),titles_from_data=True)
-bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=6; bar.width=8
+bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=5.2; bar.width=7.1
 ws.add_chart(bar,"A17")
 ws.merge_cells("A16:D16"); ws["A16"]="O gráfico compara volumes de entradas e saídas; saldo mensal aparece separado na coluna D."; ws["A16"].font=Font(italic=True,color="079B62",size=9)
 # Explicit two-category share data in dedicated source cells
 ws["I11"]="Tipo"; ws["J11"]="Quantidade"; ws["I12"]="Entradas"; ws["J12"]=1248; ws["I13"]="Saídas"; ws["J13"]=1176
 donut= DoughnutChart(); donut.title="Participação no período"; donut.add_data(Reference(ws,min_col=10,min_row=11,max_row=13),titles_from_data=True)
-donut.set_categories(Reference(ws,min_col=9,min_row=12,max_row=13)); donut.height=6; donut.width=8
+donut.set_categories(Reference(ws,min_col=9,min_row=12,max_row=13)); donut.height=5.2; donut.width=7.1
 ws.add_chart(donut,"E17")
 area_chart=DoughnutChart(); area_chart.title="Entradas por área"
 area_chart.add_data(Reference(ws,min_col=7,min_row=11,max_row=14),titles_from_data=True)
-area_chart.set_categories(Reference(ws,min_col=6,min_row=12,max_row=14)); area_chart.height=6; area_chart.width=8
+area_chart.set_categories(Reference(ws,min_col=6,min_row=12,max_row=14)); area_chart.height=5.2; area_chart.width=7.1
 ws.add_chart(area_chart,"I17")
 # Executive text blocks
 for row,title,body,start,end in [
@@ -301,7 +305,7 @@ for row,title,body,start,end in [
     c.font=Font(name="Arial",size=10,color=navy); fill(c,"F3F8FC")
 ws.merge_cells("A40:L41"); ws["A40"]="PLANO DE AÇÃO  |  "+action
 ws["A40"].font=Font(bold=True,color="FFFFFF",size=10); fill(ws["A40"],navy); ws["A40"].alignment=Alignment(wrap_text=True,vertical="center")
-for col in range(1,13): ws.column_dimensions[chr(64+col)].width=11
+for col in range(1,13): ws.column_dimensions[chr(64+col)].width=10.2
 ws.freeze_panes="A11"; ws.sheet_properties.pageSetUpPr.fitToPage=True
 ws.page_setup.orientation="landscape"; ws.page_setup.fitToWidth=1; ws.page_setup.fitToHeight=1
 ws.print_area="A1:L41"
