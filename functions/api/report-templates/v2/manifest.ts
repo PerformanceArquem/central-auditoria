@@ -25,6 +25,8 @@ const json = (body: unknown, status: number, extra: HeadersInit = {}) =>
     },
   });
 
+import { validateReportTemplateManifest } from "../../../../supabase/functions/audit-email-dispatch/report-template-manifest.ts";
+
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
   const authorization = request.headers.get("Authorization") ?? "";
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
@@ -124,22 +126,10 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
     return json({ error: "Manifesto JSON inválido." }, 502);
   }
 
-  if (
-    !manifest ||
-    typeof manifest !== "object" ||
-    Array.isArray(manifest) ||
-    (manifest as Record<string, unknown>).schemaVersion !== 1 ||
-    (manifest as Record<string, unknown>).templateVersion !== "v2"
-  ) {
-    return json({ error: "Manifesto incompatível com a versão v2." }, 502);
+  try {
+    const validated = validateReportTemplateManifest(manifest, "v2");
+    return json(validated, 200);
+  } catch {
+    return json({ error: "Manifesto incompatível com o schema v2." }, 502);
   }
-
-  return json(manifest, 200);
-}
-
-export async function onRequest({ request }: PagesContext): Promise<Response> {
-  if (request.method !== "GET") {
-    return json({ error: "Método não permitido." }, 405, { Allow: "GET" });
-  }
-  return json({ error: "Método não permitido." }, 405, { Allow: "GET" });
 }
