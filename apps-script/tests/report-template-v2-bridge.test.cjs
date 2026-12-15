@@ -67,3 +67,64 @@ test("the existing PDF, Excel and email renderers consume optional v2 style adap
 test("Apps Script renderer source parses as valid JavaScript without executing Google APIs", () => {
   assert.doesNotThrow(() => new vm.Script(rendererSource, { filename: "arquem-relatorios-anexos.gs" }));
 });
+
+test("executive email renderer applies v2 tokens to the generated HTML at runtime", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const html = runtime.arquemEmailHtmlExecutivo_({
+    schema: "arquem-mail-v1",
+    title: "Relatório <V2>",
+    from: "2026-11-01",
+    to: "2026-11-30",
+    metrics: { minutes: 120, appointments: 4, tickets: 3 },
+    templateTokensV2: {
+      pdf: { headingColor: "#4472C4" },
+      email: {
+        maxWidth: 700,
+        fontFamily: "Arial, sans-serif",
+        textColor: "#173453",
+        backgroundColor: "#F0F4F8",
+        primaryColor: "#17365D",
+        accentColor: "#00A6A6",
+        spacingUnit: 8
+      }
+    },
+    recommendations: ["Revisar a fila prioritária"]
+  }, {
+    pdfUrl: "https://example.invalid/report.pdf",
+    xlsxUrl: "javascript:alert(1)"
+  });
+
+  assert.match(html, /max-width:700px/);
+  assert.match(html, /background:#17365D/);
+  assert.match(html, /background:#00A6A6/);
+  assert.match(html, /color:#173453/);
+  assert.match(html, /Relatório &lt;V2&gt;/);
+  assert.match(html, /Recomendação: Revisar a fila prioritária/);
+  assert.match(html, /Abrir PDF/);
+  assert.doesNotMatch(html, /javascript:alert/);
+  assert.doesNotMatch(html, /Abrir Excel/);
+});
+
+test("executive email renderer keeps legacy styles when v2 tokens are absent", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const html = runtime.arquemEmailHtmlExecutivo_({
+    schema: "arquem-mail-v1",
+    title: "Relatório legado",
+    from: "2026-11-01",
+    to: "2026-11-02",
+    metrics: { minutes: 60, appointments: 1, tickets: 1 }
+  });
+
+  assert.match(html, /max-width:760px/);
+  assert.match(html, /background:#082B55/);
+  assert.match(html, /background:#08A6B8/);
+});
+
