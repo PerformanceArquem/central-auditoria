@@ -108,6 +108,11 @@ for row in ws.iter_rows(min_row=9,max_row=11,min_col=1,max_col=3):
         cell.fill=PatternFill("solid",fgColor="F3F6FA" if cell.row%2 else "FFFFFF")
 ws.freeze_panes="A9"
 ws.auto_filter.ref="A8:C11"
+ws.page_setup.orientation = "landscape"
+ws.page_setup.fitToWidth = 1
+ws.page_setup.fitToHeight = 1
+ws.sheet_properties.pageSetUpPr.fitToPage = True
+ws.print_area = "A1:H20"
 for col,width in {"A":30,"B":16,"C":16,"D":16,"E":16,"F":16,"G":16,"H":16}.items():
     ws.column_dimensions[col].width=width
 chart = DoughnutChart()
@@ -117,7 +122,7 @@ chart.set_categories(Reference(ws,min_col=1,min_row=9,max_row=11))
 chart.height,chart.width=7,12
 ws.add_chart(chart,"E8")
 
-risk_ws=wb.create_sheet("Matriz de Riscos")
+risk_ws=wb.create_sheet("Indicadores")
 for row in risks:
     risk_ws.append(row)
 for cell in risk_ws[1]:
@@ -138,7 +143,7 @@ wb.save(out_xlsx)
 
 # Reabre e verifica os dois binários gerados.
 check = load_workbook(out_xlsx, data_only=False)
-assert check.sheetnames == ["Painel Executivo","Matriz de Riscos","Dados"]
+assert check.sheetnames == manifest["excel"]["sheetNames"]
 assert len(check["Painel Executivo"]._charts) == 1
 assert out_pdf.exists() and out_pdf.stat().st_size > 1500
 assert out_xlsx.exists() and out_xlsx.stat().st_size > 1500
