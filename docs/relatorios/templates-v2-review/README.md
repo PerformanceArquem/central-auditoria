@@ -24,3 +24,20 @@ Paleta alinhada aos fallbacks já existentes na ponte Apps Script v2:
 
 ## Validação de schema
 O manifesto segue o contrato de `validateReportTemplateManifest`: schemaVersion 1, templateVersion v2, paleta hexadecimal, shell HTML listado em assets e caminhos relativos seguros.
+
+## Revisão estrutural em 15/12/2026
+
+O manifesto foi recuperado do branch e conferido contra o contrato atual de `validateReportTemplateManifest`:
+- JSON válido; `schemaVersion=1` e `templateVersion=v2`.
+- Blocos brand, pdf, excel e email presentes.
+- Paleta com cinco cores hexadecimais válidas.
+- Largura do e-mail dentro do intervalo aceito (480–900).
+- Caminho do shell relativo, seguro e listado como `text/html` em assets.
+- Sem caminhos de ativos duplicados.
+- Shell contém o marcador `{{REPORT_CONTENT}}` para inserção do fragmento renderizado.
+
+Resultado: todas as verificações estruturais executadas nesta revisão passaram.
+
+**Limite:** esta foi uma conferência estática do conteúdo recuperado; não foi uma execução Deno do validador nem uma execução do workflow. O workflow atual não inclui este diretório de documentação em seus filtros de disparo. Portanto, não registrar CI aprovado para este pacote.
+
+Ainda pendente: inspeção visual aprovada, seleção do logotipo oficial, teste de renderização PDF/XLSX consumindo estes tokens e autorização separada para publicar os objetos no Storage privado.
