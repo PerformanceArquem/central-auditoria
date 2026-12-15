@@ -203,13 +203,7 @@ row=Table([cards],colWidths=[(PAGE[0]-18*mm)/4]*4)
 row.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),2),
                          ("RIGHTPADDING",(0,0),(-1,-1),2)]))
 story += [row,Spacer(1,4*mm)]
-# Three chart panels
-chart_row=Table([[panel("PARTICIPAÇÃO NO PERÍODO",DonutFlowable([1248,1176],["Entradas","Saídas"],"1.248"),(PAGE[0]-26*mm)*0.29),
-                  panel("EVOLUÇÃO DO PERÍODO",TrendFlowable(),(PAGE[0]-26*mm)*0.43),
-                  panel("POR ÁREA",DonutFlowable([749,312,187],["Produção","Suporte","Outros"],"1.248"),(PAGE[0]-26*mm)*0.28)]],
-                colWidths=[(PAGE[0]-26*mm)*0.29,(PAGE[0]-26*mm)*0.43,(PAGE[0]-26*mm)*0.28])
-chart_row.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),2),
-                               ("RIGHTPADDING",(0,0),(-1,-1),2)]))
+# Três painéis gráficos — composição atualizada em células empilhadas.
 # Flatten panel flowables into table cells to retain precise panel structure.
 def panel_cell(title, flowable, width):
     h=Table([[Paragraph(title,styles["PanelTitle"])]],colWidths=[width],rowHeights=[9*mm])
