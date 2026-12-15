@@ -13,6 +13,7 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-provider.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.test.ts"
+      - "supabase/functions/audit-email-dispatch/index.ts"
       - "apps-script/arquem-relatorios-anexos.gs"
       - "apps-script/arquem-relatorios-template-v2.gs"
       - "apps-script/tests/report-template-v2-bridge.test.cjs"
@@ -31,6 +32,7 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-provider.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.test.ts"
+      - "supabase/functions/audit-email-dispatch/index.ts"
       - "apps-script/arquem-relatorios-anexos.gs"
       - "apps-script/arquem-relatorios-template-v2.gs"
       - "apps-script/tests/report-template-v2-bridge.test.cjs"
@@ -52,5 +54,7 @@ jobs:
           deno-version: v2.x
       - name: Run isolated manifest, tokens and renderer adapter tests
         run: deno test supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts supabase/functions/audit-email-dispatch/report-template-provider.test.ts supabase/functions/audit-email-dispatch/report-template-packet.test.ts
+      - name: Type-check dispatcher integration seam
+        run: deno check supabase/functions/audit-email-dispatch/index.ts
       - name: Test Apps Script compatible renderer bridge (no Google services)
         run: node --test apps-script/tests/report-template-v2-bridge.test.cjs
