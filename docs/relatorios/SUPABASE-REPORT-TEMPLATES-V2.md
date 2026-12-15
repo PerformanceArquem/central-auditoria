@@ -74,11 +74,12 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 
 1. Criar um leitor isolado de manifesto, com versão explicitamente configurada. (implementado; leitura exercitada apenas com Storage mockado.)
 2. Validar schema, versão, tamanho máximo, MIME type e caminhos permitidos. (implementado e coberto por testes unitários.)
-3. Converter o manifesto validado em tokens puros compartilhados por PDF, Excel e e-mail. (implementado como adaptador independente; ainda não conectado aos renderizadores.)
-4. Integrar os tokens nos três renderizadores sem alterar filtros, cálculos, destinatários ou autenticação. (pendente.)
-5. Manter fallback para o modelo atual enquanto a nova versão não estiver validada.
-6. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
-7. Nunca ativar automaticamente a versão nova em produção.
+3. Converter o manifesto validado em tokens puros compartilhados por PDF, Excel e e-mail. (implementado.)
+4. Mapear os tokens para contratos de estilo dos renderizadores PDF, Excel e e-mail por adaptadores puros. (implementado e testado com fixtures.)
+5. Conectar esses contratos aos renderizadores Apps Script reais somente em etapa posterior, com ambiente Google de teste dedicado. (pendente; não executar nesta fase.)
+6. Manter fallback para o modelo atual enquanto a nova versão não estiver validada.
+7. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
+8. Nunca ativar automaticamente a versão nova em produção.
 
 ## Segurança e isolamento
 
@@ -106,6 +107,8 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 - Renderização com dados sintéticos para diário, semanal, mensal e anual.
 - Áreas variadas sem nomes ou métricas inventados.
 - E-mail HTML gerado, sem chamada de envio.
+- Contratos de estilo PDF/Excel e shell HTML de e-mail derivados dos mesmos tokens.
+- Valores de estilo inválidos limitados/rejeitados no shell de e-mail.
 
 ### Homologação posterior
 - Criar bucket privado após aprovação do contrato.
@@ -114,6 +117,18 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 - Conferir PDF e XLSX gerados visualmente.
 - Comparar o HTML do e-mail com o PDF/Excel.
 - Só então propor ativação controlada, com rollback para versão anterior.
+
+
+## Adaptadores de renderização — etapa simulada
+
+Foram adicionados:
+- `report-template-renderer-adapters.ts`: converte os tokens validados em contratos de estilo para PDF, Excel e e-mail; também fornece um shell HTML de e-mail com largura, fonte, espaçamento e paleta compartilhados.
+- `report-template-renderer-adapters.test.ts`: valida consistência de cores e tipografia entre PDF/Excel e a composição do shell de e-mail, incluindo limites para valores de estilo inseguros.
+- O workflow de CI agora executa os testes de manifesto, tokens e adaptadores.
+
+Limite importante: esta é uma integração simulada no nível dos contratos de estilo. Os renderizadores reais do Apps Script (`arquemAddExecutivePdfOverview_`, `arquemAddExecutiveExcelDashboard_` e `arquemEmailHtmlExecutivo_`) ainda mantêm seus estilos locais e não importam estes módulos. A conexão direta exigiria um pacote compatível com Apps Script e testes em um projeto Google/Drive dedicado; por segurança, isso não foi executado nem ativado. O shell recebe um fragmento HTML já sanitizado pelo renderizador de conteúdo.
+
+Nenhum PDF/XLSX foi gerado, nenhum serviço Google foi chamado, nenhum e-mail foi enviado e o Storage real continua sem bucket.
 
 ## Estado dos testes automatizados
 
