@@ -44,6 +44,28 @@ test('Keila flow-only sanitizer keeps aggregate totals and removes individual an
   assert.doesNotMatch(JSON.stringify(sanitized),/101001|Pessoa teste/);
 });
 
+test('Keila flow-only sanitizer also removes executive email highlights',()=>{
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(extensionSource,context);
+  const packet={
+    schema:'arquem-mail-v1',title:'Fluxo da Produção',from:'2026-12-01',to:'2026-12-07',
+    productionFlow:{entered:8,exited:5,movements:[{id:'101001'}]},
+    riskMatrix:[{risk:'Risco de pessoa',level:'Alto'}],
+    actionPlan:[{action:'Ação individual',owner:'Pessoa teste'}],
+    recommendations:['Recomendação de qualidade'],
+    metrics:{minutes:600,appointments:12,tickets:5}
+  };
+  const safe=context.arquemPrepararPacoteKeila_(packet);
+  for(const key of ['riskMatrix','actionPlan','recommendations']){
+    assert.deepEqual(JSON.parse(JSON.stringify(safe[key])),[],key+' must be excluded');
+  }
+  const html=context.arquemEmailHtmlExecutivo_(packet);
+  assert.match(html,/ENTRADAS/);
+  assert.match(html,/SAÍDAS/);
+  assert.doesNotMatch(html,/Risco de pessoa|Ação individual|Pessoa teste|Recomendação de qualidade/);
+});
+
 test('Keila executive KPIs report only entries, exits, balance and period',()=>{
   const context={};
   vm.createContext(context);
