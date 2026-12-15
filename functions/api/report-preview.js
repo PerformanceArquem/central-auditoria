@@ -3,7 +3,7 @@ import { publicConfig, verifyAccess, json } from '../_session.js';
 const MAX_BODY_BYTES = 32000;
 const MAX_RESPONSE_BYTES = 2000000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const DATE = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function readPayload(request) {
   const declared = Number(request.headers.get('content-length') || 0);
