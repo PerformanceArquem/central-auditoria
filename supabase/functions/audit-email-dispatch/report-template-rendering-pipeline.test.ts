@@ -1,5 +1,6 @@
 import { loadReportTemplateContext } from "./report-template-provider.ts";
 import { withReportTemplateTokens } from "./report-template-packet.ts";
+import type { ReportTemplateTokens } from "./report-template-tokens.ts";
 import { buildReportRendererAdapters, wrapExecutiveEmailHtml } from "./report-template-renderer-adapters.ts";
 
 const manifestFixture = {
@@ -44,7 +45,7 @@ Deno.test("simulates manifest-to-packet-to-PDF/Excel/email renderer contracts", 
     collaborators: [{ name: "Equipe de teste", minutes: 240 }],
   };
   const packet = withReportTemplateTokens(source, context, true);
-  const adapters = buildReportRendererAdapters(packet.templateTokensV2);
+  const adapters = buildReportRendererAdapters(packet.templateTokensV2 as ReportTemplateTokens);
   const email = wrapExecutiveEmailHtml(
     "<h2>Resumo executivo</h2><p>Dados simulados</p>",
     adapters.email,
