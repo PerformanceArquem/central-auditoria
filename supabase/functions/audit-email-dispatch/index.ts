@@ -1,7 +1,7 @@
 import { withReportTemplateTokens } from "./report-template-packet.ts";
 import { resolveReportTemplateContext } from "./report-template-gate.ts";
 import { loadReportTemplateContext, type ReportTemplateContext } from "./report-template-provider.ts";
-import { wrapExecutiveEmailHtml } from "./report-template-renderer-adapters.ts";
+import { wrapReportEmailDocument } from "./report-template-email.ts";
 import {forecastSection} from "./forecast-variance.ts";
 import {renderHourCharts,renderCsatChart,canReceiveCsat,reportIdentity,reportSubject} from "./email-visuals.ts";
 import {reportTiming,timingContent,TIMING_NOTICE} from "./late-adjustments.ts";
@@ -984,11 +984,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     : reportData;
   let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
   if (templateContext) {
-    // reportEmailHtml legado retorna documento completo; extrair somente o body
-    // antes de aplicar o shell V2 para evitar HTML aninhado.
-    const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(outgoingHtml);
-    const fragment = bodyMatch ? bodyMatch[1] : outgoingHtml;
-    outgoingHtml = wrapExecutiveEmailHtml(fragment, templateContext.renderers.email);
+    outgoingHtml = wrapReportEmailDocument(outgoingHtml, templateContext.renderers.email);
   }
   const cleanHtml=corporateCopy(outgoingHtml);
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
