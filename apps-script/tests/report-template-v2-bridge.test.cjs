@@ -128,3 +128,120 @@ test("executive email renderer keeps legacy styles when v2 tokens are absent", (
   assert.match(html, /background:#08A6B8/);
 });
 
+test("PDF executive overview applies v2 colors and font through mocked document services", () => {
+  const calls = [];
+  const chain = (label) => ({
+    setBold: (v) => { calls.push([label, "bold", v]); return chain(label); },
+    setFontSize: (v) => { calls.push([label, "fontSize", v]); return chain(label); },
+    setForegroundColor: (v) => { calls.push([label, "color", v]); return chain(label); },
+    setFontFamily: (v) => { calls.push([label, "fontFamily", v]); return chain(label); }
+  });
+  const paragraph = (label) => ({
+    setAlignment: (v) => { calls.push([label, "alignment", v]); return paragraph(label); },
+    setHeading: (v) => { calls.push([label, "heading", v]); return paragraph(label); },
+    editAsText: () => chain(label)
+  });
+  const body = {
+    appendParagraph: (value) => paragraph(value),
+    appendTable: (rows) => ({
+      getCell: (row, col) => ({
+        setBackgroundColor: (v) => calls.push(["cell", row, col, "background", v]),
+        editAsText: () => chain("cell-" + row + "-" + col),
+        setVerticalAlignment: (v) => calls.push(["cell", row, col, "vertical", v])
+      })
+    }),
+    appendHorizontalRule: () => calls.push(["horizontalRule"])
+  };
+  const runtime = {
+    DocumentApp: {
+      HorizontalAlignment: { CENTER: "CENTER" },
+      ParagraphHeading: { TITLE: "TITLE", HEADING1: "HEADING1" },
+      VerticalAlignment: { CENTER: "CENTER" }
+    }
+  };
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  runtime.arquemAddExecutivePdfOverview_(body, {
+    title: "PDF V2",
+    from: "2026-11-01",
+    to: "2026-11-30",
+    metrics: { minutes: 60, appointments: 1, tickets: 1 },
+    templateTokensV2: {
+      pdf: {
+        titleColor: "#17365D",
+        headingColor: "#4472C4",
+        bodyColor: "#173453",
+        fontFamily: "Arial",
+        spacingUnit: 8
+      },
+      excel: { accentFill: "#00A6A6" }
+    }
+  });
+
+  assert.ok(calls.some((x) => x[0] === "PDF V2" && x[1] === "color" && x[2] === "#17365D"));
+  assert.ok(calls.some((x) => x[0] === "PDF V2" && x[1] === "fontFamily" && x[2] === "Arial"));
+  assert.ok(calls.some((x) => x[0] === "ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA" &&
+    x[1] === "color" && x[2] === "#00A6A6"));
+  assert.ok(calls.some((x) => x[0] === "cell" && x[1] === 0 && x[2] === 0 &&
+    x[3] === "background" && x[4] === "#17365D"));
+});
+
+test("Excel executive dashboard applies v2 fills and font through mocked spreadsheet services", () => {
+  const calls = [];
+  const range = (address) => {
+    const methods = ["merge", "setValue", "setBackground", "setFontColor", "setFontWeight",
+      "setFontSize", "setHorizontalAlignment", "setVerticalAlignment", "setFontFamily", "setWrap"];
+    const out = {};
+    methods.forEach((method) => {
+      out[method] = (value) => {
+        calls.push([address, method, value]);
+        return out;
+      };
+    });
+    return out;
+  };
+  const sheet = {
+    setHiddenGridlines: (v) => calls.push(["sheet", "hiddenGridlines", v]),
+    setColumnWidths: (...v) => calls.push(["sheet", "columnWidths", ...v]),
+    setColumnWidth: (...v) => calls.push(["sheet", "columnWidth", ...v]),
+    getRange: (address) => range(address),
+    setRowHeight: (...v) => calls.push(["sheet", "rowHeight", ...v]),
+    setRowHeights: (...v) => calls.push(["sheet", "rowHeights", ...v]),
+    setFrozenRows: (v) => calls.push(["sheet", "frozenRows", v])
+  };
+  const runtime = {
+    Charts: { ChartType: { PIE: "PIE", BAR: "BAR" } }
+  };
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  runtime.arquemAddExecutiveExcelDashboard_({
+    insertSheet: (name, index) => {
+      calls.push(["spreadsheet", "insertSheet", name, index]);
+      return sheet;
+    }
+  }, {
+    title: "Excel V2",
+    from: "2026-11-01",
+    to: "2026-11-30",
+    metrics: { minutes: 60, appointments: 1, tickets: 1 },
+    templateTokensV2: {
+      excel: {
+        titleFill: "#17365D",
+        headerFill: "#4472C4",
+        accentFill: "#00A6A6",
+        bodyFontColor: "#173453",
+        fontFamily: "Arial"
+      }
+    }
+  });
+
+  assert.ok(calls.some((x) => x[0] === "A1:H1" && x[1] === "setBackground" && x[2] === "#17365D"));
+  assert.ok(calls.some((x) => x[0] === "A2:H2" && x[1] === "setBackground" && x[2] === "#4472C4"));
+  assert.ok(calls.some((x) => x[0] === "A1:H40" && x[1] === "setFontFamily" && x[2] === "Arial"));
+  assert.ok(calls.some((x) => x[0] === "A9:H9" && x[1] === "setBackground" && x[2] === "#17365D"));
+});
+
