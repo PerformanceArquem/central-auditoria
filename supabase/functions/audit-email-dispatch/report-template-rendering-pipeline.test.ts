@@ -29,7 +29,7 @@ async function loadContext() {
   return await loadReportTemplateContext({
     fetcher: async (url) => url.endsWith("/manifest.json")
       ? new Response(JSON.stringify(manifestFixture), { status: 200, headers: { "content-type": "application/json" } })
-      : new Response('<!doctype html><html><body><main style="max-width:700px">{{REPORT_CONTENT}}</main></body></html>', { status: 200, headers: { "content-type": "text/html" } }),
+      : new Response('<!doctype html><html><body><header><h1>{{REPORT_TITLE}}</h1><p>{{REPORT_PERIOD}}</p></header><main style="max-width:700px">{{REPORT_CONTENT}}</main><footer>{{ACTION_PLAN}}</footer></body></html>', { status: 200, headers: { "content-type": "text/html" } }),
     storageBaseUrl: "https://storage.example.test",
     expectedVersion: "v2",
   });
