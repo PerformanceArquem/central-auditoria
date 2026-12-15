@@ -7,12 +7,20 @@ Proteções:
 - SUPABASE_URL é validada contra o projeto isolado de homologação autorizado.
 - A chave pública Supabase é entregue somente ao cliente, como previsto pelo Supabase.
 - A validação de sessão exige a conta Google corporativa autorizada.
-- Rotas de API ainda não implementadas retornam JSON 503; não simulam dados.
+- A API Ticket Manager exige SUPABASE_SERVICE_ROLE_KEY no ambiente Preview; sem o secret, responde 503 antes de consultar o banco.
+- Rotas administrativas ainda não implementadas retornam JSON 503; não simulam dados.
+- Monitoria permanece desativada nesta etapa e responde 503.
 
-Dependências para habilitar leitura/gravação de dados:
-- Configurar SUPABASE_SERVICE_ROLE_KEY como Secret no ambiente Preview do Cloudflare Pages.
+Ações disponíveis na API Ticket Manager:
+- GET ?action=loadTickets
+- GET ?action=changes&since=<data ISO>
+- GET ?action=loadState
+- POST ?action=upsertTickets (até 5 chamados por lote)
+- POST ?action=saveState (somente configurações md_* permitidas)
+
+Dependências:
+- Configurar SUPABASE_SERVICE_ROLE_KEY como Secret exclusivamente no ambiente Preview do Cloudflare Pages para habilitar as operações do Ticket Manager.
 - Configurar MOVIDESK_TOKEN como Secret somente se a consulta Movidesk for liberada.
-- Implementar e testar as rotas administrativas com autorização por perfil audit_users.
 - Não copiar secrets de produção para Preview.
 
 Nenhum envio de e-mail, publicação Apps Script, deploy de produção ou alteração de produção faz parte desta homologação.
