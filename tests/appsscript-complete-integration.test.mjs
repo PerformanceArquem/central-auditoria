@@ -5,10 +5,14 @@ import {readFile} from 'node:fs/promises';
 const file=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
 const TEMPLATE='1T7dKL5aJA6dPoAUmfmtV4_ywDNwgaAE9nGy62o59gLA';
 function harness(){
- const props=new Map([['MAIL_SECRET','unit-only-secret'],['ARQUEM_PAPEL_TIMBRADO_DOC_ID',TEMPLATE]]);
+ const props=new Map([['MAIL_SECRET','unit-only-secret'],['ARQUEM_PAPEL_TIMBRADO_DOC_ID',TEMPLATE],
+  ['ARQUEM_HOMOLOGATION_ISOLATED_PROJECT_ID','isolated-test-project'],
+  ['ARQUEM_HOMOLOGATION_MODE','isolated'],
+  ['ARQUEM_HOMOLOGATION_CONFIRMATION','ARQUEM-ISOLATED-HOMOLOGATION-ONLY']]);
  let deliveries=0, exportRuns=0;
  const document={getBody:()=>({})},fileObj={getMimeType:()=> 'application/vnd.google-apps.document',getLastUpdated:()=>new Date('2026-11-09T00:00:00Z')};
  const context={
+   ScriptApp:{getScriptId:()=> 'isolated-test-project'},
    PropertiesService:{getScriptProperties:()=>({
       getProperty:k=>props.get(k)||null,setProperties:o=>{for(const [k,v] of Object.entries(o))props.set(k,v)}
    })},
