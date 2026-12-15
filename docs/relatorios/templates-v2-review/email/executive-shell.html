@@ -6,34 +6,65 @@
   <meta name="x-apple-disable-message-reformatting">
   <title>Central de Auditoria | Relatório Executivo ARQUEM</title>
 </head>
-<body style="margin:0;padding:0;background:#edf4fa;color:#082B55;font-family:Arial,Helvetica,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#edf4fa;">
-    <tr><td align="center" style="padding:18px 8px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:760px;border-collapse:collapse;background:#ffffff;">
-        <tr><td style="background:#082B55;padding:22px 24px;border-bottom:5px solid #08A6B8;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-            <td width="34%" valign="middle" style="color:#ffffff;font-size:22px;font-weight:bold;letter-spacing:.3px;">ARQUEM<small style="display:block;font-size:9px;letter-spacing:3px;font-weight:normal;">SISTEMAS</small></td>
-            <td valign="middle" style="border-left:1px solid #8bbbd4;padding-left:18px;">
-              <div style="font-size:21px;line-height:1.2;font-weight:bold;color:#ffffff;">Central de Auditoria</div>
-              <div style="font-size:13px;line-height:1.4;font-weight:bold;color:#9de6f4;padding-top:5px;">{{REPORT_TITLE}}</div>
+<body style="margin:0;padding:0;background-color:#F1F6FB;color:#26384A;font-family:Arial,Helvetica,sans-serif;">
+  <div style="display:none;font-size:1px;color:#F1F6FB;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    Resumo executivo da Central de Auditoria ARQUEM. Consulte os indicadores, destaques e plano de ação.
+  </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F1F6FB" style="width:100%;border-collapse:collapse;background-color:#F1F6FB;">
+    <tr>
+      <td align="center" style="padding:24px 10px;">
+        <!--[if mso]>
+        <table role="presentation" width="760" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td>
+        <![endif]-->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;max-width:760px;border-collapse:collapse;background-color:#FFFFFF;">
+          <tr>
+            <td bgcolor="#082B55" style="padding:24px 26px 20px;background-color:#082B55;border-bottom:5px solid #08A6B8;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+                <tr>
+                  <td valign="middle" width="34%" style="color:#FFFFFF;font-size:23px;line-height:1.05;font-weight:bold;letter-spacing:.4px;">
+                    ARQUEM
+                    <div style="padding-top:5px;color:#B9D9EA;font-size:9px;line-height:1.2;font-weight:normal;letter-spacing:3px;">SISTEMAS</div>
+                  </td>
+                  <td valign="middle" style="padding-left:18px;border-left:1px solid #557895;">
+                    <div style="color:#FFFFFF;font-size:21px;line-height:1.2;font-weight:bold;">Central de Auditoria</div>
+                    <div style="padding-top:6px;color:#9DE6F4;font-size:13px;line-height:1.4;font-weight:bold;">{{REPORT_TITLE}}</div>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:17px;border-collapse:collapse;">
+                <tr>
+                  <td bgcolor="#124A83" style="padding:7px 11px;background-color:#124A83;color:#FFFFFF;font-size:11px;line-height:1.3;">
+                    <strong>PERÍODO ANALISADO</strong>&nbsp;&nbsp; {{REPORT_PERIOD}}
+                  </td>
+                </tr>
+              </table>
             </td>
-          </tr></table>
-          <div style="padding-top:14px;color:#ffffff;font-size:12px;line-height:1.4;"><strong>Período analisado:</strong> {{REPORT_PERIOD}}</div>
-        </td></tr>
-        <tr><td style="padding:18px 18px 22px;">
-          <!-- O conteúdo é montado pelo renderer e sanitizado antes da substituição deste marcador. -->
-          {{REPORT_CONTENT}}
-        </td></tr>
-        <tr><td style="background:#082B55;border-top:3px solid #08A6B8;padding:15px 20px;color:#ffffff;">
-          <div style="font-size:12px;font-weight:bold;letter-spacing:.5px;">PLANO DE AÇÃO</div>
-          <div style="font-size:12px;line-height:1.55;padding-top:5px;">{{ACTION_PLAN}}</div>
-        </td></tr>
-        <tr><td style="padding:13px 20px;background:#e7f2fa;border-top:1px solid #d9e2ec;color:#52677d;font-size:10px;line-height:1.5;">
-          ARQUEM SISTEMAS · Central de Auditoria<br>
-          Este resumo apresenta indicadores do período analisado. Os dados devem refletir exclusivamente informações operacionais apuradas e validadas.
-        </td></tr>
-      </table>
-    </td></tr>
+          </tr>
+          <tr>
+            <td style="padding:24px 24px 26px;">
+              <!-- O renderer deve inserir aqui um fragmento HTML de e-mail já escapado e sanitizado. -->
+              {{REPORT_CONTENT}}
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#082B55" style="padding:18px 24px 20px;background-color:#082B55;border-top:4px solid #08A6B8;">
+              <div style="color:#9DE6F4;font-size:11px;line-height:1.3;font-weight:bold;letter-spacing:.8px;">PLANO DE AÇÃO</div>
+              <div style="padding-top:8px;color:#FFFFFF;font-size:13px;line-height:1.6;">{{ACTION_PLAN}}</div>
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#EAF2F8" style="padding:15px 24px 17px;background-color:#EAF2F8;border-top:1px solid #D9E2EC;color:#60748A;font-size:10px;line-height:1.55;">
+              <strong style="color:#124A83;">ARQUEM SISTEMAS · CENTRAL DE AUDITORIA</strong><br>
+              Este resumo apresenta indicadores do período analisado. Os dados devem refletir exclusivamente informações operacionais apuradas e validadas.<br>
+              <span style="color:#8092A4;">Mensagem automática para acompanhamento gerencial. Em caso de divergência, consulte a equipe responsável pela apuração.</span>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]>
+        </td></tr></table>
+        <![endif]-->
+      </td>
+    </tr>
   </table>
 </body>
 </html>
