@@ -1,0 +1,125 @@
+# Modelos executivos ARQUEM no Supabase — versão 2
+
+## Objetivo
+
+Preparar uma fonte versionada para os elementos visuais dos relatórios executivos da Central de Auditoria, sem substituir os modelos atuais do Google Drive e sem alterar o fluxo de envio.
+
+Esta etapa é exclusivamente de código/documentação. Não cria bucket, não grava no Supabase, não lê Google Drive, não executa Apps Script, não envia e-mail e não publica/deploya.
+
+## Estado de origem
+
+- Projeto Supabase confirmado pelo usuário: `supabase-celeste-curtain`.
+- O Storage consultado não possui buckets cadastrados.
+- O Apps Script atual usa `ARQUEM_PAPEL_TIMBRADO_DOC_ID` para obter o Google Docs timbrado.
+- A geração atual de PDF cria/copia documentos via `DriveApp` e `DocumentApp`.
+- A geração atual de XLSX usa `SpreadsheetApp`.
+- O HTML executivo do e-mail é montado em `arquemEmailHtmlExecutivo_`.
+- O fluxo de envio e a autenticação existentes não fazem parte desta migração.
+
+## Decisão de arquitetura para a primeira versão
+
+O Supabase Storage será o repositório privado e versionado dos ativos e da configuração visual. Não se deve tratar um HTML armazenado como se fosse automaticamente um PDF ou uma planilha.
+
+A primeira entrega usa um manifesto JSON independente de plataforma, com tokens de identidade visual e referências a ativos. Os renderizadores existentes continuam responsáveis pela composição dos documentos:
+
+- PDF: o renderizador atual aplica os tokens visuais ao documento; a migração inicial não troca o mecanismo de exportação.
+- Excel: o renderizador atual aplica os tokens visuais às abas, cards, tabelas e gráficos.
+- E-mail: o HTML executivo consome os mesmos tokens e ativos compatíveis com e-mail.
+- A geração de arquivos permanece separada da leitura do manifesto.
+
+Isso permite migrar a identidade visual primeiro, mantendo a geração e o envio atuais intactos. Uma eventual migração do mecanismo de PDF/Excel será uma fase posterior, com avaliação técnica própria.
+
+## Estrutura lógica proposta no Storage
+
+Bucket privado: `report-templates`.
+
+Objetos versionados:
+
+```text
+report-templates/
+  v2/
+    manifest.json
+    assets/
+      arquem-logo.png
+      arquem-mark.png
+    email/
+      executive-shell.html
+    schemas/
+      report-packet.schema.json
+  preview/
+    README.txt
+```
+
+- `v2/` é imutável depois de aprovada.
+- `preview/` recebe somente candidatos ainda não aprovados.
+- Não sobrescrever uma versão publicada; criar `v3/` para mudanças futuras.
+- Não armazenar segredos, tokens, dados de chamados ou relatórios operacionais nos templates.
+- Não tornar o bucket público. A leitura deve ocorrer por backend autorizado ou URL assinada de curta duração; nunca embutir chave `service_role` em Apps Script, frontend ou repositório.
+
+## Manifesto visual (contrato inicial)
+
+O manifesto deverá conter, no mínimo:
+
+- `schemaVersion`: versão do contrato.
+- `templateVersion`: versão visual imutável.
+- `brand`: nome institucional, paleta, tipografia de fallback e regras de espaçamento.
+- `pdf`: tamanhos de título, cabeçalhos, cards, tabelas, rodapé e margens.
+- `excel`: cores, fontes, dimensões de cards, estilos de cabeçalho e formatação numérica.
+- `email`: largura máxima, cores, tipografia segura, espaçamentos e referência ao shell HTML.
+- `assets`: caminhos relativos e tipos MIME esperados.
+
+O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destinatários, regras de negócio ou valores operacionais. Esses continuam vindo do pacote de relatório validado.
+
+## Integração planejada
+
+1. Criar um leitor isolado de manifesto, com versão explicitamente configurada.
+2. Validar schema, versão, tamanho máximo, MIME type e caminhos permitidos.
+3. Aplicar os tokens nos três renderizadores sem alterar filtros, cálculos, destinatários ou autenticação.
+4. Manter fallback para o modelo atual enquanto a nova versão não estiver validada.
+5. Expor capacidade de template v2 somente quando leitura, schema e renderização passarem nos testes.
+6. Nunca ativar automaticamente a versão nova em produção.
+
+## Segurança e isolamento
+
+- Homologação usa somente fixtures sintéticas e mocks.
+- Não executar Apps Script contra Google Services reais nesta fase.
+- Não executar chamadas de escrita no projeto Supabase confirmado.
+- Não criar bucket/política/tabela/migration até revisão do contrato e aprovação específica.
+- Não chamar `MailApp`, `GmailApp`, `DriveApp`, `DocumentApp` ou `SpreadsheetApp` em testes automatizados.
+- Não alterar propriedades de produção, deploys, configurações do Cloudflare/Vercel ou PRs anteriores.
+- O bucket será privado e deverá ter políticas mínimas de leitura; upload será restrito a processo administrativo autorizado.
+- O manifesto e ativos serão públicos apenas no sentido de conteúdo institucional, nunca via bucket público por conveniência.
+
+## Plano de validação
+
+### Testes unitários (sem serviços externos)
+- Manifesto válido e versões suportadas.
+- JSON inválido, schema inválido e campos obrigatórios ausentes.
+- Bloqueio de caminho traversal, URLs externas e referências fora de `v2/`.
+- MIME types inesperados e ativos ausentes.
+- Limites de tamanho e fallback seguro.
+- Consistência dos tokens entre PDF, Excel e e-mail.
+- Renderização com dados sintéticos para diário, semanal, mensal e anual.
+- Áreas variadas sem nomes ou métricas inventados.
+- E-mail HTML gerado, sem chamada de envio.
+
+### Homologação posterior
+- Criar bucket privado após aprovação do contrato.
+- Subir ativos institucionais aprovados em `v2/`.
+- Testar leitura com credencial de escopo mínimo em ambiente isolado.
+- Conferir PDF e XLSX gerados visualmente.
+- Comparar o HTML do e-mail com o PDF/Excel.
+- Só então propor ativação controlada, com rollback para versão anterior.
+
+## Critérios de conclusão
+
+A migração visual só será considerada homologada quando todos os testes automatizados passarem, os anexos forem inspecionados visualmente em ambiente isolado e o corpo do e-mail estiver consistente. A existência do manifesto ou do bucket, isoladamente, não significa que a homologação foi concluída.
+
+## Fora de escopo
+
+- Substituir ou editar a pasta de modelos atual no Google Drive.
+- Alterar `ARQUEM_PAPEL_TIMBRADO_DOC_ID` em projeto publicado.
+- Modificar `doPost`, autenticação, destinatários, agendamento ou rotina de envio.
+- Migrar dados operacionais para Storage.
+- Criar ou alterar schema do banco.
+- Fazer merge, deploy ou ativação de produção.
