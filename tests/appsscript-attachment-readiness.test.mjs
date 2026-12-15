@@ -65,5 +65,5 @@ test('blocks real attachment homologation unless the runtime project is explicit
  const {context,map}=environment();
  map.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID',template);
  assert.throws(()=>context.arquemValidarPublicacaoSemEnvio(),/Homologação bloqueada/);
- assert.equal(map.has('ARQUEM_ATTACHMENTS_VALIDATED'),'false');
+ assert.equal(map.has('ARQUEM_ATTACHMENTS_VALIDATED'),false);
 });
