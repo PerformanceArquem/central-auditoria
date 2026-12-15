@@ -1,5 +1,8 @@
 import { withReportTemplateTokens } from "./report-template-packet.ts";
-import type { ReportTemplateContext } from "./report-template-provider.ts";
+import { resolveReportTemplateContext } from "./report-template-gate.ts";
+import { loadReportTemplateContext, type ReportTemplateContext } from "./report-template-provider.ts";
+import { createAuthenticatedTemplateFetcher } from "./report-template-storage-fetcher.ts";
+import { wrapReportEmailDocument } from "./report-template-email.ts";
 import {forecastSection} from "./forecast-variance.ts";
 import {renderHourCharts,renderCsatChart,canReceiveCsat,reportIdentity,reportSubject} from "./email-visuals.ts";
 import {reportTiming,timingContent,TIMING_NOTICE} from "./late-adjustments.ts";
@@ -942,12 +945,60 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   // Regra obrigatoria no ultimo ponto de envio, inclusive para relatorios previamente preparados.
   const cleanSubject=corporateCopy(subject);
   const cleanText=corporateCopy(text);
-  const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
-  // Template v2 is opt-in and requires a prevalidated context supplied by the caller.
-  // No Storage/network access occurs here; default callers preserve the legacy packet.
-  const reportWithTemplate = reportData && templateV2?.enabled === true
-    ? withReportTemplateTokens(reportData, templateV2.context as ReportTemplateContext, true) as R
+  const templateEnabled = E('REPORT_TEMPLATE_V2_ENABLED') === 'true';
+  // A flag continua desligada por padrão. Quando habilitada em homologação,
+  // carregar manifesto privado com a chave server-side já usada pelo dispatcher.
+  // Falha fechada: sem URL, chave, manifesto ou versão válida, nenhum relatório sai.
+  let resolvedRequest = templateV2;
+  if (templateEnabled && reportData && templateV2?.enabled === false) {
+    throw new Error('Templates V2 bloqueados: chamada explicitamente desabilitou o template durante rollout ativo.');
+  }
+  if (templateEnabled && reportData && !templateV2?.context) {
+    const storageBaseUrl = E('SUPABASE_URL').replace(/\/$/, '');
+    const storageKey = E('SUPABASE_SERVICE_ROLE_KEY');
+    if (!storageBaseUrl || !storageKey) {
+      throw new Error('Templates V2 bloqueados: configuração server-side do Storage incompleta.');
+    }
+    const context = await loadReportTemplateContext({
+      storageBaseUrl,
+      expectedVersion: E('REPORT_TEMPLATE_V2_VERSION') || 'v2',
+      fetcher: createAuthenticatedTemplateFetcher(storageKey),
+    });
+    resolvedRequest = { enabled: true, context };
+  }
+  const templateContext = resolveReportTemplateContext({
+    environmentEnabled: templateEnabled,
+    hasReportData: !!reportData,
+    request: resolvedRequest,
+  });
+  const reportWithTemplate = reportData && templateContext
+    ? withReportTemplateTokens(reportData, templateContext, true) as R
     : reportData;
+  let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
+  if (templateContext) {
+    const actionPlanValue = reportData?.actionPlan;
+    const actionPlanText = typeof actionPlanValue === 'string'
+      ? actionPlanValue
+      : Array.isArray(actionPlanValue)
+        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\\n')
+        : '';
+    const periodFrom = String(reportData?.from || '');
+    const periodTo = String(reportData?.to || '');
+    const reportPeriod = periodFrom && periodTo
+      ? periodFrom + ' a ' + periodTo
+      : periodFrom || periodTo;
+    outgoingHtml = wrapReportEmailDocument(
+      outgoingHtml,
+      templateContext.renderers.email,
+      templateContext.emailShell,
+      {
+        title: String(reportData?.title || cleanSubject),
+        period: reportPeriod,
+        actionPlan: actionPlanText,
+      },
+    );
+  }
+  const cleanHtml=corporateCopy(outgoingHtml);
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.

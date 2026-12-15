@@ -90,3 +90,37 @@ Deno.test("rejects a streamed response larger than the configured limit", async 
   } catch { rejected = true; }
   if (!rejected) throw new Error("expected size rejection");
 });
+
+
+Deno.test("fails closed when private Storage denies access", async () => {
+  for (const status of [401, 403, 404]) {
+    let rejected = false;
+    try {
+      await loadReportTemplateManifest({
+        storageBaseUrl: "https://example.supabase.co",
+        expectedVersion: "v2",
+        fetcher: async () => new Response("denied", { status }),
+      });
+    } catch (error) {
+      rejected = String(error).includes(`HTTP ${status}`);
+    }
+    if (!rejected) throw new Error(`expected Storage HTTP ${status} to block template loading`);
+  }
+});
+
+Deno.test("rejects malformed JSON returned by Storage", async () => {
+  let rejected = false;
+  try {
+    await loadReportTemplateManifest({
+      storageBaseUrl: "https://example.supabase.co",
+      expectedVersion: "v2",
+      fetcher: async () => new Response("{not-json", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    });
+  } catch (error) {
+    rejected = String(error).includes("JSON malformado");
+  }
+  if (!rejected) throw new Error("malformed Storage JSON must fail closed");
+});
