@@ -32,7 +32,8 @@ function harness(){
 }
 test('one doPost and one PDF/XLSX generator',()=>{
  assert.equal((file.match(/function doPost\s*\(/g)||[]).length,1);
- assert.equal((file.match(/function arquemCreateReportAttachments_\s*\(/g)||[]).length,1);
+ assert.equal((extension.match(/const arquemInternalCreateReportAttachments_ = \(function \(\) \{/g)||[]).length,1);
+ assert.equal((extension.match(/function arquemExecCreateReportAttachments_\s*\(/g)||[]).length,0);
 });
 test('capabilities cannot announce ready before actual dry run',()=>{
  const h=harness();
