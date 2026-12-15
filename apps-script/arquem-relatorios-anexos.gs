@@ -6,7 +6,7 @@
  * prefixo arquemExec para evitar colisões com funções do pacote principal.
  * O doPost e a autenticação permanecem exclusivamente no arquivo principal.
  * O gerador principal delega a criação dos anexos a
- * arquemExecCreateReportAttachments_(); o HTML executivo é disponibilizado
+ * arquemInternalCreateReportAttachments_(); o HTML executivo é disponibilizado
  * por arquemEmailHtmlExecutivo_().
  *
  * Não copiar um segundo doPost nem publicar este módulo isoladamente.
@@ -98,7 +98,7 @@ function arquemHomologarSecoesSemEnvio() {
     activities:[{name:'Atividade demonstrativa',minutes:480}],
     tickets:[]
   };
-  const files=arquemExecCreateReportAttachments_(packet);
+  const files=arquemInternalCreateReportAttachments_(packet);
   if(!Array.isArray(files)||files.length!==2)throw new Error('Anexos personalizados incompletos.');
   const pdf=files.find(x=>x.getContentType()==='application/pdf');
   const excel=files.find(x=>String(x.getName()).endsWith('.xlsx'));
@@ -185,7 +185,7 @@ function arquemExecTesteKeilaSemEnvio() {
   if(Object.keys(safePacket.productionFlow).sort().join(',')!=='entered,exited' ||
      JSON.stringify(safePacket).includes('101001') || JSON.stringify(safePacket).includes('Cliente demonstrativo'))
     throw new Error('Keila: pacote ainda contém dados individuais de movimentação.');
-  const attachments=arquemExecCreateReportAttachments_(packet);
+  const attachments=arquemInternalCreateReportAttachments_(packet);
   if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
   const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
   const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
@@ -220,7 +220,7 @@ function arquemTesteCSATSemEnvio() {
     metrics:{minutes:120,appointments:3,tickets:3},csat:{excelente:2,total:3,csatPercent:66.67},
     csatRatings:ratings,collaborators:[],daily:[],customers:[],activities:[],tickets:[],forecastVariances:[]
   };
-  const files=arquemExecCreateReportAttachments_(packet);
+  const files=arquemInternalCreateReportAttachments_(packet);
   if(!Array.isArray(files)||files.length!==2 ||
     !files.some(x=>x.getContentType()==='application/pdf'&&x.getBytes().length>2000) ||
     !files.some(x=>x.getName().endsWith('.xlsx')&&x.getBytes().length>1500))
@@ -268,7 +268,7 @@ function arquemExecTesteAnexosSemEnvio() {
   if(arquemExecH_(3964)!=='66:04:00' ||
      Math.abs(arquemExecExcelHora_(3964)*1440-3964)>0.000001)
     throw new Error('Formato de horas incorreto');
-  const files=arquemExecCreateReportAttachments_(packet);
+  const files=arquemInternalCreateReportAttachments_(packet);
   if(files.length!==2)throw new Error('Esperados 2 anexos');
   const pdf=files.find(b=>b.getContentType()==='application/pdf');
   const xlsx=files.find(b=>b.getName().endsWith('.xlsx'));
@@ -289,7 +289,7 @@ function arquemHomologarAjustesSemEnvio() {
       {date:'2026-11-10',person:'Pessoa demonstrativa',ticketId:'101901',previousMinutes:60,currentMinutes:90,deltaMinutes:30,observedAt:'2026-11-12T12:00:00Z',inCurrentPeriod:false},
       {date:'2026-11-10',person:'Pessoa demonstrativa',ticketId:'101902',previousMinutes:60,currentMinutes:30,deltaMinutes:-30,observedAt:'2026-11-12T12:00:00Z',inCurrentPeriod:false}
     ]}};
-  const files=arquemExecCreateReportAttachments_(packet);
+  const files=arquemInternalCreateReportAttachments_(packet);
   if(files.length!==2||!files.some(x=>x.getContentType()==='application/pdf'&&x.getBytes().length>2000)||!files.some(x=>x.getName().endsWith('.xlsx')&&x.getBytes().length>1500))throw new Error('Ajustes posteriores: arquivos não homologados');
   PropertiesService.getScriptProperties().setProperty('ARQUEM_TIMING_VALIDATED_VERSION','arquem-post-close-v1');
   const result={ok:true,sent:false,postCloseAdjustmentsSupported:true,files:files.map(x=>({name:x.getName(),bytes:x.getBytes().length}))};
@@ -308,7 +308,7 @@ function arquemHomologarAjustesSemEnvio() {
  * ).setMimeType(ContentService.MimeType.JSON);
  *
  * // Depois, no bloco de envio já autorizado:
- * const anexos=data.reportData?arquemExecCreateReportAttachments_(data.reportData):[];
+ * const anexos=data.reportData?arquemInternalCreateReportAttachments_(data.reportData):[];
  * GmailApp.sendEmail(data.email,data.assunto,data.texto,{
  *   htmlBody:data.html||undefined,attachments:anexos
  * });
@@ -348,7 +348,8 @@ function arquemPrepararPacoteKeila_(packet) {
   safe.reportSections={daily_detail:false,customers:false,activities:false};
   return safe;
 }
-function arquemExecCreateReportAttachments_(packet) {
+const arquemInternalCreateReportAttachments_ = (function () {
+  return function (packet) {
   if (!packet || packet.schema !== 'arquem-mail-v1') throw new Error('Pacote de relatório inválido');
   packet=arquemExecSanearPacote_(packet);
   // Defense in depth: even a stale or malformed sender must not leak revoked
@@ -384,8 +385,8 @@ function arquemExecCreateReportAttachments_(packet) {
     return [pdf, xlsx];
   } finally {
     keep.forEach(id => { try { DriveApp.getFileById(id).setTrashed(true); } catch (_) {} });
-  }
-}
+  };
+})();
 
 function arquemExecFilename_(str) {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
