@@ -3,6 +3,8 @@ name: Validate report template manifest
 on:
   pull_request:
     paths:
+      - "functions/api/report-templates/v2/manifest.ts"
+      - "functions/api/report-templates/v2/manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-manifest.ts"
       - "supabase/functions/audit-email-dispatch/report-template-manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-tokens.ts"
@@ -54,7 +56,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Run isolated manifest, tokens and renderer adapter tests
-        run: deno test supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts supabase/functions/audit-email-dispatch/report-template-provider.test.ts supabase/functions/audit-email-dispatch/report-template-packet.test.ts supabase/functions/audit-email-dispatch/report-template-rendering-pipeline.test.ts
+        run: deno test functions/api/report-templates/v2/manifest.test.ts supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts supabase/functions/audit-email-dispatch/report-template-provider.test.ts supabase/functions/audit-email-dispatch/report-template-packet.test.ts supabase/functions/audit-email-dispatch/report-template-rendering-pipeline.test.ts
       - name: Type-check dispatcher integration seam
         run: deno check supabase/functions/audit-email-dispatch/index.ts
       - name: Test Apps Script compatible renderer bridge (no Google services)
