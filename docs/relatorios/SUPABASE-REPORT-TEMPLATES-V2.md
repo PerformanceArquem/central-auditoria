@@ -161,3 +161,18 @@ A suíte `report-template-provider.test.ts` cobre a composição com fetcher moc
 **Estado da execução:** ainda não foi possível confirmar uma execução Actions para esse commit. O status combinado mostra somente o check Vercel já conhecido como bloqueado; não há resultado de CI novo que permita declarar a suíte aprovada. Não contornar nem alterar o Vercel.
 
 O provider ainda não está conectado ao dispatcher `audit-email-dispatch`, não injeta `templateTokensV2` no pacote enviado ao Apps Script e não acessa o Storage real. Essa integração continua bloqueada até existir um mecanismo de autenticação/escopo mínimo aprovado e um ambiente de homologação sem serviços de produção. Nenhum teste Apps Script foi executado em conta Google.
+
+
+## Entrega simulada dos tokens ao pacote — etapa concluída
+
+Foi criado `report-template-packet.ts` como adaptador opt-in entre o contexto validado pelo provider e o pacote de relatório. Com a opção desabilitada, devolve a mesma referência do pacote legado, sem alteração. Com a opção habilitada, cria uma cópia superficial e acrescenta somente `templateTokensV2`; os campos de negócio existentes permanecem com os mesmos valores/referências. O adaptador rejeita pacotes que já contenham tokens para não sobrescrever silenciosamente uma configuração anterior.
+
+A suíte `report-template-packet.test.ts` cobre:
+- modo legado desabilitado e preservação da referência original;
+- modo habilitado e preservação dos campos de negócio;
+- ausência de mutação no pacote de entrada;
+- rejeição de tokens preexistentes.
+
+O workflow agora inclui provider e packet adapter nos gatilhos de push e pull request e executa ambas as suítes Deno, além do teste Node da ponte Apps Script. Execução Actions `49593813102` concluída com sucesso; o job isolado passou, incluindo os passos Deno e Node. A alteração seguinte no workflow apenas alinhou os caminhos de disparo para pull requests.
+
+**Limite deliberado:** esse adaptador ainda não foi ligado ao dispatcher `index.ts` nem ao envio Apps Script. Não carregamos Storage real, não lemos secrets, não alteramos autenticação, destinatários, filtros, cálculos, agenda, anexos ou envio. O fluxo operacional permanece exatamente no tema legado até aprovação de um ambiente isolado e integração end-to-end. A falha de status Vercel continua externa/pré-existente e não foi contornada.
