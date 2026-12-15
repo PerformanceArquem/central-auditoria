@@ -57,6 +57,9 @@ Deno.test("valida sessão e lê manifesto com JWT do usuário via RLS", async ()
         headers: { "Content-Type": "application/json" },
       });
     }
+    if (url.endsWith("/rest/v1/rpc/audit_is_email_admin")) {
+      return new Response("true", { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     return new Response(JSON.stringify(manifest), {
       status: 200,
       headers: { "Content-Type": "application/json", "Content-Length": "400" },
@@ -72,12 +75,15 @@ Deno.test("valida sessão e lê manifesto com JWT do usuário via RLS", async ()
     });
     assertEquals(response.status, 200);
     assertEquals(response.headers.get("Cache-Control"), "private, no-store, max-age=0");
-    assertEquals(calls.length, 2);
+    assertEquals(calls.length, 3);
     assertEquals(calls[0].init?.headers instanceof Object, true);
-    const storageHeaders = calls[1].init?.headers as Record<string, string>;
+    const permissionHeaders = calls[1].init?.headers as Record<string, string>;
+    assertEquals(calls[1].url, "https://example.supabase.co/rest/v1/rpc/audit_is_email_admin");
+    assertEquals(permissionHeaders.Authorization, "Bearer user-jwt");
+    const storageHeaders = calls[2].init?.headers as Record<string, string>;
     assertEquals(storageHeaders.apikey, env.SUPABASE_PUBLISHABLE_KEY);
     assertEquals(storageHeaders.Authorization, "Bearer user-jwt");
-    assertEquals(calls[1].url, "https://example.supabase.co/storage/v1/object/report-templates/v2/manifest.json");
+    assertEquals(calls[2].url, "https://example.supabase.co/storage/v1/object/report-templates/v2/manifest.json");
     const body = await response.json();
     assertEquals(body.templateVersion, "v2");
   } finally {
@@ -90,6 +96,9 @@ Deno.test("retorna 403 quando RLS nega leitura do Storage", async () => {
   globalThis.fetch = async (input) => {
     if (String(input).endsWith("/auth/v1/user")) {
       return new Response(JSON.stringify({ id: "test-user" }), { status: 200 });
+    }
+    if (String(input).endsWith("/rest/v1/rpc/audit_is_email_admin")) {
+      return new Response("true", { status: 200 });
     }
     return new Response("forbidden", { status: 403 });
   };
