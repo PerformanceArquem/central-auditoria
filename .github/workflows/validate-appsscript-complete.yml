@@ -5,6 +5,10 @@ on:
     paths:
       - 'apps-script/central-auditoria-emails-completo.gs'
       - 'apps-script/arquem-relatorios-anexos.gs'
+      - 'apps-script/arquem-relatorios-template-v2.gs'
+      - 'apps-script/tests/report-template-v2-bridge.test.cjs'
+      - 'apps-script/arquem-relatorios-template-v2.gs'
+      - 'apps-script/tests/report-template-v2-bridge.test.cjs'
       - 'tests/appsscript-attachment-readiness.test.mjs'
       - 'tests/appsscript-keila-dry-run.test.mjs'
       - 'tests/appsscript-complete-integration.test.mjs'
@@ -34,5 +38,9 @@ jobs:
         run: node --check < apps-script/central-auditoria-emails-completo.gs
       - name: Check report attachment generator syntax
         run: node --check < apps-script/arquem-relatorios-anexos.gs
+      - name: Check V2 Apps Script bridge syntax
+        run: node --check < apps-script/arquem-relatorios-template-v2.gs
+      - name: Test V2 bridge and isolated PDF, Excel and email renderers
+        run: node --test apps-script/tests/report-template-v2-bridge.test.cjs
       - name: Validate authenticated capabilities and dry run without Gmail
         run: node --test tests/appsscript-complete-integration.test.mjs tests/appsscript-keila-dry-run.test.mjs tests/appsscript-xlsx-traceability.test.mjs tests/appsscript-executive-email.test.mjs tests/appsscript-executive-integration.test.mjs
