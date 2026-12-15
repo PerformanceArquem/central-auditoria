@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const source=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
-const start=source.indexOf('function arquemXlsx_(p, keep)');
+const start=source.indexOf('function arquemExecXlsx_(p, keep)');
 assert.notEqual(start,-1,'XLSX generator must exist');
 const end=source.indexOf('\nfunction ',start+20);
 assert.notEqual(end,-1,'XLSX generator must have a clear end');

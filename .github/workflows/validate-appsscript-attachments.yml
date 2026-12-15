@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'apps-script/arquem-relatorios-anexos.gs'
+      - 'apps-script/central-auditoria-emails-completo.gs'
       - 'tests/appsscript-attachment-readiness.test.mjs'
       - '.github/workflows/validate-appsscript-attachments.yml'
   workflow_dispatch:
@@ -14,7 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check script syntax
+      - name: Check main package syntax
+        run: node --check < apps-script/central-auditoria-emails-completo.gs
+      - name: Check executive module syntax
         run: node --check < apps-script/arquem-relatorios-anexos.gs
       - name: Check attachments activation policy with mocked services
         run: node --test tests/appsscript-attachment-readiness.test.mjs
