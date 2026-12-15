@@ -949,6 +949,9 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   // carregar manifesto privado com a chave server-side já usada pelo dispatcher.
   // Falha fechada: sem URL, chave, manifesto ou versão válida, nenhum relatório sai.
   let resolvedRequest = templateV2;
+  if (templateEnabled && reportData && templateV2?.enabled === false) {
+    throw new Error('Templates V2 bloqueados: chamada explicitamente desabilitou o template durante rollout ativo.');
+  }
   if (templateEnabled && reportData && !templateV2?.context) {
     const storageBaseUrl = E('SUPABASE_URL').replace(/\/$/, '');
     const storageKey = E('SUPABASE_SERVICE_ROLE_KEY');
@@ -960,11 +963,12 @@ async function sendMail(email: string, subject: string, text: string, html?: str
       expectedVersion: E('REPORT_TEMPLATE_V2_VERSION') || 'v2',
       fetcher: (url, init = {}) => fetch(url, {
         ...init,
-        headers: {
-          ...(init.headers || {}),
-          apikey: storageKey,
-          Authorization: `Bearer ${storageKey}`,
-        },
+        headers: (() => {
+          const headers = new Headers(init.headers);
+          headers.set('apikey', storageKey);
+          headers.set('Authorization', `Bearer ${storageKey}`);
+          return headers;
+        })(),
         signal: AbortSignal.timeout(12000),
       }),
     });
