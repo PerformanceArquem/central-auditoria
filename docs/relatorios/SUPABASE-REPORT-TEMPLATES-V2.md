@@ -132,7 +132,7 @@ Nenhum PDF/XLSX foi gerado, nenhum serviço Google foi chamado, nenhum e-mail fo
 
 ## Estado dos testes automatizados
 
-No commit `3df4a16c10b6505f2906108ff3463845b621c15f`, o workflow `Validate report template manifest` executou com sucesso: 10 testes passaram e nenhum falhou. Os testes usam fixtures sintéticas e resposta HTTP simulada; não houve acesso ao Storage real nem geração/inspeção de PDF ou XLSX.
+No commit `37fa8267870c2ec1ec17cdbec424f295878990a0`, o workflow `Validate report template manifest` executou com sucesso: 13 testes passaram e nenhum falhou (7 manifesto, 3 tokens e 3 adaptadores de renderização). Os testes usam fixtures sintéticas e Storage mockado; não houve acesso ao Storage real nem geração/inspeção de PDF ou XLSX.
 
 ## Critérios de conclusão
 
