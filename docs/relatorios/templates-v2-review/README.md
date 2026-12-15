@@ -41,3 +41,15 @@ Resultado: todas as verificações estruturais executadas nesta revisão passara
 **Limite:** esta foi uma conferência estática do conteúdo recuperado; não foi uma execução Deno do validador nem uma execução do workflow. O workflow atual não inclui este diretório de documentação em seus filtros de disparo. Portanto, não registrar CI aprovado para este pacote.
 
 Ainda pendente: inspeção visual aprovada, seleção do logotipo oficial, teste de renderização PDF/XLSX consumindo estes tokens e autorização separada para publicar os objetos no Storage privado.
+
+## Prévia binária local — preparação do teste
+
+Foi adicionado `render-preview.py`, acompanhado de `requirements-preview.txt`, para gerar PDF e XLSX localmente a partir do manifesto e de fixtures fictícias. O script prevê:
+- PDF com cabeçalho institucional, cards, tabela de áreas e matriz de riscos.
+- XLSX com painel executivo, matriz de riscos, aba de dados e gráfico.
+- Reabertura do XLSX e checagem de abas/gráfico.
+- Identificação explícita de dados fictícios e não operacionais.
+
+A revisão estática confirmou que o script referencia os tokens do manifesto, usa fixtures sintéticas e declara as dependências necessárias.
+
+**Estado: script preparado, ainda não executado.** Não declarar PDF/XLSX gerados ou visualmente aprovados até execução real e inspeção dos arquivos. O script não acessa rede, Google Services, Storage ou e-mail.
