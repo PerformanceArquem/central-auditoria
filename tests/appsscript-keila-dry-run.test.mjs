@@ -7,7 +7,14 @@ const script=await readFile(new URL('../apps-script/central-auditoria-emails-com
 
 test('Keila test packet contains movements and quality, and never sends email',()=>{
  let sent=0,packet=null;
+ const properties=new Map([
+  ['ARQUEM_HOMOLOGATION_ISOLATED_PROJECT_ID','isolated-test-project'],
+  ['ARQUEM_HOMOLOGATION_MODE','isolated'],
+  ['ARQUEM_HOMOLOGATION_CONFIRMATION','ARQUEM-ISOLATED-HOMOLOGATION-ONLY']
+ ]);
  const context={
+  ScriptApp:{getScriptId:()=> 'isolated-test-project'},
+  PropertiesService:{getScriptProperties:()=>({getProperty:key=>properties.get(key)||null})},
   console:{log(){}},
   Date,JSON,
   MailApp:{sendEmail(){sent++;throw Error('Email must not be sent in dry-run')}},
