@@ -980,7 +980,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     const actionPlanText = typeof actionPlanValue === 'string'
       ? actionPlanValue
       : Array.isArray(actionPlanValue)
-        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\\n')
+        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\n')
         : '';
     const periodFrom = String(reportData?.from || '');
     const periodTo = String(reportData?.to || '');
