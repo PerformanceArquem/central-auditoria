@@ -1,6 +1,7 @@
 import { withReportTemplateTokens } from "./report-template-packet.ts";
 import { resolveReportTemplateContext } from "./report-template-gate.ts";
 import { loadReportTemplateContext, type ReportTemplateContext } from "./report-template-provider.ts";
+import { createAuthenticatedTemplateFetcher } from "./report-template-storage-fetcher.ts";
 import { wrapReportEmailDocument } from "./report-template-email.ts";
 import {forecastSection} from "./forecast-variance.ts";
 import {renderHourCharts,renderCsatChart,canReceiveCsat,reportIdentity,reportSubject} from "./email-visuals.ts";
@@ -961,16 +962,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     const context = await loadReportTemplateContext({
       storageBaseUrl,
       expectedVersion: E('REPORT_TEMPLATE_V2_VERSION') || 'v2',
-      fetcher: (url, init = {}) => fetch(url, {
-        ...init,
-        headers: (() => {
-          const headers = new Headers(init.headers);
-          headers.set('apikey', storageKey);
-          headers.set('Authorization', `Bearer ${storageKey}`);
-          return headers;
-        })(),
-        signal: AbortSignal.timeout(12000),
-      }),
+      fetcher: createAuthenticatedTemplateFetcher(storageKey),
     });
     resolvedRequest = { enabled: true, context };
   }
