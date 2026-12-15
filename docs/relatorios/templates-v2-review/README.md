@@ -89,3 +89,8 @@ Verificações estáticas após a alteração:
 
 
 Complemento da correção: o título do gráfico Excel foi ajustado para “Evolução mensal — entradas e saídas” e o eixo vertical passou a indicar “Quantidade de eventos”. A checagem estática anterior identificou que esse título ainda não havia sido alterado; a correção foi aplicada em seguida.
+
+
+### Consumo dos parâmetros de página
+
+O gerador de prévia PDF passou a consumir do manifesto a página A4, a orientação e as quatro margens (em pontos). A alteração alinha a composição da prévia aos parâmetros declarados no contrato visual; permanece pendente executar o gerador e inspecionar o PDF resultante.
