@@ -242,8 +242,21 @@ function arquemCapacidadesAnexos_() {
         checkedAt>=file.getLastUpdated().getTime();
     }catch(_){ready=false;}
   }
+  let corporateReportsReady=false;
+  let corporateAreas=[];
+  const corporateAt=Date.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_AT')||'');
+  if(ready && props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION')==='arquem-corporate-matrix-v1' &&
+     props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_TEMPLATE_ID')===id && Number.isFinite(corporateAt)){
+    try{
+      corporateAreas=JSON.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_AREAS')||'[]');
+      const approvedPeriods=JSON.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_PERIODS')||'[]');
+      corporateReportsReady=Array.isArray(corporateAreas) && corporateAreas.length>0 &&
+        ['diario','semanal','mensal','anual'].every(x=>approvedPeriods.includes(x)) &&
+        corporateAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
+    }catch(_){corporateReportsReady=false;corporateAreas=[];}
+  }
   return {sucesso:true,attachmentsVersion:'arquem-corporate-matrix-v1',formats:['pdf','xlsx'],
-    paperTemplateConfigured:ready,
+    paperTemplateConfigured:ready,corporateReportsReady,corporateAreas,
     keilaQualityReady:ready &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID')===id &&
