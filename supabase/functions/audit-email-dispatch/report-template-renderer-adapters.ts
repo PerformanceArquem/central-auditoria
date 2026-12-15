@@ -52,7 +52,7 @@ export function wrapExecutiveEmailHtml(
   styles: ReportRendererAdapters["email"],
 ): string {
   const width = Math.max(480, Math.min(900, Math.trunc(styles.maxWidth)));
-  const font = styles.fontFamily.replace(/[<>"]/g, "");
+  const font = styles.fontFamily.replace(/[^a-zA-Z0-9 ,_-]/g, "").trim() || "Arial, sans-serif";
   const color = /^#[0-9a-fA-F]{6}$/.test(styles.textColor) ? styles.textColor : "#173453";
   const background = /^#[0-9a-fA-F]{6}$/.test(styles.backgroundColor) ? styles.backgroundColor : "#FFFFFF";
   const primary = /^#[0-9a-fA-F]{6}$/.test(styles.primaryColor) ? styles.primaryColor : "#17365D";
