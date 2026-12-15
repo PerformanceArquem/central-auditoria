@@ -13,7 +13,7 @@ Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase exis
 - Estado: `ACTIVE_HEALTHY`, região `us-east-1`.
 - Bucket privado `report-templates` criado e conferido.
 - Limite de 5 MiB por objeto; MIME allowlist: JSON, HTML, CSS, PNG, JPEG e SVG.
-- Nenhuma policy foi adicionada à tabela `storage.objects`; acesso direto por clientes continua bloqueado.
+- Policy `report_templates_admin_read_v2` aplicada e verificada: permite somente SELECT no bucket `report-templates` para usuários autenticados aprovados por `public.audit_is_email_admin()`. Nenhuma permissão de escrita foi concedida.
 
 ### Cloudflare
 
@@ -73,7 +73,7 @@ Fluxo proposto:
 
 1. Concluído: bucket `report-templates` criado como privado.
 2. Concluído: limite de tamanho e MIME types definidos.
-3. Pendente de autorização para aplicação: policy SELECT restrita ao bucket `report-templates` e à função `public.audit_is_email_admin()`. Nenhuma policy foi criada. Não haverá policy de publicação nesta fase.
+3. Concluído: policy `report_templates_admin_read_v2` aplicada em `storage.objects`, limitada a SELECT, role `authenticated`, bucket `report-templates` e função `public.audit_is_email_admin()`. Sem INSERT, UPDATE ou DELETE.
 4. Pendente: publicar manifesto e ativos institucionais aprovados em `v2/`.
 5. Pendente: validar leitura autenticada e bloqueio de leitura anônima.
 
@@ -82,7 +82,7 @@ Fluxo proposto:
 1. Implementado na branch: `functions/api/report-templates/v2/manifest.ts`, rota GET `/api/report-templates/v2/manifest`.
 2. A Function exige JWT Supabase, valida a sessão via Auth e verifica o perfil administrativo com `public.audit_is_email_admin()`; somente depois tenta ler `v2/manifest.json` encaminhando o JWT do usuário e a chave publishable. O manifesto é validado pelo schema compartilhado; respostas são `private, no-store` e há limite de 64 KiB.
 3. Não é necessária chave privilegiada no Cloudflare: a Function usa a sessão do usuário e a chave publishable já configurada no Preview.
-4. Testes isolados cobrem sessão inválida, usuário sem perfil admin, falha de Storage e leitura simulada; execução CI ainda sem confirmação. Teste real depende de policy RLS e manifesto publicados.
+4. Testes isolados executados no GitHub Actions: Deno, type-check do dispatcher e ponte Apps Script passaram nas execuções 25, 26 e 27. A rota recebeu teste real sem token e rejeitou a chamada. Leitura com JWT válido ainda não foi comprovada porque não há sessão administrativa conectada e o manifesto v2 não foi publicado.
 5. Não habilitar Production nem reutilizar secrets de Preview em Production.
 
 ### Fase D — validação de ponta a ponta
@@ -94,9 +94,9 @@ Fluxo proposto:
 5. Verificar que usuários sem autorização não leem manifesto/ativos e não conseguem publicar.
 6. Somente depois propor ativação controlada.
 
-### Policy RLS proposta — NÃO APLICADA
+### Policy RLS aplicada — leitura exclusiva de administradores
 
-A autorização existente foi identificada em `public.audit_is_email_admin()`. A única policy necessária nesta fase é leitura do objeto no bucket de templates para administradores ativos:
+A autorização existente foi identificada em `public.audit_is_email_admin()`. A policy abaixo foi aplicada e sua definição foi conferida em `pg_policies`:
 
 ```sql
 create policy "report_templates_admin_read_v2"
@@ -109,7 +109,7 @@ using (
 );
 ```
 
-Esta policy não concede INSERT, UPDATE ou DELETE. Não usar `to public`, não tornar o bucket público e não criar policy de escrita nesta fase. A criação permanece pendente de autorização expressa; até lá, o Storage deve continuar negando a leitura por RLS.
+A policy não concede INSERT, UPDATE ou DELETE. O bucket permanece privado e não foi criada policy de escrita.
 
 ## Critérios de aceite
 
@@ -127,7 +127,7 @@ Esta policy não concede INSERT, UPDATE ou DELETE. Não usar `to public`, não t
 - Inventário Supabase/Cloudflare consultado em modo somente leitura.
 - Prévia PDF e XLSX local gerada com dados sintéticos e inspecionada estruturalmente/visualmente; ver registro no documento `SUPABASE-REPORT-TEMPLATES-V2.md`.
 - Variáveis do ambiente Preview foram atualizadas e verificadas; nenhuma variável de produção foi alterada.
-- Bucket privado criado; policies de acesso ainda ausentes.
-- Rota Pages Function implementada na branch `feat/supabase-report-templates-v2`, commit `35458eab718182fbd0be9d46eef163a82a910b1a`.
-- Nenhum Secret foi configurado, nenhum manifesto foi publicado e nenhum deploy manual foi disparado.
-- Próximo bloqueio: autorização explícita para aplicar a policy SELECT mínima abaixo no Supabase; depois validar leitura com admin e bloqueio com usuário sem perfil admin.
+- Bucket privado criado; policy de leitura exclusiva para administradores ativos aplicada e verificada.
+- Rota Pages Function implementada na branch `feat/supabase-report-templates-v2`; inclui validação Auth, checagem admin e leitura RLS do Storage.\n- Preview Pages publicado automaticamente a partir do commit `5539e81c0fbe0f86db2c6d8a16aba602f9a0838e` em `https://20547c40.central-auditoria-homologacao.pages.dev`; foi adicionada uma página estática mínima de identificação técnica porque o diretório de saída configurado estava ausente. Não é a interface operacional completa.
+- Nenhum Secret privilegiado foi configurado e nenhum manifesto foi publicado. O deploy foi automático, somente no ambiente Preview; Production permaneceu intocado.\n- Teste real sem autenticação no endpoint retornou `Autenticação obrigatória.`; o código HTTP não foi exposto pela interface de navegador, mas a resposta JSON confirma a rejeição.
+- Próximos bloqueios: publicar o manifesto v2 aprovado e conectar uma sessão de administrador para validar leitura autenticada; em seguida testar usuário não administrador. Não ativar v2 em produção.
