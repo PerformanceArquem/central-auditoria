@@ -12,11 +12,15 @@ test('main and executive module have no duplicate global function declarations',
   assert.deepEqual(duplicates,[]);
 });
 
-test('main attachment entrypoint delegates to the real executive generator',()=>{
-  assert.match(mainSource,/function arquemCreateReportAttachments_\(packet\)\s*\{[\s\S]*?return arquemExecCreateReportAttachments_\(packet\);/);
-  assert.match(extensionSource,/function arquemExecCreateReportAttachments_\(packet\)/);
-  assert.match(extensionSource,/const pdf\s*=\s*arquemExecPdf_\(packet, keep\)/);
-  assert.match(extensionSource,/const xlsx\s*=\s*arquemExecXlsx_\(packet, keep\)/);
+test('attachment generator is lexical-private and not an editor-invocable global function',()=>{
+  assert.match(mainSource,/const arquemInternalCreateReportAttachments_ = \\(function \\(\\) \\{/);
+  assert.doesNotMatch(mainSource,/function arquemCreateReportAttachments_\\(/);
+  assert.match(mainSource,/arquemInternalCreateReportAttachments_\\(dados\\.reportData\\)/);
+  assert.match(extensionSource,/const arquemInternalCreateReportAttachments_ = \\(function \\(\\) \\{/);
+  assert.doesNotMatch(extensionSource,/function arquemExecCreateReportAttachments_\\(/);
+  assert.match(extensionSource,/return function \\(packet\\)/);
+  assert.match(extensionSource,/arquemExecPdf_\\(packet, keep\\)/);
+  assert.match(extensionSource,/arquemExecXlsx_\\(packet, keep\\)/);
 });
 
 test('real PDF and XLSX renderers invoke the executive overview and dashboard',()=>{
