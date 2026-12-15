@@ -162,7 +162,26 @@ function testarCapacidadesSemEnvio() {
  * Valida o modelo timbrado, gera PDF/Excel de exemplo e NAO envia e-mails.
  * O registro de aprovacao perde validade se o modelo for editado depois.
  */
+/**
+ * Bloqueio de segurança para rotinas de homologação que criam arquivos no Drive
+ * ou gravam Script Properties. Exige confirmação explícita vinculada ao ID
+ * do projeto Apps Script em execução; não é uma autorização de envio.
+ */
+function arquemExigirProjetoHomologacaoIsolado_() {
+  const props=PropertiesService.getScriptProperties();
+  const runtimeProjectId=String(ScriptApp.getScriptId()||'').trim();
+  const configuredProjectId=String(props.getProperty('ARQUEM_HOMOLOGATION_ISOLATED_PROJECT_ID')||'').trim();
+  const mode=String(props.getProperty('ARQUEM_HOMOLOGATION_MODE')||'').trim();
+  const confirmation=String(props.getProperty('ARQUEM_HOMOLOGATION_CONFIRMATION')||'').trim();
+  if(!runtimeProjectId || configuredProjectId!==runtimeProjectId ||
+     mode!=='isolated' || confirmation!=='ARQUEM-ISOLATED-HOMOLOGATION-ONLY') {
+    throw new Error('Homologação bloqueada: configure a confirmação de projeto Apps Script isolado antes de gerar arquivos ou gravar propriedades.');
+  }
+  return {isolated:true,projectId:runtimeProjectId};
+}
+
 function arquemValidarPublicacaoSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!id)throw new Error('Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID antes de validar o papel timbrado.');
@@ -188,6 +207,7 @@ function arquemValidarPublicacaoSemEnvio() {
  * Só grava confirmação após PDF e XLSX reais terem sido gerados.
  */
 function arquemHomologarKeilaSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const base=arquemValidarPublicacaoSemEnvio();
   if(base.ok!==true || base.sent!==false)throw new Error('Validação corporativa não confirmada');
@@ -235,6 +255,7 @@ function arquemCapacidadesAnexos_() {
  * Gera PDF e XLSX temporários, confere os arquivos e os descarta.
  */
 function arquemTesteKeilaSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',
     title:'Homologação — Entradas e Saídas da Produção — Keila',
@@ -268,6 +289,7 @@ function arquemTesteKeilaSemEnvio() {
 }
 
 function arquemTesteAnexosSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',title:'Relatório de validação — Produção',
     from:'2026-11-02',to:'2026-11-08',partial:true,historicalIncomplete:true,
