@@ -1,4 +1,5 @@
 import { withReportTemplateTokens } from "./report-template-packet.ts";
+import { resolveReportTemplateContext } from "./report-template-gate.ts";
 import type { ReportTemplateContext } from "./report-template-provider.ts";
 import {forecastSection} from "./forecast-variance.ts";
 import {renderHourCharts,renderCsatChart,canReceiveCsat,reportIdentity,reportSubject} from "./email-visuals.ts";
@@ -943,10 +944,15 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanSubject=corporateCopy(subject);
   const cleanText=corporateCopy(text);
   const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
-  // Template v2 is opt-in and requires a prevalidated context supplied by the caller.
-  // No Storage/network access occurs here; default callers preserve the legacy packet.
-  const reportWithTemplate = reportData && templateV2?.enabled === true
-    ? withReportTemplateTokens(reportData, templateV2.context as ReportTemplateContext, true) as R
+  // Server flag is authoritative. If rollout is enabled, every report caller
+  // must provide a validated context; missing integration fails closed.
+  const templateContext = resolveReportTemplateContext({
+    environmentEnabled: E('REPORT_TEMPLATE_V2_ENABLED') === 'true',
+    hasReportData: !!reportData,
+    request: templateV2,
+  });
+  const reportWithTemplate = reportData && templateContext
+    ? withReportTemplateTokens(reportData, templateContext, true) as R
     : reportData;
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
