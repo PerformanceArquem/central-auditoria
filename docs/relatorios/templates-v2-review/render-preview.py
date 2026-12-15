@@ -14,7 +14,7 @@ from reportlab.platypus import (
     KeepTogether, Flowable
 )
 from reportlab.graphics.shapes import Drawing, String, Rect, Circle, Line
-from reportlab.graphics.charts.piecharts import Doughnut
+from reportlab.graphics.charts.piecharts import Pie
 from reportlab.graphics.charts.barcharts import VerticalBarChart
 from reportlab.graphics.charts.linecharts import HorizontalLineChart
 from openpyxl import Workbook, load_workbook
@@ -96,12 +96,14 @@ class DonutFlowable(Flowable):
         self.width=width; self.height=height
     def draw(self):
         d=Drawing(self.width,self.height)
-        pie=Doughnut(); pie.x=1; pie.y=6; pie.width=32*mm; pie.height=32*mm
+        pie=Pie(); pie.x=1; pie.y=6; pie.width=32*mm; pie.height=32*mm
         pie.data=self.values; pie.labels=None; pie.startAngle=90; pie.direction="clockwise"
         pie.slices.strokeWidth=1; pie.slices.strokeColor=WHITE
         pie.slices[0].fillColor=BLUE; pie.slices[1].fillColor=CYAN
         if len(self.values)>2: pie.slices[2].fillColor=colors.HexColor("#929292")
         d.add(pie)
+        # ReportLab oferece Pie, não Doughnut: o círculo branco central cria o efeito anelar.
+        d.add(Circle(17*mm,22*mm,7*mm,fillColor=WHITE,strokeColor=WHITE))
         d.add(String(17*mm,22*mm,self.center,textAnchor="middle",fontName="Helvetica-Bold",
                      fontSize=11,fillColor=NAVY))
         d.add(String(17*mm,16*mm,"Entradas",textAnchor="middle",fontName="Helvetica",
