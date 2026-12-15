@@ -27,10 +27,9 @@ const manifestFixture = {
 
 async function loadContext() {
   return await loadReportTemplateContext({
-    fetcher: async () => new Response(JSON.stringify(manifestFixture), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }),
+    fetcher: async (url) => url.endsWith("/manifest.json")
+      ? new Response(JSON.stringify(manifestFixture), { status: 200, headers: { "content-type": "application/json" } })
+      : new Response("<!doctype html><html><body><main>{{REPORT_CONTENT}}</main></body></html>", { status: 200, headers: { "content-type": "text/html" } }),
     storageBaseUrl: "https://storage.example.test",
     expectedVersion: "v2",
   });
@@ -86,7 +85,7 @@ Deno.test("wraps legacy full HTML report without nesting document elements", asy
       (output.match(/<html\b/gi) || []).length !== 1 ||
       (output.match(/<body\b/gi) || []).length !== 1)
     throw new Error("V2 wrapper nested a full HTML document");
-  if (!output.includes("Relatório executivo") ||
+  if (!output.includes("<main><h1>Relatório executivo</h1><p>Conteúdo real do relatório</p></main>") ||
       !output.includes("Conteúdo real do relatório") ||
       !output.includes("max-width:700px"))
     throw new Error("V2 wrapper dropped report body content or shared styles");
@@ -101,4 +100,12 @@ Deno.test("uses the HTML shell loaded from Storage as the final email layout", a
     // The marker must be replaced, while the stored shell structure remains.
     if (!output.includes("<main><h1>Conteúdo do relatório</h1></main>")) throw new Error("stored shell was not used");
   }
+});
+
+
+Deno.test("stored shell remains the outer email document and receives report content", async () => {
+  const context = await loadContext();
+  const output = wrapReportEmailDocument("<html><body><h1>Resumo</h1></body></html>", context.renderers.email, context.emailShell);
+  if (!output.includes("<main><h1>Resumo</h1></main>") || output.includes("{{REPORT_CONTENT}}"))
+    throw new Error("stored shell was not used or content marker was not replaced");
 });
