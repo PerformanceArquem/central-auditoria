@@ -149,3 +149,10 @@ python validate-preview.py
 ```
 
 O script verifica estrutura HTML, identificação dos dados sintéticos, quatro cards, regras mobile, cabeçalho responsivo, marcadores pendentes, scripts, ativos externos, fallback Outlook e plano de ação. Na revisão do conteúdo da branch, os mesmos 11 critérios foram conferidos e **11/11 passaram**. Essa conferência do conteúdo versionado não equivale a executar o script no computador do usuário nem a renderizar em clientes de e-mail.
+
+
+### Revisão de prontidão da integração
+
+A revisão estática do dispatcher identificou que os pontos de chamada atuais ainda não passam o parâmetro opcional `templateV2`; o HTML legado continua sendo enviado e não foi localizado consumidor Apps Script para `templateTokensV2`. O manifesto privado também ainda não é carregado pelo dispatcher. Por isso, V2 permanece como candidato documentado e **não deve ser ativado** até concluir o contrato do Apps Script, a integração do renderer e os testes de ponta a ponta.
+
+Detalhes, evidências e sequência segura: [INTEGRATION-READINESS.md](./INTEGRATION-READINESS.md).
