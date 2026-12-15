@@ -62,16 +62,18 @@ export function validateReportTemplateManifest(
 
   if (!Array.isArray(root.assets) || root.assets.length > 30) fail("lista assets inválida.");
   const assets = root.assets as unknown[];
+  const shellPath = email.shellPath as string;
   const seen = new Set<string>();
-  for (const asset of assets) {
-    if (!isRecord(asset) || !safeObjectPath(asset.path) ||
-        !["image/png", "image/jpeg", "image/svg+xml", "text/html", "text/css"].includes(String(asset.contentType)))
+  for (const candidate of assets) {
+    if (!isRecord(candidate) || !safeObjectPath(candidate.path) ||
+        !["image/png", "image/jpeg", "image/svg+xml", "text/html", "text/css"].includes(String(candidate.contentType)))
       fail("ativo inválido.");
-    if (seen.has(asset.path)) fail("caminho de ativo duplicado.");
-    seen.add(asset.path);
+    const assetPath = candidate.path as string;
+    if (seen.has(assetPath)) fail("caminho de ativo duplicado.");
+    seen.add(assetPath);
   }
-  if (!seen.has(email.shellPath)) fail("shell do e-mail deve constar em assets.");
-  const shell = assets.find((asset) => isRecord(asset) && asset.path === email.shellPath);
+  if (!seen.has(shellPath)) fail("shell do e-mail deve constar em assets.");
+  const shell = assets.find((candidate) => isRecord(candidate) && candidate.path === shellPath);
   if (!isRecord(shell) || shell.contentType !== "text/html")
     fail("shell do e-mail deve usar MIME type text/html.");
   return value as ReportTemplateManifest;
