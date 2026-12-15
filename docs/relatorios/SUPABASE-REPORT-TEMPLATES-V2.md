@@ -187,3 +187,14 @@ O pacote enriquecido passa pelo mesmo `corporatePacket`, verificação de conte�
 O workflow foi ampliado para observar alterações no dispatcher e executar `deno check` sobre `index.ts`, além das suítes isoladas Deno e Node. **A execução desse novo type-check ainda não foi confirmada.** O único status combinado consultado continua exibindo o check Vercel bloqueado, sem evidência de falha no código novo.
 
 Não há carregamento real de Storage nem ativação por variável de ambiente. A integração operacional permanece desabilitada até testes end-to-end em ambiente isolado, incluindo verificação de que o Apps Script recebe e aplica os tokens sem alterar o comportamento legado.
+
+
+## Pipeline visual simulado — etapa de cobertura integrada
+
+Foi adicionada a suíte `report-template-rendering-pipeline.test.ts` para percorrer, com manifesto e fetcher simulados, a sequência provider → packet adapter → contratos PDF/Excel/e-mail. A suíte verifica a identidade visual comum, largura e cores do shell HTML, além da preservação dos dados de negócio e do retorno exato ao modo legado quando o opt-in está desligado.
+
+O workflow inclui o novo teste nos gatilhos de push/pull request e no comando Deno. Commit do teste: `877bd096e4512fb941934f91636e3bf0132ef796`; commit do workflow: `87f53c04f6b307f9b992ef9a580a87b4e376e65d`.
+
+**CI deste novo teste:** ainda sem execução confirmada para o commit do workflow no momento desta atualização. Não declarar esta etapa aprovada até o Actions concluir.
+
+A suíte valida contratos de estilo em memória; não cria PDF/XLSX binários, não executa DocumentApp/SpreadsheetApp, não acessa Drive, Storage ou Gmail. A homologação visual real continua pendente.
