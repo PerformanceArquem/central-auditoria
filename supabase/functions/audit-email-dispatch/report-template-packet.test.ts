@@ -17,10 +17,9 @@ const fixture = {
 };
 
 async function contextFixture() {
-  const fetcher = async () => new Response(JSON.stringify(fixture), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  const fetcher = async (url: string) => url.endsWith("/manifest.json")
+    ? new Response(JSON.stringify(fixture), { status: 200, headers: { "content-type": "application/json" } })
+    : new Response('<!doctype html><html><body>{{REPORT_CONTENT}}</body></html>', { status: 200, headers: { "content-type": "text/html" } });
   return await loadReportTemplateContext({
     fetcher,
     storageBaseUrl: "https://storage.example.test",
