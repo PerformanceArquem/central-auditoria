@@ -433,9 +433,14 @@ function arquemTesteRelatoriosCorporativosSemEnvio() {
       const files=arquemInternalCreateReportAttachments_(packet);
       const pdf=Array.isArray(files)&&files.find(x=>x.getContentType()==='application/pdf');
       const xlsx=Array.isArray(files)&&files.find(x=>String(x.getName()).endsWith('.xlsx'));
+      const emailHtml=arquemEmailHtmlExecutivo_(packet);
       if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
         throw new Error('Falha na geração PDF/XLSX: '+area+' / '+period.type);
-      results.push({area:area.trim(),period:period.type,formats:['pdf','xlsx'],
+      if(typeof emailHtml!=='string'||!emailHtml.includes(area.trim())||
+         !emailHtml.includes(period.from)||!emailHtml.includes(period.to))
+        throw new Error('Falha no resumo executivo do e-mail: '+area+' / '+period.type);
+      results.push({area:area.trim(),period:period.type,formats:['pdf','xlsx','email-html'],
+        emailHtmlValidated:true,
         files:files.map(x=>({name:x.getName(),type:x.getContentType(),bytes:x.getBytes().length}))});
     }
   }
