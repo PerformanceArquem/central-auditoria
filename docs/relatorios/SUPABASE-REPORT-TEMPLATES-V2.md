@@ -209,3 +209,29 @@ A configuração foi corrigida no commit `36d409eb3facdad12a0baa12822831247856c0
 A execução `49595177756` terminou com sucesso: a suíte Deno — agora incluindo o pipeline integrado — passou, o `deno check` do dispatcher passou e o teste Node da ponte Apps Script passou. Isso valida contratos e integração simulada, **não** a geração binária ou inspeção visual de PDF/XLSX.
 
 A homologação dos arquivos finais continua condicionada a um renderizador executável fora dos Google Services reais ou a um projeto Google de teste isolado, com Drive/Docs/Sheets próprios e formalmente autorizado. Não executar o Apps Script atual com a conta corporativa enquanto essa separação não existir.
+
+
+## Prévia binária isolada — PDF e XLSX
+
+Em 15/12/2026 foi realizada uma prova local de renderização, sem Apps Script e sem Google Services, usando somente dados sintéticos:
+
+- PDF criado com ReportLab: arquivo válido, uma página, texto extraível e inspeção visual da composição institucional (título, cards, tabela, cores e recomendações).
+- XLSX criado com openpyxl: arquivo ZIP/XLSX válido, abas `Painel Executivo` e `Dados de teste`, estilos institucionais e um gráfico de rosca; a estrutura e os estilos foram reabertos e verificados.
+- Valores da fixture: 12 registros fictícios, 8 entradas e 4 saídas. Nenhum valor representa a operação real.
+- Arquivos temporários foram gerados apenas no ambiente de execução isolado e não foram enviados ao Drive, Storage ou repositório.
+
+**Limite desta prova:** ela demonstra que é possível produzir e inspecionar PDF/XLSX binários localmente, sem Google. Não é ainda um teste de ponta a ponta do Apps Script nem prova que os adaptadores atuais já alimentam esses renderizadores locais. A próxima evolução técnica deve transformar essa prova em um teste automatizado versionado, consumindo os tokens e contratos do provider, com fixtures sintéticas e validação dos binários.
+
+## Descoberta do ambiente de nuvem
+
+Em 15/12/2026, consultas somente leitura confirmaram:
+
+- Supabase `supabase-celeste-curtain` (`dvaaicqajlppuigeyejr`) está `ACTIVE_HEALTHY`; a tabela `storage.buckets` não possui buckets.
+- Existe Pages `central-auditoria-homologacao` com hostname `central-auditoria-homologacao.pages.dev`, previews para branches `feat/*` e `homologacao/*`, e deployments de produção desabilitados.
+- A configuração de Preview do Pages atualmente referencia outro projeto Supabase. Nenhuma variável foi alterada; a divergência precisa ser confirmada antes de conectar ao projeto `supabase-celeste-curtain`.
+- A última tentativa de Preview associada ao commit de documentação foi ignorada pelo filtro `path_config`; não houve novo deploy por esse commit.
+- Existe Worker `central-auditoria`; sua arquitetura foi consultada em modo somente leitura. Não foi alterado e não se deve presumir que esteja conectado ao projeto Supabase escolhido.
+
+A arquitetura e o plano de implantação segura estão em `docs/relatorios/SUPABASE-CLOUDFLARE-PRIVATE-TEMPLATES-ARCHITECTURE.md`.
+
+**Nenhum bucket, política, segredo, Function, configuração Cloudflare ou recurso de produção foi criado ou alterado.** A criação do bucket privado `report-templates` depende de autorização específica e da definição de quem poderá ler/publicar os modelos.
