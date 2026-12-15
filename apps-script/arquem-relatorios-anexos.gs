@@ -784,11 +784,7 @@ function arquemXlsx_(p, keep) {
       .setOption('legend',{position:'none'}).build();
     first.insertChart(chart);
     SpreadsheetApp.flush();
-    const exportUrl='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(ss.getId())+
-      '/export?mimeType='+encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    const exportResponse=UrlFetchApp.fetch(exportUrl,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
-    if(exportResponse.getResponseCode()!==200)throw new Error('Exportação XLSX Keila falhou: HTTP '+exportResponse.getResponseCode());
-    return exportResponse.getBlob().setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    // A exportação é feita no final, após criar e validar as abas de rastreabilidade.
   }
   if(p.productionFlow){
     const flow=p.productionFlow;
