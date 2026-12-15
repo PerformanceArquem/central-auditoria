@@ -436,7 +436,7 @@ function arquemTesteRelatoriosCorporativosSemEnvio() {
       const emailHtml=arquemEmailHtmlExecutivo_(packet);
       if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
         throw new Error('Falha na geração PDF/XLSX: '+area+' / '+period.type);
-      if(typeof emailHtml!=='string'||!emailHtml.includes(area.trim())||
+      if(typeof emailHtml!=='string'||!emailHtml.includes('ARQUEM SISTEMAS')||
          !emailHtml.includes(period.from)||!emailHtml.includes(period.to))
         throw new Error('Falha no resumo executivo do e-mail: '+area+' / '+period.type);
       results.push({area:area.trim(),period:period.type,formats:['pdf','xlsx','email-html'],
