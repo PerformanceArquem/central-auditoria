@@ -65,10 +65,12 @@ export function validateReportTemplateManifest(
   const shellPath = email.shellPath as string;
   const seen = new Set<string>();
   for (const candidate of assets) {
-    if (!isRecord(candidate) || !safeObjectPath(candidate.path) ||
-        !["image/png", "image/jpeg", "image/svg+xml", "text/html", "text/css"].includes(String(candidate.contentType)))
+    if (!isRecord(candidate)) fail("ativo inválido.");
+    const asset = candidate as Record<string, unknown>;
+    if (!safeObjectPath(asset.path) ||
+        !["image/png", "image/jpeg", "image/svg+xml", "text/html", "text/css"].includes(String(asset.contentType)))
       fail("ativo inválido.");
-    const assetPath = candidate.path as string;
+    const assetPath = asset.path as string;
     if (seen.has(assetPath)) fail("caminho de ativo duplicado.");
     seen.add(assetPath);
   }
