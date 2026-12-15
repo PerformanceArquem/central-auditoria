@@ -153,6 +153,6 @@ O script verifica estrutura HTML, identificação dos dados sintéticos, quatro 
 
 ### Revisão de prontidão da integração
 
-A revisão estática do dispatcher identificou que os pontos de chamada atuais ainda não passam o parâmetro opcional `templateV2`; o HTML legado continua sendo enviado e não foi localizado consumidor Apps Script para `templateTokensV2`. O manifesto privado também ainda não é carregado pelo dispatcher. Por isso, V2 permanece como candidato documentado e **não deve ser ativado** até concluir o contrato do Apps Script, a integração do renderer e os testes de ponta a ponta.
+A revisão estática do dispatcher identificou que os pontos de chamada atuais ainda não passam o parâmetro opcional `templateV2`; o consumidor Apps Script de `templateTokensV2` já existe para PDF, Excel e HTML executivo, mas ainda não recebe tokens do dispatcher. O HTML explícito legado continua sendo enviado, e o manifesto privado ainda não é carregado pelo dispatcher. Por isso, V2 permanece como candidato documentado e **não deve ser ativado** até concluir o contrato do Apps Script, a integração do renderer e os testes de ponta a ponta.
 
 Detalhes, evidências e sequência segura: [INTEGRATION-READINESS.md](./INTEGRATION-READINESS.md).
