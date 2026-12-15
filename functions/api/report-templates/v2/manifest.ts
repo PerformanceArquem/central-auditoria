@@ -59,6 +59,32 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
   }
   if (!authResponse.ok) return json({ error: "Sessão inválida ou expirada." }, 401);
 
+  let permissionResponse: Response;
+  try {
+    permissionResponse = await fetch(new URL("/rest/v1/rpc/audit_is_email_admin", baseUrl), {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: "{}",
+    });
+  } catch {
+    return json({ error: "Não foi possível validar a permissão de acesso." }, 502);
+  }
+  if (!permissionResponse.ok) {
+    return json({ error: "Não foi possível validar a permissão de acesso." }, 502);
+  }
+  let isAdmin = false;
+  try {
+    isAdmin = await permissionResponse.json() === true;
+  } catch {
+    return json({ error: "Resposta de autorização inválida." }, 502);
+  }
+  if (!isAdmin) return json({ error: "Acesso restrito a administradores." }, 403);
+
   let storageResponse: Response;
   try {
     const objectUrl = new URL(
