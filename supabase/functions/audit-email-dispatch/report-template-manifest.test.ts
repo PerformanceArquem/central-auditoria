@@ -67,3 +67,26 @@ Deno.test("rejects non-JSON Storage responses", async () => {
   } catch { rejected = true; }
   if (!rejected) throw new Error("expected MIME rejection");
 });
+
+Deno.test("rejects a shell asset with a non-HTML MIME type", () => {
+  const bad = structuredClone(fixture);
+  bad.assets[0].contentType = "image/png";
+  let rejected = false;
+  try { validateReportTemplateManifest(bad, "v2"); } catch { rejected = true; }
+  if (!rejected) throw new Error("expected shell MIME rejection");
+});
+
+Deno.test("rejects a streamed response larger than the configured limit", async () => {
+  let rejected = false;
+  try {
+    await loadReportTemplateManifest({
+      storageBaseUrl: "https://example.supabase.co",
+      expectedVersion: "v2",
+      maxBytes: 256,
+      fetcher: async () => new Response("x".repeat(300), {
+        headers: { "content-type": "application/json" },
+      }),
+    });
+  } catch { rejected = true; }
+  if (!rejected) throw new Error("expected size rejection");
+});
