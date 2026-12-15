@@ -5,6 +5,7 @@ const context = {
   manifest: {} as ReportTemplateContext["manifest"],
   tokens: {} as ReportTemplateContext["tokens"],
   renderers: {} as ReportTemplateContext["renderers"],
+  emailShell: "<html><body>{{REPORT_CONTENT}}</body></html>",
 };
 
 Deno.test("flag off preserves legacy mode when caller does not request V2", () => {
