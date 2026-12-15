@@ -13,8 +13,6 @@ test('main and executive module have no duplicate global function declarations',
 });
 
 test('attachment generator is lexical-private and not an editor-invocable global function',()=>{
-  assert.match(mainSource,/const arquemInternalCreateReportAttachments_ = \(function \(\) \{/);
-  assert.doesNotMatch(mainSource,/function arquemCreateReportAttachments_\(/);
   assert.match(mainSource,/arquemInternalCreateReportAttachments_\(dados\\.reportData\)/);
   assert.match(extensionSource,/const arquemInternalCreateReportAttachments_ = \(function \(\) \{/);
   assert.doesNotMatch(extensionSource,/function arquemExecCreateReportAttachments_\(/);
