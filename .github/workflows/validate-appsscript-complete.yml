@@ -7,8 +7,6 @@ on:
       - 'apps-script/arquem-relatorios-anexos.gs'
       - 'apps-script/arquem-relatorios-template-v2.gs'
       - 'apps-script/tests/report-template-v2-bridge.test.cjs'
-      - 'apps-script/arquem-relatorios-template-v2.gs'
-      - 'apps-script/tests/report-template-v2-bridge.test.cjs'
       - 'tests/appsscript-attachment-readiness.test.mjs'
       - 'tests/appsscript-keila-dry-run.test.mjs'
       - 'tests/appsscript-complete-integration.test.mjs'
@@ -19,6 +17,8 @@ on:
     paths:
       - 'apps-script/central-auditoria-emails-completo.gs'
       - 'apps-script/arquem-relatorios-anexos.gs'
+      - 'apps-script/arquem-relatorios-template-v2.gs'
+      - 'apps-script/tests/report-template-v2-bridge.test.cjs'
       - 'tests/appsscript-complete-integration.test.mjs'
       - 'tests/appsscript-keila-dry-run.test.mjs'
       - 'tests/appsscript-xlsx-traceability.test.mjs'
