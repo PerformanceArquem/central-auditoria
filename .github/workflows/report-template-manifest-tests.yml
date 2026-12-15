@@ -7,6 +7,8 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-tokens.ts"
       - "supabase/functions/audit-email-dispatch/report-template-tokens.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts"
       - ".github/workflows/report-template-manifest-tests.yml"
   push:
     branches:
@@ -16,6 +18,8 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-tokens.ts"
       - "supabase/functions/audit-email-dispatch/report-template-tokens.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts"
       - ".github/workflows/report-template-manifest-tests.yml"
 
 permissions:
@@ -32,5 +36,5 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Run isolated manifest tests
-        run: deno test supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts
+      - name: Run isolated manifest and renderer adapter tests
+        run: deno test supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts
