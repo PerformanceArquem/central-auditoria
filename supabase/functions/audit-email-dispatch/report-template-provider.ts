@@ -55,9 +55,13 @@ export async function loadReportTemplateContext(options: {
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   const emailShell = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  if ((emailShell.match(/\{\{REPORT_CONTENT\}\}/g) ?? []).length !== 1 ||
-      /<\s*(script|iframe|object|embed)\b|\son\w+\s*=|javascript:/i.test(emailShell)) {
-    throw new Error("Template shell: HTML inseguro ou placeholder REPORT_CONTENT ausente/duplicado.");
+  const requiredPlaceholders = ["REPORT_CONTENT", "REPORT_TITLE", "REPORT_PERIOD", "ACTION_PLAN"];
+  const hasInvalidPlaceholders = requiredPlaceholders.some((name) =>
+    (emailShell.match(new RegExp("\\\\{\\\\{" + name + "\\\\}\\\\}", "g")) ?? []).length !== 1
+  );
+  if (hasInvalidPlaceholders ||
+      /<\\s*(script|iframe|object|embed)\\b|\\son\\w+\\s*=|javascript:/i.test(emailShell)) {
+    throw new Error("Template shell: HTML inseguro ou placeholders obrigatórios ausentes/duplicados.");
   }
   const tokens = buildReportTemplateTokens(manifest);
   const renderers = buildReportRendererAdapters(tokens);
