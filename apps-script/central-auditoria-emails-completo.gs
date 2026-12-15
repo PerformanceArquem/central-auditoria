@@ -335,33 +335,11 @@ function arquemSanearPacote_(value) {
   return value;
 }
 function arquemCreateReportAttachments_(packet) {
-  if (!packet || packet.schema !== 'arquem-mail-v1') throw new Error('Pacote de relatório inválido');
-  packet=arquemSanearPacote_(packet);
-  const title = String(packet.title || 'Relatório gerencial').slice(0,120);
-  const from = String(packet.from || ''), to = String(packet.to || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('Datas inválidas');
-  const rows = [
-    packet.collaborators || [], packet.daily || [], packet.tickets || [],
-    packet.customers || [], packet.activities || []
-  ];
-  if (rows.some(arr => !Array.isArray(arr) || arr.length > 500))
-    throw new Error('Limite de dados excedido para anexos');
-  if (rows.reduce((sum,arr)=>sum+arr.length,0)>950)
-    throw new Error('Quantidade total de linhas excede o limite seguro dos anexos');
-  const keep = [];
-  try {
-    const pdf = arquemPdf_(packet, keep);
-    const xlsx = arquemXlsx_(packet, keep);
-    const base = 'ARQUEM_' + arquemFilename_(title) + '_' + from + '_a_' + to;
-    pdf.setName(base + '.pdf');
-    xlsx.setName(base + '.xlsx');
-    const bytes=pdf.getBytes().length+xlsx.getBytes().length;
-    if(bytes>18*1024*1024)throw new Error('Arquivos maiores que 18 MB: reduzir período do relatório');
-    return [pdf, xlsx];
-  } finally {
-    keep.forEach(id => { try { DriveApp.getFileById(id).setTrashed(true); } catch (_) {} });
-  }
+  // Único ponto de entrada usado pelo doPost e pelos testes sem envio.
+  // A implementação executiva fica isolada no módulo complementar.
+  if (typeof arquemExecCreateReportAttachments_ !== 'function')
+    throw new Error('Módulo de relatórios executivos não instalado; geração interrompida.');
+  return arquemExecCreateReportAttachments_(packet);
 }
 
 function arquemFilename_(str) {
