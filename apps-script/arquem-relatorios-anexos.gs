@@ -542,14 +542,18 @@ function arquemMetricasExecutivas_(p) {
   ];
 }
 function arquemAddExecutivePdfOverview_(body,p) {
-  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8', amber='#F2A900';
+  const v2=arquemReportTemplateStylesV2_(p);
+  const navy=v2?v2.pdf.titleColor:'#082B55', blue=v2?v2.pdf.headingColor:'#124A83';
+  const teal=v2?v2.excel.accentFill:'#08A6B8', pale=v2?v2.pdf.backgroundColor:'#EAF2F8', amber='#F2A900';
   const title=body.appendParagraph('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
   title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   title.editAsText().setBold(true).setFontSize(10).setForegroundColor(teal);
+  if(v2) title.editAsText().setFontFamily(v2.pdf.fontFamily);
   const heading=body.appendParagraph(String(p.title||'Relatório Executivo de Auditoria'));
   heading.setHeading(DocumentApp.ParagraphHeading.TITLE);
   heading.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   heading.editAsText().setBold(true).setFontSize(22).setForegroundColor(navy);
+  if(v2) heading.editAsText().setFontFamily(v2.pdf.fontFamily);
   const period=body.appendParagraph('PERÍODO  '+String(p.from||'')+'  A  '+String(p.to||'')+
     (p.partial?'   •   DADOS PARCIAIS':''));
   period.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
@@ -561,6 +565,7 @@ function arquemAddExecutivePdfOverview_(body,p) {
     cell.setBackgroundColor(r===0?navy:pale);
     const tx=cell.editAsText();
     tx.setFontSize(r===0?8:15).setBold(true).setForegroundColor(r===0?'#FFFFFF':blue);
+    if(v2) tx.setFontFamily(v2.pdf.fontFamily);
     cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
   }
   body.appendParagraph('');
@@ -623,7 +628,9 @@ function arquemAddExecutivePdfOverview_(body,p) {
   section.editAsText().setForegroundColor(navy).setBold(true);
 }
 function arquemAddExecutiveExcelDashboard_(ss,p) {
-  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8', white='#FFFFFF';
+  const v2=arquemReportTemplateStylesV2_(p);
+  const navy=v2?v2.excel.titleFill:'#082B55', blue=v2?v2.excel.headerFill:'#124A83';
+  const teal=v2?v2.excel.accentFill:'#08A6B8', pale=v2?v2.pdf.backgroundColor:'#EAF2F8', white='#FFFFFF';
   const sh=ss.insertSheet('Painel Executivo',0);
   sh.setHiddenGridlines(true);
   sh.setColumnWidths(1,8,125);
@@ -632,10 +639,12 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   sh.getRange('A1:H1').merge().setValue('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
   sh.getRange('A1:H1').setBackground(navy).setFontColor(white).setFontWeight('bold').setFontSize(12)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  if(v2) sh.getRange('A1:H1').setFontFamily(v2.excel.fontFamily);
   sh.setRowHeight(1,30);
   sh.getRange('A2:H2').merge().setValue(String(p.title||'Relatório Executivo de Auditoria'));
   sh.getRange('A2:H2').setBackground(blue).setFontColor(white).setFontWeight('bold').setFontSize(18)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  if(v2) sh.getRange('A2:H2').setFontFamily(v2.excel.fontFamily);
   sh.setRowHeight(2,42);
   sh.getRange('A3:H3').merge().setValue('Período: '+String(p.from||'')+' a '+String(p.to||'')+
     (p.partial?'  |  DADOS PARCIAIS':''));
@@ -698,6 +707,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     sh.getRange(row,1,actions.length,8).setValues(actions);
     sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');
   }
+  if(v2) sh.getRange('A1:H40').setFontFamily(v2.excel.fontFamily).setFontColor(v2.excel.bodyFontColor);
   sh.getRange('A1:H40').setVerticalAlignment('middle').setWrap(true);
   sh.setFrozenRows(3);
 }
@@ -1080,11 +1090,14 @@ function arquemExecSheet_(sh,headers,rows){
  * Links dos anexos são opcionais; os arquivos continuam anexados ao e-mail.
  */
 function arquemEmailHtmlExecutivo_(packet, links) {
+  const v2=arquemReportTemplateStylesV2_(packet||{});
   let p=arquemExecSanearPacote_(packet||{});
   // O corpo do e-mail deve respeitar a mesma restrição do PDF/XLSX da Keila.
   if(p.productionFlow) p=arquemPrepararPacoteKeila_(p);
   const l=links||{};
-  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8';
+  const navy=v2?v2.email.primaryColor:'#082B55', blue=v2?v2.pdf.headingColor:'#124A83';
+  const teal=v2?v2.email.accentColor:'#08A6B8', pale=v2?v2.email.backgroundColor:'#EAF2F8';
+  const font=v2?v2.email.fontFamily:'Arial,sans-serif', maxWidth=v2?v2.email.maxWidth:760;
   const esc=function(v){
     return String(v===null||v===undefined?'':v).replace(/&/g,'&amp;')
       .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
@@ -1093,9 +1106,9 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   const cards=arquemMetricasExecutivas_(p);
   const cardHtml=cards.map(function(x){
     return '<td style="padding:6px;width:25%;vertical-align:top"><div style="background:'+navy+
-      ';color:#fff;padding:10px 8px;text-align:center;font:700 11px Arial,sans-serif">'+esc(x[0])+
+      ';color:#fff;padding:10px 8px;text-align:center;font:700 11px '+font+'">'+esc(x[0])+
       '</div><div style="background:'+pale+';color:'+blue+
-      ';padding:15px 8px;text-align:center;font:700 20px Arial,sans-serif">'+esc(x[1])+
+      ';padding:15px 8px;text-align:center;font:700 20px '+font+'">'+esc(x[1])+
       '</div></td>';
   }).join('');
   let flowHtml='';
@@ -1106,7 +1119,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">'+
       '<tr><td width="'+entryPct+'%" style="height:15px;background:'+blue+'"></td>'+
       '<td width="'+exitPct+'%" style="height:15px;background:'+teal+'"></td></tr></table>'+
-      '<p style="font:12px Arial,sans-serif;color:#26384A">Entradas: '+esc(entered)+' ('+entryPct.toFixed(1)+'%)'+
+      '<p style="font:12px '+font+';color:#26384A">Entradas: '+esc(entered)+' ('+entryPct.toFixed(1)+'%)'+
       ' &nbsp; | &nbsp; Saídas: '+esc(exited)+' ('+exitPct.toFixed(1)+'%)'+
       ' &nbsp; | &nbsp; Saldo: '+esc(entered-exited)+'</p>';
   }
@@ -1144,17 +1157,17 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   const caveat=(p.partial||p.historicalIncomplete)?
     '<p style="background:#FFF4D6;color:#805B00;padding:10px"><b>Atenção:</b> existem limitações de cobertura ou sincronização no período.</p>':'';
   return '<!doctype html><html><body style="margin:0;padding:20px;background:#F3F6FA">'+
-    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:760px;margin:auto;background:#fff;border-collapse:collapse">'+
-    '<tr><td style="background:'+navy+';padding:20px 24px;text-align:center;color:#fff;font:700 13px Arial,sans-serif;letter-spacing:1px">ARQUEM SISTEMAS | CENTRAL DE AUDITORIA</td></tr>'+
-    '<tr><td style="padding:22px 24px 8px"><div style="font:700 23px Arial,sans-serif;color:'+navy+'">'+
-    esc(p.title||'Relatório Executivo de Auditoria')+'</div><div style="padding-top:8px;color:#52677D;font:13px Arial,sans-serif">Período: '+
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:'+maxWidth+'px;margin:auto;background:#fff;border-collapse:collapse">'+
+    '<tr><td style="background:'+navy+';padding:20px 24px;text-align:center;color:#fff;font:700 13px '+font+';letter-spacing:1px">ARQUEM SISTEMAS | CENTRAL DE AUDITORIA</td></tr>'+
+    '<tr><td style="padding:22px 24px 8px"><div style="font:700 23px '+font+';color:'+navy+'">'+
+    esc(p.title||'Relatório Executivo de Auditoria')+'</div><div style="padding-top:8px;color:#52677D;font:13px '+font+'">Período: '+
     esc(p.from)+' a '+esc(p.to)+'</div></td></tr>'+
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
-    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif">'+flowHtml+
+    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 '+font+'">'+flowHtml+
     '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
-    '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
+    '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px '+font+'">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
     '</table></body></html>';
 }
 
