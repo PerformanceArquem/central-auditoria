@@ -52,7 +52,7 @@ def main():
             for a in attrs
         ),
         "Fallback Outlook presente": "<!--[if mso]>" in shell,
-        "Plano de ação presente": "Plano de ação" in preview,
+        "Plano de ação presente": "plano de ação" in preview.lower(),
     }
     for label, passed in checks.items():
         print(f"[{'OK' if passed else 'FALHOU'}] {label}")
