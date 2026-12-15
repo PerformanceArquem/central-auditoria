@@ -124,15 +124,18 @@ O contrato não deve carregar KPIs, dados reais, nomes de colaboradores, destina
 Foram adicionados:
 - `report-template-renderer-adapters.ts`: converte os tokens validados em contratos de estilo para PDF, Excel e e-mail; também fornece um shell HTML de e-mail com largura, fonte, espaçamento e paleta compartilhados.
 - `report-template-renderer-adapters.test.ts`: valida consistência de cores e tipografia entre PDF/Excel e a composição do shell de e-mail, incluindo limites para valores de estilo inseguros.
-- O workflow de CI agora executa os testes de manifesto, tokens e adaptadores.
+- O workflow de CI executa os testes Deno do manifesto, tokens e adaptadores, além do teste Node da ponte Apps Script sem Google Services.
+- O teste Node valida mapeamento de tokens, fallback legado, limites contra CSS inseguro, conexão dos três renderizadores e sintaxe do arquivo Apps Script.
 
-Limite importante: esta é uma integração simulada no nível dos contratos de estilo. Os renderizadores reais do Apps Script (`arquemAddExecutivePdfOverview_`, `arquemAddExecutiveExcelDashboard_` e `arquemEmailHtmlExecutivo_`) ainda mantêm seus estilos locais e não importam estes módulos. A conexão direta exigiria um pacote compatível com Apps Script e testes em um projeto Google/Drive dedicado; por segurança, isso não foi executado nem ativado. O shell recebe um fragmento HTML já sanitizado pelo renderizador de conteúdo.
+Foi adicionada uma ponte compatível com Apps Script V8 em `apps-script/arquem-relatorios-template-v2.gs`. Os renderizadores existentes (`arquemAddExecutivePdfOverview_`, `arquemAddExecutiveExcelDashboard_` e `arquemEmailHtmlExecutivo_`) agora consultam essa ponte e aplicam os tokens quando o pacote recebe `templateTokensV2`. Se a propriedade estiver ausente, o tema legado é preservado. A ponte é pura, limita cores, fontes e dimensões e não chama APIs Google.
+
+A entrega do objeto `templateTokensV2` pelo backend/fluxo de relatório ainda não foi ligada. Portanto, os renderizadores estão preparados para consumir v2, mas o fluxo atual continua no tema legado até uma etapa futura de integração e aprovação. O shell HTML isolado recebe um fragmento já sanitizado; não substitui nem envia o corpo de e-mail por conta própria.
 
 Nenhum PDF/XLSX foi gerado, nenhum serviço Google foi chamado, nenhum e-mail foi enviado e o Storage real continua sem bucket.
 
 ## Estado dos testes automatizados
 
-No commit `37fa8267870c2ec1ec17cdbec424f295878990a0`, o workflow `Validate report template manifest` executou com sucesso: 13 testes passaram e nenhum falhou (7 manifesto, 3 tokens e 3 adaptadores de renderização). Os testes usam fixtures sintéticas e Storage mockado; não houve acesso ao Storage real nem geração/inspeção de PDF ou XLSX.
+No commit `37fa8267870c2ec1ec17cdbec424f295878990a0`, o workflow Deno executou com sucesso: 13 testes passaram e nenhum falhou (7 manifesto, 3 tokens e 3 adaptadores). A nova suíte Node para a ponte Apps Script foi adicionada, mas ainda aguarda execução confirmada do CI no HEAD atual. Os testes usam fixtures sintéticas e mocks; não houve acesso ao Storage real nem geração/inspeção de PDF ou XLSX.
 
 ## Critérios de conclusão
 
