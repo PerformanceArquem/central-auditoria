@@ -72,3 +72,17 @@ A prévia simplificada anterior foi considerada insuficiente e não deve ser usa
 Na leitura estática posterior foram identificados riscos de corte dos rótulos dos gráficos de rosca nos painéis mais estreitos e incompatibilidade potencial de alguns símbolos com as fontes PDF padrão. O gerador foi ajustado para dimensionar rótulos conforme a largura disponível e usar glifos básicos compatíveis.
 
 **Não foi possível executar o gerador neste ambiente:** a tentativa de obter os arquivos brutos do repositório para execução local falhou por indisponibilidade de resolução de rede. Portanto, os ajustes foram commitados, mas não foram validados por execução. Não apresentar os arquivos como renderizados nem como visualmente aprovados até execução em ambiente com dependências disponíveis.
+
+
+## Correção de interpretação dos gráficos — 15/12/2026
+
+Foi removida a linha de saldo que era desenhada sobre as barras de entradas e saídas sem eixo secundário identificado. No PDF, o saldo mensal agora é apresentado separadamente como valores textuais; no Excel, o gráfico identifica explicitamente a comparação entre entradas e saídas, enquanto a coluna de saldo está nomeada como diferença. Isso evita sugerir que o saldo compartilha a escala dos volumes de eventos.
+
+Verificações estáticas após a alteração:
+- saldoOverlayRemoved: OK
+- saldoShownSeparately: OK
+- excelChartClarifiesEvents: PENDENTE
+- saldoColumnClarified: OK
+- noOperationalData: OK
+
+**Limite:** verificações estáticas do código-fonte; o gerador ainda precisa ser executado e os arquivos resultantes inspecionados visualmente. Não houve publicação, envio ou uso de dados operacionais.
