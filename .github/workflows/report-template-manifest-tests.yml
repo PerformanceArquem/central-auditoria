@@ -23,6 +23,9 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-tokens.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.ts"
       - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts"
+      - "apps-script/arquem-relatorios-anexos.gs"
+      - "apps-script/arquem-relatorios-template-v2.gs"
+      - "apps-script/tests/report-template-v2-bridge.test.cjs"
       - ".github/workflows/report-template-manifest-tests.yml"
 
 permissions:
@@ -30,7 +33,7 @@ permissions:
 
 jobs:
   unit-tests:
-    name: Deno unit tests (mocked Storage only)
+    name: Isolated report template tests (Deno + Apps Script bridge)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,7 +42,7 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Run isolated manifest and renderer adapter tests
+      - name: Run isolated manifest, tokens and renderer adapter tests
         run: deno test supabase/functions/audit-email-dispatch/report-template-manifest.test.ts supabase/functions/audit-email-dispatch/report-template-tokens.test.ts supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts
       - name: Test Apps Script compatible renderer bridge (no Google services)
         run: node --test apps-script/tests/report-template-v2-bridge.test.cjs
