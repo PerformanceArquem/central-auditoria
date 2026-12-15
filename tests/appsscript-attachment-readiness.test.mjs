@@ -67,3 +67,11 @@ test('blocks real attachment homologation unless the runtime project is explicit
  assert.throws(()=>context.arquemValidarPublicacaoSemEnvio(),/Homologação bloqueada/);
  assert.equal(map.has('ARQUEM_ATTACHMENTS_VALIDATED'),false);
 });
+
+test('blocks homologation when production mode is explicitly enabled',()=>{
+ const {context,map}=environment();
+ authorizeIsolatedProject(map);
+ map.set('ARQUEM_PRODUCTION_MODE','true');
+ assert.throws(()=>context.arquemValidarPublicacaoSemEnvio(),/Homologação bloqueada/);
+ assert.equal(map.has('ARQUEM_ATTACHMENTS_VALIDATED'),false);
+});
