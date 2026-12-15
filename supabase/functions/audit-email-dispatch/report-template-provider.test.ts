@@ -54,3 +54,30 @@ Deno.test("provider rejects a manifest version mismatch before returning rendere
   }
   if (!rejected) throw new Error("provider accepted an unexpected template version");
 });
+
+
+Deno.test("provider rejects an unsafe or missing shell placeholder", async () => {
+  const fetcher = async (url: string) => url.endsWith("/manifest.json")
+    ? new Response(JSON.stringify(fixture), { status: 200, headers: { "content-type": "application/json" } })
+    : new Response("<html><script>alert(1)</script></html>", { status: 200, headers: { "content-type": "text/html" } });
+  let rejected = false;
+  try {
+    await loadReportTemplateContext({ fetcher, storageBaseUrl: "https://storage.example.test", expectedVersion: "v2" });
+  } catch (error) {
+    rejected = String(error).includes("HTML inseguro");
+  }
+  if (!rejected) throw new Error("unsafe shell must fail closed");
+});
+
+Deno.test("provider rejects shell asset with wrong MIME type", async () => {
+  const fetcher = async (url: string) => url.endsWith("/manifest.json")
+    ? new Response(JSON.stringify(fixture), { status: 200, headers: { "content-type": "application/json" } })
+    : new Response("not html", { status: 200, headers: { "content-type": "text/plain" } });
+  let rejected = false;
+  try {
+    await loadReportTemplateContext({ fetcher, storageBaseUrl: "https://storage.example.test", expectedVersion: "v2" });
+  } catch (error) {
+    rejected = String(error).includes("MIME type");
+  }
+  if (!rejected) throw new Error("non-HTML shell must fail closed");
+});
