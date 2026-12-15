@@ -470,8 +470,15 @@ function arquemAddExecutivePdfOverview_(body,p) {
     const note=body.appendParagraph('ATENÇÃO  •  Há limitações de cobertura ou sincronização neste período; interpretar os resultados conforme as observações metodológicas.');
     note.editAsText().setBold(true).setForegroundColor(amber);
   }
-  let chartData=null, chartTitle='';
-  if((p.customers||[]).length>1){
+  let chartData=null, chartTitle='', flowChart=false;
+  if(p.productionFlow){
+    flowChart=true;
+    chartTitle='Participação de entradas e saídas da Produção';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Fluxo')
+      .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
+      .addRow(['Entradas',Number(p.productionFlow.entered)||0])
+      .addRow(['Saídas',Number(p.productionFlow.exited)||0]).build();
+  } else if((p.customers||[]).length>1){
     chartTitle='Distribuição de horas por empresa';
     chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Empresa')
       .addColumn(Charts.ColumnType.NUMBER,'Horas');
@@ -485,9 +492,13 @@ function arquemAddExecutivePdfOverview_(body,p) {
     chartData=chartData.build();
   }
   if(chartData){
-    const chart=Charts.newBarChart().setDataTable(chartData).setDimensions(560,245)
-      .setTitle(chartTitle).setLegendPosition(Charts.Position.NONE).build();
-    body.appendImage(chart.getAs('image/png'));
+    const builder=flowChart?Charts.newPieChart():Charts.newBarChart();
+    builder.setDataTable(chartData).setDimensions(560,270).setTitle(chartTitle);
+    if(flowChart){
+      builder.setOption('pieHole',0.62).setOption('pieSliceText','percentage')
+        .setOption('legend',{position:'right'}).setOption('colors',[blue,teal]);
+    } else builder.setLegendPosition(Charts.Position.NONE);
+    body.appendImage(builder.build().getAs('image/png'));
   }
   if(Array.isArray(p.riskMatrix)&&p.riskMatrix.length){
     arquemExecAddHeading_(body,'Matriz de riscos');
@@ -560,11 +571,14 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     sh.getRange(11,1,rows.length,2).setValues(rows);
     sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
     if(rows.length>1){
-      const chart=sh.newChart().setChartType(Charts.ChartType.BAR)
+      const chart=sh.newChart().setChartType(p.productionFlow?Charts.ChartType.PIE:Charts.ChartType.BAR)
         .addRange(sh.getRange(11,1,rows.length,2)).setPosition(11,4,0,0)
-        .setOption('title',chartTitle).setOption('legend',{position:'none'})
+        .setOption('title',chartTitle)
+        .setOption('legend',p.productionFlow?{position:'right'}:{position:'none'})
         .setOption('height',300).setOption('width',620)
-        .setOption('colors',[teal]).build();
+        .setOption('pieHole',p.productionFlow?0.62:0)
+        .setOption('pieSliceText',p.productionFlow?'percentage':'none')
+        .setOption('colors',[blue,teal]).build();
       sh.insertChart(chart);
     }
   }
@@ -619,10 +633,7 @@ function arquemExecPdf_(p, keep) {
       .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
       .addRow(['Entradas',Number(flow.entered)||0])
       .addRow(['Saídas',Number(flow.exited)||0]).build();
-    const chart=Charts.newBarChart().setDataTable(chartData)
-      .setDimensions(560,260).setTitle('Entradas x Saídas da Produção')
-      .setLegendPosition(Charts.Position.NONE).build();
-    body.appendImage(chart.getAs('image/png'));
+    // O gráfico de rosca já aparece no painel executivo; evita duplicar a visualização.
     doc.saveAndClose();
     return DriveApp.getFileById(file.getId()).getAs(MimeType.PDF);
   }else{
