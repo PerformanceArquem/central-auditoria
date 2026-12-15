@@ -171,7 +171,7 @@ def on_page(canvas,doc):
     canvas.setStrokeColor(colors.HexColor("#8BBBD4")); canvas.line(66*mm,h-5*mm,66*mm,h-24*mm)
     canvas.setFont("Helvetica-Bold",18); canvas.drawString(78*mm,h-12*mm,"Central de Auditoria")
     canvas.setFillColor(colors.HexColor("#9DE6F4")); canvas.setFont("Helvetica-Bold",10)
-    canvas.drawString(78*mm,h-19*mm,"Relatório Executivo — Entradas e Saídas")
+    canvas.drawString(78*mm,h-19*mm,"Relatório Executivo — Entradas e Saídas | DADOS FICTÍCIOS — NÃO OPERACIONAL")
     canvas.setFillColor(WHITE); canvas.setFont("Helvetica-Bold",8)
     canvas.drawRightString(w-10*mm,h-11*mm,"PERÍODO ANALISADO")
     canvas.setFont("Helvetica",8); canvas.drawRightString(w-10*mm,h-17*mm,"01/11/2026 a 30/11/2026")
