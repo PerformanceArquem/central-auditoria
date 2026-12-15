@@ -63,3 +63,7 @@ test("the existing PDF, Excel and email renderers consume optional v2 style adap
     assert.match(body, /arquemReportTemplateStylesV2_\(/, functionName + " does not read v2 styles");
   }
 });
+
+test("Apps Script renderer source parses as valid JavaScript without executing Google APIs", () => {
+  assert.doesNotThrow(() => new vm.Script(rendererSource, { filename: "arquem-relatorios-anexos.gs" }));
+});
