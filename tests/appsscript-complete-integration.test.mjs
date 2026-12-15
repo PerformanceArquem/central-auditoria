@@ -24,7 +24,7 @@ function harness(){
    MailApp:{getRemainingDailyQuota:()=>500,sendEmail(){deliveries++}},
    console,Date,JSON
  };
- vm.createContext(context);vm.runInContext(file+'\\n'+extension,context);
+ vm.createContext(context);vm.runInContext(file+'\n'+extension,context);
  // Override artifact generation; this verifies the integrated dispatch and lifecycle.
  context.arquemTesteAnexosSemEnvio=()=>{exportRuns++;return {ok:true,sent:false,files:[{name:'sample.pdf'},{name:'sample.xlsx'}]}};
  const post=data=>JSON.parse(context.doPost({postData:{contents:JSON.stringify({token:'unit-only-secret',...data})}}).getContent());
