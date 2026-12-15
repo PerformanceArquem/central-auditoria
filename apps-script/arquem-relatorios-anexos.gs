@@ -557,7 +557,7 @@ function arquemAddExecutivePdfOverview_(body,p) {
   const period=body.appendParagraph('PERÍODO  '+String(p.from||'')+'  A  '+String(p.to||'')+
     (p.partial?'   •   DADOS PARCIAIS':''));
   period.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  period.editAsText().setFontSize(10).setForegroundColor('#52677D');
+  period.editAsText().setFontSize(10).setForegroundColor(v2?v2.pdf.bodyColor:'#52677D');
   const cards=arquemMetricasExecutivas_(p);
   const table=body.appendTable([cards.map(x=>x[0]),cards.map(x=>x[1])]);
   for(let r=0;r<2;r++)for(let c=0;c<cards.length;c++){
@@ -676,6 +676,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   }
   if(rows.length){
     sh.getRange(11,1,rows.length,2).setValues(rows);
+    if(v2 && rows.length>1) sh.getRange(12,1,rows.length-1,2).setFontColor(v2.excel.bodyFontColor);
     sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
     if(rows.length>1){
       const chart=sh.newChart().setChartType(p.productionFlow?Charts.ChartType.PIE:Charts.ChartType.BAR)
@@ -697,6 +698,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
       ...p.riskMatrix.slice(0,30).map(x=>[x.risk,x.probability,x.impact,x.level,x.evidence,x.action,x.owner,x.dueDate])];
     sh.getRange(row,1,riskRows.length,8).setValues(riskRows);
+    if(v2 && riskRows.length>1) sh.getRange(row+1,1,riskRows.length-1,8).setFontColor(v2.excel.bodyFontColor);
     sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');row+=riskRows.length+1;
   }
   if(p.actionPlan && Array.isArray(p.actionPlan) && p.actionPlan.length){
@@ -705,6 +707,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     const actions=[['Ação','Prioridade','Responsável','Prazo','Status','Evidência','Resultado esperado','Observações'],
       ...p.actionPlan.slice(0,50).map(x=>[x.action,x.priority,x.owner,x.dueDate,x.status,x.evidence,x.expectedResult,x.notes])];
     sh.getRange(row,1,actions.length,8).setValues(actions);
+    if(v2 && actions.length>1) sh.getRange(row+1,1,actions.length-1,8).setFontColor(v2.excel.bodyFontColor);
     sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');
   }
   if(v2) sh.getRange('A1:H40').setFontFamily(v2.excel.fontFamily);
