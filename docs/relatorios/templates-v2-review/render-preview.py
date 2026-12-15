@@ -273,7 +273,7 @@ for idx,m in enumerate(months,12):
 ws["F11"]="Área"; ws["G11"]="Entradas"
 for cell in ws[11][5:7]: fill(cell,blue); cell.font=Font(bold=True,color="FFFFFF")
 for idx,(name,val) in enumerate(areas,12): ws.cell(idx,6,name); ws.cell(idx,7,val)
-bar=BarChart(); bar.type="col"; bar.style=10; bar.title="Evolução mensal"; bar.y_axis.title="Demandas"; bar.x_axis.title="Mês"
+bar=BarChart(); bar.type="col"; bar.style=10; bar.title="Evolução mensal — entradas e saídas"; bar.y_axis.title="Quantidade de eventos"; bar.x_axis.title="Mês"
 bar.add_data(Reference(ws,min_col=2,max_col=3,min_row=11,max_row=15),titles_from_data=True)
 bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=7; bar.width=13
 ws.add_chart(bar,"A17")
