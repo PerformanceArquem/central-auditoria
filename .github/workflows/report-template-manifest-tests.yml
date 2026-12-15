@@ -9,6 +9,8 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-tokens.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.ts"
       - "supabase/functions/audit-email-dispatch/report-template-renderer-adapters.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-provider.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-provider.test.ts"
       - "apps-script/arquem-relatorios-anexos.gs"
       - "apps-script/arquem-relatorios-template-v2.gs"
       - "apps-script/tests/report-template-v2-bridge.test.cjs"
