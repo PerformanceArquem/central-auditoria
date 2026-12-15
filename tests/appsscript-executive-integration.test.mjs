@@ -27,7 +27,9 @@ test('corporate homologation matrix covers configured areas and all four report 
   assert.match(extensionSource,/ARQUEM_CORPORATE_REPORT_AREAS/);
   for(const period of ['diario','semanal','mensal','anual'])assert.match(extensionSource,new RegExp("type:'"+period+"'"));
   assert.match(extensionSource,/ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION:'arquem-corporate-matrix-v1'/);
-  assert.match(mainSource,/corporateReportsReady,corporateAreas/);
+  assert.match(extensionSource,/formats:\['pdf','xlsx','email-html'\]/);
+  assert.match(extensionSource,/arquemEmailHtmlExecutivo_\(packet\)/);
+  assert.match(mainSource,/corporateReportsReady,corporateAreas,executiveEmailBodySupported:corporateReportsReady/);
   assert.match(mainSource,/keilaQualityReady:/);
 });
 
