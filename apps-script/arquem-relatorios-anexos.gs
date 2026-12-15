@@ -544,7 +544,7 @@ function arquemMetricasExecutivas_(p) {
 function arquemAddExecutivePdfOverview_(body,p) {
   const v2=arquemReportTemplateStylesV2_(p);
   const navy=v2?v2.pdf.titleColor:'#082B55', blue=v2?v2.pdf.headingColor:'#124A83';
-  const teal=v2?v2.excel.accentFill:'#08A6B8', pale=v2?v2.pdf.backgroundColor:'#EAF2F8', amber='#F2A900';
+  const teal=v2?v2.excel.accentFill:'#08A6B8', pale='#EAF2F8', amber='#F2A900';
   const title=body.appendParagraph('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
   title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   title.editAsText().setBold(true).setFontSize(10).setForegroundColor(teal);
@@ -630,7 +630,7 @@ function arquemAddExecutivePdfOverview_(body,p) {
 function arquemAddExecutiveExcelDashboard_(ss,p) {
   const v2=arquemReportTemplateStylesV2_(p);
   const navy=v2?v2.excel.titleFill:'#082B55', blue=v2?v2.excel.headerFill:'#124A83';
-  const teal=v2?v2.excel.accentFill:'#08A6B8', pale=v2?v2.pdf.backgroundColor:'#EAF2F8', white='#FFFFFF';
+  const teal=v2?v2.excel.accentFill:'#08A6B8', pale='#EAF2F8', white='#FFFFFF';
   const sh=ss.insertSheet('Painel Executivo',0);
   sh.setHiddenGridlines(true);
   sh.setColumnWidths(1,8,125);
@@ -707,7 +707,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     sh.getRange(row,1,actions.length,8).setValues(actions);
     sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');
   }
-  if(v2) sh.getRange('A1:H40').setFontFamily(v2.excel.fontFamily).setFontColor(v2.excel.bodyFontColor);
+  if(v2) sh.getRange('A1:H40').setFontFamily(v2.excel.fontFamily);
   sh.getRange('A1:H40').setVerticalAlignment('middle').setWrap(true);
   sh.setFrozenRows(3);
 }
@@ -1119,7 +1119,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">'+
       '<tr><td width="'+entryPct+'%" style="height:15px;background:'+blue+'"></td>'+
       '<td width="'+exitPct+'%" style="height:15px;background:'+teal+'"></td></tr></table>'+
-      '<p style="font:12px '+font+';color:#26384A">Entradas: '+esc(entered)+' ('+entryPct.toFixed(1)+'%)'+
+      '<p style="font:12px '+font+';color:'+(v2?v2.email.textColor:'#26384A')+'">Entradas: '+esc(entered)+' ('+entryPct.toFixed(1)+'%)'+
       ' &nbsp; | &nbsp; Saídas: '+esc(exited)+' ('+exitPct.toFixed(1)+'%)'+
       ' &nbsp; | &nbsp; Saldo: '+esc(entered-exited)+'</p>';
   }
@@ -1164,7 +1164,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     esc(p.from)+' a '+esc(p.to)+'</div></td></tr>'+
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
-    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 '+font+'">'+flowHtml+
+    '<tr><td style="padding:8px 24px 18px;color:'+(v2?v2.email.textColor:'#26384A')+';font:14px/1.55 '+font+'">'+flowHtml+
     '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px '+font+'">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
