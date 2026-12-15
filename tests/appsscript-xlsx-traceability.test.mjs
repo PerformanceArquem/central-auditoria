@@ -10,12 +10,12 @@ assert.notEqual(end,-1,'XLSX generator must have a clear end');
 const xlsx=source.slice(start,end);
 
 test('production XLSX creates all movement tabs before export',()=>{
-  const chart=xlsx.indexOf('first.insertChart(chart)');
+  const dashboard=xlsx.indexOf('arquemAddExecutiveExcelDashboard_(ss,p)');
   const sections=xlsx.indexOf("const sections=[['Entradas'");
   const validation=xlsx.indexOf('Rastreabilidade: aba incompleta');
   const exportCall=xlsx.lastIndexOf('UrlFetchApp.fetch(url');
-  assert.ok(chart>=0,'executive chart should be inserted');
-  assert.ok(sections>chart,'movement tabs should be built after the dashboard');
+  assert.ok(dashboard>=0,'executive dashboard should be built');
+  assert.ok(sections>dashboard,'movement tabs should be built after the dashboard');
   assert.ok(validation>sections,'all movement tabs should be validated');
   assert.ok(exportCall>validation,'XLSX export must happen after traceability validation');
 });
