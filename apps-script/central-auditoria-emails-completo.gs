@@ -173,7 +173,9 @@ function arquemExigirProjetoHomologacaoIsolado_() {
   const configuredProjectId=String(props.getProperty('ARQUEM_HOMOLOGATION_ISOLATED_PROJECT_ID')||'').trim();
   const mode=String(props.getProperty('ARQUEM_HOMOLOGATION_MODE')||'').trim();
   const confirmation=String(props.getProperty('ARQUEM_HOMOLOGATION_CONFIRMATION')||'').trim();
-  if(!runtimeProjectId || configuredProjectId!==runtimeProjectId ||
+  const productionMode=String(props.getProperty('ARQUEM_PRODUCTION_MODE')||'').trim().toLowerCase();
+  if(productionMode==='true' || productionMode==='1' || productionMode==='enabled' ||
+     !runtimeProjectId || configuredProjectId!==runtimeProjectId ||
      mode!=='isolated' || confirmation!=='ARQUEM-ISOLATED-HOMOLOGATION-ONLY') {
     throw new Error('Homologação bloqueada: configure a confirmação de projeto Apps Script isolado antes de gerar arquivos ou gravar propriedades.');
   }
