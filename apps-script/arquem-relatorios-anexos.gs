@@ -1018,16 +1018,31 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     highlights.push('Entradas no período: '+esc(p.productionFlow.entered));
     highlights.push('Saídas no período: '+esc(p.productionFlow.exited));
   }
+  (Array.isArray(p.riskMatrix)?p.riskMatrix:[]).slice(0,5).forEach(function(x){
+    const label=String(x.risk||'Risco registrado');
+    const level=x.level?' (nível: '+String(x.level)+')':'';
+    highlights.push('Risco identificado: '+esc(label+level));
+  });
+  (Array.isArray(p.actionPlan)?p.actionPlan:[]).slice(0,5).forEach(function(x){
+    const details=[x.owner?'responsável: '+x.owner:'',x.dueDate?'prazo: '+x.dueDate:'']
+      .filter(Boolean).join(' | ');
+    highlights.push('Ação: '+esc(String(x.action||'Ação registrada')+(details?' — '+details:'')));
+  });
   (Array.isArray(p.recommendations)?p.recommendations:[]).slice(0,5).forEach(function(x){
-    highlights.push(esc(x.text||x));
+    highlights.push('Recomendação: '+esc(x.text||x));
   });
   const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
     highlights.map(x=>'<li style="padding:3px 0">'+x+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
+  const safeUrl=function(value){
+    const raw=String(value||'').trim();
+    return /^https:\/\/[^\s"'<>]+$/i.test(raw)?esc(raw):'';
+  };
   const actions=[];
-  if(l.pdfUrl)actions.push('<a href="'+esc(l.pdfUrl)+'" style="display:inline-block;background:'+blue+
+  const pdfUrl=safeUrl(l.pdfUrl),xlsxUrl=safeUrl(l.xlsxUrl);
+  if(pdfUrl)actions.push('<a href="'+pdfUrl+'" style="display:inline-block;background:'+blue+
     ';color:#fff;text-decoration:none;padding:11px 16px;border-radius:4px;margin:4px">Abrir PDF</a>');
-  if(l.xlsxUrl)actions.push('<a href="'+esc(l.xlsxUrl)+'" style="display:inline-block;background:'+teal+
+  if(xlsxUrl)actions.push('<a href="'+xlsxUrl+'" style="display:inline-block;background:'+teal+
     ';color:#fff;text-decoration:none;padding:11px 16px;border-radius:4px;margin:4px">Abrir Excel</a>');
   const caveat=(p.partial||p.historicalIncomplete)?
     '<p style="background:#FFF4D6;color:#805B00;padding:10px"><b>Atenção:</b> existem limitações de cobertura ou sincronização no período.</p>':'';
@@ -1054,11 +1069,13 @@ function arquemTesteEmailHtmlExecutivoSemEnvio() {
     from:'2026-11-02',to:'2026-11-08',
     metrics:{minutes:120,appointments:4,tickets:3},
     customers:[{name:'Cliente <teste>',minutes:60},{name:'Cliente B',minutes:60}],
-    recommendations:['Revisar a fila prioritária']
+    recommendations:['Revisar a fila prioritária'],
+    riskMatrix:[{risk:'Fila crítica',level:'Alto'}],
+    actionPlan:[{action:'Revisar fila',owner:'Gestão',dueDate:'2026-11-10'}]
   };
   const html=arquemEmailHtmlExecutivo_(sample,{
     pdfUrl:'https://example.invalid/relatorio.pdf',
-    xlsxUrl:'https://example.invalid/relatorio.xlsx'
+    xlsxUrl:'javascript:alert(1)'
   });
   const checks={
     hasBrand:html.indexOf('ARQUEM SISTEMAS')>=0,
@@ -1067,7 +1084,9 @@ function arquemTesteEmailHtmlExecutivoSemEnvio() {
     hasCards:html.indexOf('HORAS APONTADAS')>=0&&html.indexOf('APONTAMENTOS')>=0,
     escapesHtml:html.indexOf('Cliente &lt;teste&gt;')>=0,
     hasPdfLink:html.indexOf('Abrir PDF')>=0,
-    hasExcelLink:html.indexOf('Abrir Excel')>=0
+    blocksUnsafeLink:html.indexOf('javascript:')<0&&html.indexOf('Abrir Excel')<0,
+    includesRisk:html.indexOf('Fila crítica')>=0,
+    includesAction:html.indexOf('Revisar fila')>=0
   };
   const failed=Object.keys(checks).filter(function(k){return !checks[k];});
   const result={ok:failed.length===0,sent:false,checks:checks,failed:failed};

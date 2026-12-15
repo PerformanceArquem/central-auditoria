@@ -8,6 +8,7 @@ on:
       - 'tests/appsscript-keila-dry-run.test.mjs'
       - 'tests/appsscript-complete-integration.test.mjs'
       - 'tests/appsscript-xlsx-traceability.test.mjs'
+      - 'tests/appsscript-executive-email.test.mjs'
   pull_request:
     paths:
       - 'apps-script/central-auditoria-emails-completo.gs'
@@ -15,6 +16,7 @@ on:
       - 'tests/appsscript-complete-integration.test.mjs'
       - 'tests/appsscript-keila-dry-run.test.mjs'
       - 'tests/appsscript-xlsx-traceability.test.mjs'
+      - 'tests/appsscript-executive-email.test.mjs'
       - '.github/workflows/validate-appsscript-complete.yml'
   workflow_dispatch:
 jobs:
@@ -30,4 +32,4 @@ jobs:
       - name: Check report attachment generator syntax
         run: node --check < apps-script/arquem-relatorios-anexos.gs
       - name: Validate authenticated capabilities and dry run without Gmail
-        run: node --test tests/appsscript-complete-integration.test.mjs tests/appsscript-keila-dry-run.test.mjs tests/appsscript-xlsx-traceability.test.mjs
+        run: node --test tests/appsscript-complete-integration.test.mjs tests/appsscript-keila-dry-run.test.mjs tests/appsscript-xlsx-traceability.test.mjs tests/appsscript-executive-email.test.mjs
