@@ -45,10 +45,10 @@ exits = [1085, 1102, 1137, 1176]
 balances = [35, 48, 43, 72]
 areas = [("Produção", 749), ("Suporte", 312), ("Outros", 187)]
 kpis = [
-    ("ENTRADAS", "1.248", "+8,2%", "vs. período anterior", "→"),
-    ("SAÍDAS", "1.176", "+6,1%", "vs. período anterior", "←"),
-    ("SALDO DO PERÍODO", "72", "+20,0%", "vs. período anterior", "⚖"),
-    ("TEMPO MÉDIO DE PERMANÊNCIA", "4,8 dias", "−0,6 dia", "vs. período anterior", "◷"),
+    ("ENTRADAS", "1.248", "+8,2%", "vs. período anterior", ">"),
+    ("SAÍDAS", "1.176", "+6,1%", "vs. período anterior", "<"),
+    ("SALDO DO PERÍODO", "72", "+20,0%", "vs. período anterior", "="),
+    ("TEMPO MÉDIO DE PERMANÊNCIA", "4,8 dias", "-0,6 dia", "vs. período anterior", "T"),
 ]
 analysis = (
     "O período demonstrativo apresentou 1.248 entradas e 1.176 saídas, "
