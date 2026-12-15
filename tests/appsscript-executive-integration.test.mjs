@@ -24,6 +24,40 @@ test('real PDF and XLSX renderers invoke the executive overview and dashboard',(
   assert.match(extensionSource,/function arquemExecXlsx_\(p, keep\)[\s\S]*?arquemAddExecutiveExcelDashboard_\(ss,p\)/);
 });
 
+test('Keila flow-only sanitizer keeps aggregate totals and removes individual and quality data',()=>{
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(extensionSource,context);
+  const sanitized=context.arquemPrepararPacoteKeila_({
+    schema:'arquem-mail-v1',
+    productionFlow:{entered:2,exited:1,movements:[{id:'101001'}]},
+    productionQuality:[{name:'Pessoa teste',ratings:5,excellent:4}],
+    collaborators:[{name:'Pessoa teste'}],
+    tickets:[{id:'101001'}],
+    metrics:{minutes:120}
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(sanitized.productionFlow)),{entered:2,exited:1});
+  assert.deepEqual(JSON.parse(JSON.stringify(sanitized.metrics)),{entered:2,exited:1});
+  for(const key of ['productionQuality','collaborators','tickets','daily','customers','activities','csatRatings','productionWorkload']){
+    assert.deepEqual(JSON.parse(JSON.stringify(sanitized[key])),[],key+' must be excluded from the Keila flow-only report');
+  }
+  assert.doesNotMatch(JSON.stringify(sanitized),/101001|Pessoa teste/);
+});
+
+test('Keila executive KPIs report only entries, exits, balance and period',()=>{
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(extensionSource,context);
+  const cards=JSON.parse(JSON.stringify(context.arquemMetricasExecutivas_({
+    from:'2026-12-01',to:'2026-12-07',
+    productionFlow:{entered:8,exited:5},
+    productionQuality:[{ratings:9,excellent:8}]
+  })));
+  assert.deepEqual(cards,[
+    ['ENTRADAS','8'],['SAÍDAS','5'],['SALDO DO PERÍODO','3'],['PERÍODO','2026-12-01 a 2026-12-07']
+  ]);
+});
+
 test('real executive email renderer includes metrics, risks, actions and safe links',()=>{
   const context={};
   vm.createContext(context);
@@ -46,7 +80,6 @@ test('real executive email renderer includes metrics, risks, actions and safe li
   assert.match(html,/https:\/\/relatorios\.example\.test/);
   assert.doesNotMatch(html,/javascript:alert/);
 });
-
 
 test('PDF executive overview helper renders its real title and KPI table with Docs mocks',()=>{
   const context={DocumentApp:{
