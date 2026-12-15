@@ -385,6 +385,7 @@ const arquemInternalCreateReportAttachments_ = (function () {
     return [pdf, xlsx];
   } finally {
     keep.forEach(id => { try { DriveApp.getFileById(id).setTrashed(true); } catch (_) {} });
+  }
   };
 })();
 
