@@ -5,10 +5,12 @@ on:
     paths:
       - 'functions/**'
       - 'tests/cloudflare-ticket-manager.test.mjs'
+      - 'tests/cloudflare-report-preview.test.mjs'
       - '.github/workflows/cloudflare-ticket-manager-tests.yml'
   push:
     branches:
       - 'homologacao/cloudflare-ticket-manager-api'
+      - 'homologacao/cloudflare-report-preview-proxy'
     paths:
       - 'functions/**'
       - 'tests/cloudflare-ticket-manager.test.mjs'
@@ -28,4 +30,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run isolated Pages Function tests
-        run: node --test tests/cloudflare-ticket-manager.test.mjs
+        run: node --test tests/cloudflare-ticket-manager.test.mjs tests/cloudflare-report-preview.test.mjs
