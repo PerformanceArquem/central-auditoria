@@ -1,6 +1,7 @@
 import { withReportTemplateTokens } from "./report-template-packet.ts";
 import { resolveReportTemplateContext } from "./report-template-gate.ts";
-import type { ReportTemplateContext } from "./report-template-provider.ts";
+import { loadReportTemplateContext, type ReportTemplateContext } from "./report-template-provider.ts";
+import { wrapExecutiveEmailHtml } from "./report-template-renderer-adapters.ts";
 import {forecastSection} from "./forecast-variance.ts";
 import {renderHourCharts,renderCsatChart,canReceiveCsat,reportIdentity,reportSubject} from "./email-visuals.ts";
 import {reportTiming,timingContent,TIMING_NOTICE} from "./late-adjustments.ts";
@@ -943,17 +944,49 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   // Regra obrigatoria no ultimo ponto de envio, inclusive para relatorios previamente preparados.
   const cleanSubject=corporateCopy(subject);
   const cleanText=corporateCopy(text);
-  const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
-  // Server flag is authoritative. If rollout is enabled, every report caller
-  // must provide a validated context; missing integration fails closed.
+  const templateEnabled = E('REPORT_TEMPLATE_V2_ENABLED') === 'true';
+  // A flag continua desligada por padrão. Quando habilitada em homologação,
+  // carregar manifesto privado com a chave server-side já usada pelo dispatcher.
+  // Falha fechada: sem URL, chave, manifesto ou versão válida, nenhum relatório sai.
+  let resolvedRequest = templateV2;
+  if (templateEnabled && reportData && !templateV2?.context) {
+    const storageBaseUrl = E('SUPABASE_URL').replace(/\/$/, '');
+    const storageKey = E('SUPABASE_SERVICE_ROLE_KEY');
+    if (!storageBaseUrl || !storageKey) {
+      throw new Error('Templates V2 bloqueados: configuração server-side do Storage incompleta.');
+    }
+    const context = await loadReportTemplateContext({
+      storageBaseUrl,
+      expectedVersion: E('REPORT_TEMPLATE_V2_VERSION') || 'v2',
+      fetcher: (url, init = {}) => fetch(url, {
+        ...init,
+        headers: {
+          ...(init.headers || {}),
+          apikey: storageKey,
+          Authorization: `Bearer ${storageKey}`,
+        },
+        signal: AbortSignal.timeout(12000),
+      }),
+    });
+    resolvedRequest = { enabled: true, context };
+  }
   const templateContext = resolveReportTemplateContext({
-    environmentEnabled: E('REPORT_TEMPLATE_V2_ENABLED') === 'true',
+    environmentEnabled: templateEnabled,
     hasReportData: !!reportData,
-    request: templateV2,
+    request: resolvedRequest,
   });
   const reportWithTemplate = reportData && templateContext
     ? withReportTemplateTokens(reportData, templateContext, true) as R
     : reportData;
+  let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
+  if (templateContext) {
+    // reportEmailHtml legado retorna documento completo; extrair somente o body
+    // antes de aplicar o shell V2 para evitar HTML aninhado.
+    const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(outgoingHtml);
+    const fragment = bodyMatch ? bodyMatch[1] : outgoingHtml;
+    outgoingHtml = wrapExecutiveEmailHtml(fragment, templateContext.renderers.email);
+  }
+  const cleanHtml=corporateCopy(outgoingHtml);
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
