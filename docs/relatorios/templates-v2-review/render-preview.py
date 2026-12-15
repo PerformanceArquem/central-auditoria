@@ -113,7 +113,6 @@ class DonutFlowable(Flowable):
             d.add(String(82*mm,y-2,f"{val:,}".replace(",","."),fontName="Helvetica",
                          fontSize=8,fillColor=NAVY))
             y-=11
-        self.canv.add事 = None
         d.drawOn(self.canv,0,0)
 
 class TrendFlowable(Flowable):
@@ -282,9 +281,6 @@ bar=BarChart(); bar.type="col"; bar.style=10; bar.title="Evolução mensal"; bar
 bar.add_data(Reference(ws,min_col=2,max_col=3,min_row=11,max_row=15),titles_from_data=True)
 bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=7; bar.width=13
 ws.add_chart(bar,"A17")
-donut=DoughnutChart(); donut.title="Participação: entradas x saídas"
-donut.add_data(Reference(ws,min_col=2,max_col=3,min_row=11,max_row=11),titles_from_data=True)
-donut.add_data(Reference(ws,min_col=2,max_col=3,min_row=15,max_row=15),from_rows=True)
 # Explicit two-category share data in dedicated source cells
 ws["I11"]="Tipo"; ws["J11"]="Quantidade"; ws["I12"]="Entradas"; ws["J12"]=1248; ws["I13"]="Saídas"; ws["J13"]=1176
 donut= DoughnutChart(); donut.title="Participação no período"; donut.add_data(Reference(ws,min_col=10,min_row=11,max_row=13),titles_from_data=True)
