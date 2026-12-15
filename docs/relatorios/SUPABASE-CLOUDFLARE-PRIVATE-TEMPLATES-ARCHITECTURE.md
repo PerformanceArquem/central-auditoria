@@ -1,0 +1,112 @@
+# Arquitetura de integração Supabase + Cloudflare — Central de Auditoria
+
+## Objetivo
+
+Conectar a Central de Auditoria hospedada no Cloudflare ao projeto Supabase existente para consumir os modelos executivos v2 do Storage privado, mantendo autenticação e autorização no servidor. Esta especificação é preparatória: não cria recursos, não altera variáveis, não publica código e não habilita integrações.
+
+## Inventário verificado em 15/12/2026
+
+### Supabase
+
+- Projeto: `supabase-celeste-curtain`.
+- Project ref: `dvaaicqajlppuigeyejr`.
+- Estado: `ACTIVE_HEALTHY`, região `us-east-1`.
+- Consulta somente leitura em `storage.buckets`: nenhum bucket cadastrado.
+- O bucket `report-templates` ainda não existe.
+
+### Cloudflare
+
+- Projeto Pages existente: `central-auditoria-homologacao`.
+- Endereço do projeto: `https://central-auditoria-homologacao.pages.dev`.
+- Produção do Pages está desabilitada; previews de branches `feat/*` e `homologacao/*` estão configurados.
+- O projeto Pages tem `uses_functions=true`, portanto a primeira opção a avaliar é uma Pages Function no projeto já existente, sem criar uma segunda hospedagem.
+- A última tentativa de preview observada para o commit de documentação foi ignorada por `path_config`: os caminhos de documentação não estão na lista de paths que disparam deploy. Não houve deploy desse commit.
+- A configuração de preview do Pages contém atualmente uma URL Supabase diferente do projeto `supabase-celeste-curtain`. A variável/credencial existente não foi alterada nem copiada para este documento. Essa divergência precisa ser resolvida antes de qualquer conexão.
+- Existe também um Worker chamado `central-auditoria`. A inspeção de arquitetura foi somente leitura; não foi constatada uma conexão configurada com o projeto Supabase escolhido. Não alterar esse Worker nesta etapa.
+
+## Arquitetura recomendada
+
+Manter o Pages existente como interface web e usar uma Pages Function como backend intermediário (BFF) para as rotas de templates. Não expor Storage privado diretamente no navegador e não mover a aplicação para Vercel.
+
+Fluxo proposto:
+
+1. Usuário autenticado acessa a Central de Auditoria no Pages.
+2. A interface chama uma rota da Pages Function, por exemplo `/api/report-templates/v2/manifest`.
+3. A Function valida a sessão do usuário e encaminha a identidade JWT para a camada Supabase.
+4. A camada de servidor lê `v2/manifest.json` no bucket privado `report-templates`.
+5. O backend valida schema e versão usando o leitor já implementado e devolve somente os tokens visuais aprovados.
+6. Para ativos privados, o backend valida autorização antes de servir o conteúdo ou emitir uma URL assinada de curtíssima duração. URLs assinadas são credenciais bearer até expirarem; não devem ser gravadas em logs nem persistidas.
+7. Os renderizadores consomem os tokens; filtros, métricas, dados de chamados, destinatários e regras de negócio continuam no pipeline atual.
+
+### Separação de responsabilidades
+
+- Cloudflare Pages: interface e endereço HTTPS de homologação.
+- Pages Functions: camada BFF, autenticação/validação de autorização e proxy de leitura.
+- Supabase Storage: bucket privado e versionado para manifesto e ativos institucionais.
+- Supabase Edge Function (se necessária): operação privilegiada e emissão de URL assinada, mantendo qualquer chave privilegiada dentro do ambiente Supabase.
+- GitHub Actions: testes com mocks e fixtures; não precisa acessar o Storage real.
+- Apps Script: permanece no fluxo atual nesta fase; nenhuma execução contra Google Drive/Docs/Sheets reais.
+
+## Segurança obrigatória
+
+- Bucket privado; nunca publicar os objetos de templates por URL pública.
+- Não colocar chave secret/service_role no frontend, no Git, em HTML ou em variáveis plain-text.
+- Preferir identidade JWT do usuário e RLS para leitura. Uma chave privilegiada só pode existir no backend e exige validação explícita de autorização antes de qualquer operação.
+- Não assumir que todo usuário autenticado pode publicar ou alterar templates. A regra de quem pode ler, enviar, substituir ou aprovar templates precisa ser definida antes das políticas.
+- Leitura de manifesto e ativos com paths allowlisted dentro de `v2/`; sem path fornecido livremente pelo cliente.
+- Versões aprovadas são imutáveis. Mudanças futuras geram `v3/`; não sobrescrever `v2/`.
+- Não armazenar relatórios operacionais, chamados, dados pessoais, destinatários ou anexos de e-mail no bucket de templates.
+- Não ativar v2 automaticamente em produção. Manter fallback legado.
+- Não adicionar uma URL Supabase de projeto diferente ao código ou às configurações por inferência.
+
+## Etapas de implementação
+
+### Fase A — pré-requisitos de configuração
+
+1. Confirmar que o projeto Pages de homologação deve apontar para `supabase-celeste-curtain`, não para o projeto atualmente configurado.
+2. Definir como o usuário se autentica na Central e como identificar o perfil autorizado a ler/publicar templates.
+3. Definir se a leitura ocorrerá via Pages Function com JWT/RLS ou por Edge Function dedicada com validação explícita.
+4. Confirmar que o plano/limites atuais comportam Storage e Functions sem custos inesperados.
+
+### Fase B — Storage privado
+
+1. Após autorização específica, criar o bucket `report-templates` como privado.
+2. Definir limite de tamanho e MIME types permitidos (JSON, PNG/JPEG/SVG aprovados e HTML/CSS estritamente necessários).
+3. Criar políticas mínimas de leitura e de administração, conforme os perfis confirmados.
+4. Subir manifesto e ativos institucionais aprovados em `v2/`.
+5. Validar leitura autenticada e bloqueio de leitura anônima.
+
+### Fase C — integração Cloudflare
+
+1. Implementar Pages Function isolada para leitura do manifesto.
+2. Guardar somente variáveis não secretas como configuração comum; qualquer segredo necessário deve ser armazenado como Secret criptografado no ambiente Preview.
+3. Configurar o projeto Supabase correto no Preview, depois de confirmar a divergência atual.
+4. Testar com manifesto de homologação e usuário de teste.
+5. Não habilitar Production nem reutilizar secrets de Preview em Production.
+
+### Fase D — validação de ponta a ponta
+
+1. Manifesto v2 obtido do Storage privado.
+2. Tokens derivados pelo provider existente.
+3. PDF/Excel/HTML de teste gerados com dados sintéticos.
+4. Fallback legado testado.
+5. Verificar que usuários sem autorização não leem manifesto/ativos e não conseguem publicar.
+6. Somente depois propor ativação controlada.
+
+## Critérios de aceite
+
+- Nenhum objeto acessível anonimamente.
+- Nenhuma chave privilegiada no cliente, no repositório ou em texto simples.
+- Pages Preview aponta para o projeto Supabase correto.
+- Autorização e RLS testadas com usuários de perfis distintos.
+- Manifesto validado e fixado em versão imutável.
+- Renderizadores produzem saídas coerentes e o fallback continua funcional.
+- Nenhum e-mail real, Google Drive/Docs/Sheets real, deploy de produção ou alteração do Worker existente durante a homologação.
+
+## Estado atual
+
+- Arquitetura especificada.
+- Inventário Supabase/Cloudflare consultado em modo somente leitura.
+- Prévia PDF e XLSX local gerada com dados sintéticos e inspecionada estruturalmente/visualmente; ver registro no documento `SUPABASE-REPORT-TEMPLATES-V2.md`.
+- Bucket, políticas, Function, variáveis Cloudflare e deploy ainda não foram criados ou alterados.
+- Próximo bloqueio: autorização explícita para criar o bucket privado `report-templates` no projeto `supabase-celeste-curtain`, após confirmar a identidade de leitura/publicação.
