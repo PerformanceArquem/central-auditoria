@@ -66,6 +66,27 @@ test('Keila flow-only sanitizer also removes executive email highlights',()=>{
   assert.doesNotMatch(html,/Risco de pessoa|Ação individual|Pessoa teste|Recomendação de qualidade/);
 });
 
+test('Keila executive charts use doughnut-style entry and exit composition',()=>{
+  assert.match(extensionSource,/flowChart\?Charts\.newPieChart\(\):Charts\.newBarChart\(\)/);
+  assert.match(extensionSource,/setOption\('pieHole',0\.62\)/);
+  assert.match(extensionSource,/setChartType\(p\.productionFlow\?Charts\.ChartType\.PIE:Charts\.ChartType\.BAR\)/);
+  assert.match(extensionSource,/setOption\('pieSliceText',p\.productionFlow\?'percentage':'none'\)/);
+});
+
+test('executive email shows proportional entry and exit composition for Keila flow',()=>{
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(extensionSource,context);
+  const html=context.arquemEmailHtmlExecutivo_({
+    title:'Fluxo Produção',from:'2026-12-01',to:'2026-12-07',
+    productionFlow:{entered:8,exited:2}
+  });
+  assert.match(html,/Composição das movimentações/);
+  assert.match(html,/Entradas: 8 \(80\.0%\)/);
+  assert.match(html,/Saídas: 2 \(20\.0%\)/);
+  assert.match(html,/Saldo: 6/);
+});
+
 test('Keila executive KPIs report only entries, exits, balance and period',()=>{
   const context={};
   vm.createContext(context);
