@@ -41,7 +41,7 @@ export function validateReportTemplateManifest(
     fail("templateVersion diferente da versão solicitada.");
   if (!isRecord(value.brand) || !boundedString(value.brand.name, 80) ||
       !boundedString(value.brand.fontFamily, 100) ||
-      !Number.isFinite(value.brand.spacingUnit) || Number(value.brand.spacingUnit) < 1 ||
+      !Number.isFinite(Number(value.brand.spacingUnit)) || Number(value.brand.spacingUnit) < 1 ||
       Number(value.brand.spacingUnit) > 32) fail("bloco brand inválido.");
   const colors = value.brand.colors;
   if (!isRecord(colors) || !["primary", "secondary", "accent", "background", "text"]
@@ -54,7 +54,7 @@ export function validateReportTemplateManifest(
   const seen = new Set<string>();
   for (const asset of value.assets) {
     if (!isRecord(asset) || !safeObjectPath(asset.path) ||
-        !["image/png", "image/jpeg", "image/svg+xml"].includes(String(asset.contentType)))
+        !["image/png", "image/jpeg", "image/svg+xml", "text/html", "text/css"].includes(String(asset.contentType)))
       fail("ativo inválido.");
     if (seen.has(asset.path)) fail("caminho de ativo duplicado.");
     seen.add(asset.path);
