@@ -124,3 +124,16 @@ O shell HTML de revisão foi refinado para uma apresentação executiva mais lim
 **Escopo desta alteração:** somente o HTML candidato em `docs/relatorios/templates-v2-review/email/`. Nenhuma alteração foi feita no fluxo de envio, no renderer de produção, nos destinatários, nos agendamentos ou nos anexos. O marcador `{{REPORT_CONTENT}}` continua exigindo conteúdo já escapado e sanitizado pelo renderer.
 
 **Validação pendente:** renderização em Gmail e Outlook, teste com conteúdo sintético identificado como não operacional e inspeção visual em desktop/mobile. Não houve envio de e-mail nem publicação do template.
+
+
+### Ajuste responsivo do e-mail — 15/12/2026
+
+O shell e a prévia sintética receberam regras para telas estreitas:
+- cards de indicadores passam a ocupar uma coluna em viewport de até 600 px;
+- cabeçalho reorganiza marca e título verticalmente;
+- margens internas são reduzidas para preservar a área útil;
+- o layout de desktop e o fallback de tabelas para Outlook permanecem definidos.
+
+Verificação estática do shell e da prévia: **10/10 itens** (media query mobile, classes de empilhamento, quatro cards marcados, conteúdo sintético identificado, marcadores preenchidos, ausência de scripts e de ativos externos).
+
+**Limite:** a inspeção visual em navegador não foi concluída nesta etapa. A sessão de navegador automatizada não iniciou porque o saldo da ferramenta de navegação está zerado. Portanto, não declarar compatibilidade visual confirmada em Gmail/Outlook. A próxima validação deve abrir a prévia em Gmail/Outlook ou em navegador com viewport desktop e mobile.
