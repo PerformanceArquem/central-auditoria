@@ -47,10 +47,10 @@ exits = [1085, 1102, 1137, 1176]
 balances = [35, 48, 43, 72]
 areas = [("Produção", 749), ("Suporte", 312), ("Outros", 187)]
 kpis = [
-    ("ENTRADAS", "1.248", "+8,2%", "vs. período anterior", ">"),
-    ("SAÍDAS", "1.176", "+6,1%", "vs. período anterior", "<"),
-    ("SALDO DO PERÍODO", "72", "+20,0%", "vs. período anterior", "="),
-    ("TEMPO MÉDIO DE PERMANÊNCIA", "4,8 dias", "-0,6 dia", "vs. período anterior", "T"),
+    ("ENTRADAS", "1.248", "+8,2%", "vs. período anterior", ""),
+    ("SAÍDAS", "1.176", "+6,1%", "vs. período anterior", ""),
+    ("SALDO DO PERÍODO", "72", "+20,0%", "vs. período anterior", ""),
+    ("TEMPO MÉDIO DE PERMANÊNCIA", "4,8 dias", "-0,6 dia", "vs. período anterior", ""),
 ]
 analysis = (
     "O período demonstrativo apresentou 1.248 entradas e 1.176 saídas, "
@@ -91,9 +91,9 @@ styles.add(ParagraphStyle(name="Footer", parent=styles["Normal"], fontName="Helv
     fontSize=8, leading=10, textColor=WHITE))
 
 class DonutFlowable(Flowable):
-    def __init__(self, values, labels, center, width=88*mm, height=47*mm):
+    def __init__(self, values, labels, center, center_label, width=88*mm, height=47*mm):
         super().__init__(); self.values=values; self.labels=labels; self.center=center
-        self.width=width; self.height=height
+        self.center_label=center_label; self.width=width; self.height=height
     def draw(self):
         d=Drawing(self.width,self.height)
         pie=Pie(); pie.x=1; pie.y=6; pie.width=32*mm; pie.height=32*mm
@@ -106,8 +106,8 @@ class DonutFlowable(Flowable):
         d.add(Circle(17*mm,22*mm,7*mm,fillColor=WHITE,strokeColor=WHITE))
         d.add(String(17*mm,22*mm,self.center,textAnchor="middle",fontName="Helvetica-Bold",
                      fontSize=11,fillColor=NAVY))
-        d.add(String(17*mm,16*mm,"Entradas",textAnchor="middle",fontName="Helvetica",
-                     fontSize=6.5,fillColor=NAVY))
+        d.add(String(17*mm,16*mm,self.center_label,textAnchor="middle",fontName="Helvetica",
+                     fontSize=5.8,fillColor=NAVY))
         label_x=35*mm
         value_x=self.width-2*mm
         y=self.height-12
@@ -125,7 +125,7 @@ class TrendFlowable(Flowable):
         super().__init__(); self.width=width; self.height=height
     def draw(self):
         d=Drawing(self.width,self.height)
-        chart=VerticalBarChart(); chart.x=12; chart.y=8; chart.width=self.width-20; chart.height=self.height-20
+        chart=VerticalBarChart(); chart.x=12; chart.y=12; chart.width=self.width-20; chart.height=self.height-30
         chart.data=[entries,exits]; chart.categoryAxis.categoryNames=months
         chart.categoryAxis.labels.fontName="Helvetica"; chart.categoryAxis.labels.fontSize=7
         chart.valueAxis.valueMin=0; chart.valueAxis.valueMax=1400; chart.valueAxis.valueStep=350
@@ -139,8 +139,11 @@ class TrendFlowable(Flowable):
         saldo_text = "Saldo mensal: " + "  |  ".join(
             f"{mes}: {valor}" for mes, valor in zip(months, balances)
         )
-        d.add(String(12, 1, saldo_text, fontName="Helvetica-Bold",
-                     fontSize=6.2, fillColor=GREEN))
+        d.add(String(12, self.height-7, "Entradas: azul   |   Saídas: ciano",
+                     fontName="Helvetica-Bold", fontSize=6.0, fillColor=NAVY))
+        d.add(String(self.width-2, self.height-7, "Saldo mensal: " + "  |  ".join(
+                     f"{mes}: {valor}" for mes, valor in zip(months, balances)),
+                     textAnchor="end", fontName="Helvetica-Bold", fontSize=5.6, fillColor=GREEN))
         d.drawOn(self.canv,0,0)
 
 def panel(title, body, width):
@@ -188,10 +191,10 @@ story=[]
 # KPI cards row
 cards=[]
 for label,value,delta,caption,icon in kpis:
-    cell=Table([[Paragraph(icon,ParagraphStyle("ic"+label,fontName="Helvetica-Bold",fontSize=17,textColor=WHITE,alignment=TA_CENTER))],
-                [Paragraph(label,styles["CardLabel"])],[Paragraph(value,styles["CardValue"])],
+    cell=Table([[Paragraph(label,styles["CardLabel"])],
+                [Paragraph(value,styles["CardValue"])],
                 [Paragraph(f"▲ {delta} {caption}",styles["CardDelta"])]],
-               colWidths=[(PAGE[0]-30*mm)/4],rowHeights=[9*mm,6*mm,10*mm,6*mm])
+               colWidths=[(PAGE[0]-30*mm)/4],rowHeights=[7*mm,12*mm,7*mm])
     cell.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,-1),LIGHT_BLUE),("BOX",(0,0),(-1,-1),0.5,GRID),
         ("LINEBEFORE",(0,0),(0,-1),2.5,CYAN),("VALIGN",(0,0),(-1,-1),"MIDDLE"),
         ("LEFTPADDING",(0,0),(-1,-1),5),("RIGHTPADDING",(0,0),(-1,-1),4)]))
@@ -216,9 +219,9 @@ def panel_cell(title, flowable, width):
     return [h,b]
 w_total=PAGE[0]-22*mm
 w1,w2,w3=w_total*.29,w_total*.43,w_total*.28
-p1=panel_cell("PARTICIPAÇÃO NO PERÍODO",DonutFlowable([1248,1176],["Entradas","Saídas"],"1.248",w1-3*mm,48*mm),w1)
+p1=panel_cell("PARTICIPAÇÃO NO PERÍODO",DonutFlowable([1248,1176],["Entradas","Saídas"],"2.424","Movimentações",w1-3*mm,48*mm),w1)
 p2=panel_cell("EVOLUÇÃO DO PERÍODO",TrendFlowable(w2-3*mm,48*mm),w2)
-p3=panel_cell("POR ÁREA",DonutFlowable([749,312,187],["Produção","Suporte","Outros"],"1.248",w3-3*mm,48*mm),w3)
+p3=panel_cell("POR ÁREA",DonutFlowable([749,312,187],["Produção","Suporte","Outros"],"1.248","Demandas",w3-3*mm,48*mm),w3)
 # Nested 2-row table in each cell
 def stack(parts): return Table([[parts[0]],[parts[1]]],colWidths=[parts[0]._argW[0]],style=TableStyle([("LEFTPADDING",(0,0),(-1,-1),0),("RIGHTPADDING",(0,0),(-1,-1),0),("TOPPADDING",(0,0),(-1,-1),0),("BOTTOMPADDING",(0,0),(-1,-1),0)]))
 charts=Table([[stack(p1),stack(p2),stack(p3)]],colWidths=[w1,w2,w3])
