@@ -86,3 +86,6 @@ Verificações estáticas após a alteração:
 - noOperationalData: OK
 
 **Limite:** verificações estáticas do código-fonte; o gerador ainda precisa ser executado e os arquivos resultantes inspecionados visualmente. Não houve publicação, envio ou uso de dados operacionais.
+
+
+Complemento da correção: o título do gráfico Excel foi ajustado para “Evolução mensal — entradas e saídas” e o eixo vertical passou a indicar “Quantidade de eventos”. A checagem estática anterior identificou que esse título ainda não havia sido alterado; a correção foi aplicada em seguida.
