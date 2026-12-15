@@ -130,18 +130,13 @@ class TrendFlowable(Flowable):
         chart.groupSpacing=8; chart.barWidth=10
         chart.valueAxis.strokeColor=GRID; chart.categoryAxis.strokeColor=GRID
         d.add(chart)
-        # Linha de saldo sobreposta com marcadores verdes e rótulos.
-        maxv=max(balances); base_y=12; top_y=self.height-15
-        points=[]
-        for i,v in enumerate(balances):
-            x=25+i*(self.width-45)/3
-            y=base_y+(v/maxv)*(top_y-base_y)*0.32
-            points.append((x,y))
-        for a,b in zip(points,points[1:]):
-            d.add(Line(a[0],a[1],b[0],b[1],strokeColor=GREEN,strokeWidth=2))
-        for (x,y),v in zip(points,balances):
-            d.add(Circle(x,y,2.5,fillColor=GREEN,strokeColor=WHITE,strokeWidth=1))
-            d.add(String(x,y+5,str(v),textAnchor="middle",fontName="Helvetica-Bold",fontSize=7,fillColor=GREEN))
+        # O saldo não é sobreposto às barras: usa escala própria e não deve
+        # parecer comparável ao volume de entradas/saídas.
+        saldo_text = "Saldo mensal: " + "  |  ".join(
+            f"{mes}: {valor}" for mes, valor in zip(months, balances)
+        )
+        d.add(String(12, 1, saldo_text, fontName="Helvetica-Bold",
+                     fontSize=6.2, fillColor=GREEN))
         d.drawOn(self.canv,0,0)
 
 def panel(title, body, width):
@@ -270,7 +265,7 @@ for i,(label,value,delta,caption,icon) in enumerate(kpis):
     ws.merge_cells(start_row=8,start_column=col,end_row=8,end_column=col+2)
     ws.cell(8,col,f"{delta} {caption}"); ws.cell(8,col).font=Font(bold=True,color="079B62",size=9); fill(ws.cell(8,col),"E7F2FA")
 # Trend source data
-ws["A11"]="Mês"; ws["B11"]="Entradas"; ws["C11"]="Saídas"; ws["D11"]="Saldo"
+ws["A11"]="Mês"; ws["B11"]="Entradas"; ws["C11"]="Saídas"; ws["D11"]="Saldo (diferença)"
 for cell in ws[11][:4]: fill(cell,blue); cell.font=Font(bold=True,color="FFFFFF")
 for idx,m in enumerate(months,12):
     ws.cell(idx,1,m); ws.cell(idx,2,entries[idx-12]); ws.cell(idx,3,exits[idx-12]); ws.cell(idx,4,balances[idx-12])
@@ -282,6 +277,7 @@ bar=BarChart(); bar.type="col"; bar.style=10; bar.title="Evolução mensal"; bar
 bar.add_data(Reference(ws,min_col=2,max_col=3,min_row=11,max_row=15),titles_from_data=True)
 bar.set_categories(Reference(ws,min_col=1,min_row=12,max_row=15)); bar.height=7; bar.width=13
 ws.add_chart(bar,"A17")
+ws.merge_cells("A16:D16"); ws["A16"]="O gráfico compara volumes de entradas e saídas; saldo mensal aparece separado na coluna D."; ws["A16"].font=Font(italic=True,color="079B62",size=9)
 # Explicit two-category share data in dedicated source cells
 ws["I11"]="Tipo"; ws["J11"]="Quantidade"; ws["I12"]="Entradas"; ws["J12"]=1248; ws["I13"]="Saídas"; ws["J13"]=1176
 donut= DoughnutChart(); donut.title="Participação no período"; donut.add_data(Reference(ws,min_col=10,min_row=11,max_row=13),titles_from_data=True)
