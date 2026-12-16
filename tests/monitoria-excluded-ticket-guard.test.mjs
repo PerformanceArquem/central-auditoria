@@ -45,6 +45,7 @@ test('sincronizacao reconhece flags explicitas de exclusao sem apagar historico'
  assert.match(incremental,/movidesk_action_deleted/);
  assert.match(recent,/r\.isDeleted,r\.deleted/);
  assert.match(recent,/is_valid:false/);
+ assert.match(recent,/String\(a\.id\?\?index\)/);
  assert.doesNotMatch(incremental,/method:\s*['"]DELETE['"]/);
  assert.doesNotMatch(recent,/method:\s*['"]DELETE['"]/);
 });
