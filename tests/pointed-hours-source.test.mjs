@@ -35,3 +35,20 @@ test('report source must never prefer accountedTime over workTime',()=>{
  assert.match(code,/append\(p\.workTime,/);
  assert.doesNotMatch(code,/append\(p\.accountedTime,/);
 });
+
+test('recent reconciliation persists only appointments inside the requested date window',()=>{
+ const code=source('supabase/functions/movidesk-recent-appointments/index.ts');
+ assert.match(code,/function extract\(t:Record<string,unknown>,periodStart:string,periodEnd:string\)/);
+ assert.match(code,/when<periodStart\|\|when>=periodEnd/);
+ assert.match(code,/save\(full,c\.claimed_start,c\.claimed_end\)/);
+});
+
+test('incremental checkpoint advances completed pages without moving its window into the future',()=>{
+ const sql=source('ops/sql/homologacao_audit_incremental_finish_window.sql');
+ assert.match(sql,/p_count < 5/);
+ assert.match(sql,/window_seconds/);
+ assert.match(sql,/s\.window_end < v_now/);
+ assert.match(sql,/LEAST\(/);
+ assert.match(sql,/next_offset = CASE[\s\S]*?WHEN p_success AND p_count < 5 THEN 0[\s\S]*?s\.next_offset \+ p_count/);
+ assert.match(sql,/SECURITY INVOKER/);
+});

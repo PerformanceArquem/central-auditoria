@@ -47,13 +47,15 @@ async function isAdmin(req:Request){
  const users=await db('audit_users?user_id=eq.'+encodeURIComponent(u.id)+'&role=eq.admin&is_active=eq.true&select=user_id&limit=1');
  return Array.isArray(users)&&users.length===1;
 }
-function extract(t:Record<string,unknown>){
+function extract(t:Record<string,unknown>,periodStart:string,periodEnd:string){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<actions.length;ai++){
   const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
-   if(!minutes||minutes>525600||!when)return;
+   // A busca identifica chamados com apontamentos no período, mas o detalhe do chamado
+   // contém também apontamentos antigos/novos. Persistir somente [periodStart, periodEnd).
+   if(!minutes||minutes>525600||!when||when<periodStart||when>=periodEnd)return;
    out.push({appointment_key:id+':'+key,ticket_id:id,collaborator_name:name(person)||name(t.owner)||'Não informado',
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
     appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
@@ -72,9 +74,9 @@ async function list(start:string,end:string,offset:number){
  if(!Array.isArray(items))throw Error('Resposta inesperada da pesquisa Movidesk');
  return items as Record<string,unknown>[];
 }
-async function save(t:Record<string,unknown>){
+async function save(t:Record<string,unknown>,periodStart:string,periodEnd:string){
  const id=String(t.id??'');if(!/^\d+$/.test(id))throw Error('ID invalido');
- const now=new Date().toISOString(),rows=extract(t);
+ const now=new Date().toISOString(),rows=extract(t,periodStart,periodEnd);
  await db('audit_direct_tickets?on_conflict=ticket_id','POST',[{ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now}]);
  if(rows.length)await db('audit_direct_appointments?on_conflict=appointment_key','POST',rows);
@@ -108,7 +110,7 @@ Deno.serve(async(req:Request)=>{
    for(const row of rows){
     const id=String(row.id??'');if(!/^\d+$/.test(id))throw Error('ID de chamado invalido');
     const full=await movidesk({id});if(!full||String(full.id??'')!==id)throw Error('Detalhe invalido '+id);
-    appts+=await save(full);
+    appts+=await save(full,c.claimed_start,c.claimed_end);
    }
    const complete=rows.length<10;
    const finished=await rpc('audit_recent_finish',{p_token:c.claimed_token,p_count:rows.length,p_complete:complete,p_error:null});
