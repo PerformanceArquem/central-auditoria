@@ -583,6 +583,19 @@ function arquemExecActionRows_(p) {
       x.action,x.priority,x.owner,x.dueDate,x.status,x.evidence,x.expectedResult,x.notes
     ].map(v=>v==null?'':String(v)))];
 }
+
+/** Resumo do e-mail derivado das mesmas projeções e fontes dos anexos. */
+function arquemExecEmailSummary_(p) {
+  const riskRows=arquemExecRiskRows_(p).slice(1);
+  const actionRows=arquemExecActionRows_(p).slice(1);
+  const recommendations=Array.isArray(p.recommendations)?p.recommendations:[];
+  return {
+    distribution:arquemExecDistribution_(p),
+    risks:riskRows.slice(0,5), riskTotal:riskRows.length,
+    actions:actionRows.slice(0,5), actionTotal:actionRows.length,
+    recommendations:recommendations.slice(0,5), recommendationTotal:recommendations.length
+  };
+}
 function arquemAddExecutivePdfOverview_(body,p) {
   const v2=arquemReportTemplateStylesV2_(p);
   const navy=v2?v2.pdf.titleColor:'#082B55', blue=v2?v2.pdf.headingColor:'#124A83';
@@ -1161,24 +1174,45 @@ function arquemEmailHtmlExecutivo_(packet, links) {
       ' &nbsp; | &nbsp; Saídas: '+esc(exited)+' ('+exitPct.toFixed(1)+'%)'+
       ' &nbsp; | &nbsp; Saldo: '+esc(entered-exited)+'</p>';
   }
-  const highlights=[];
+  const summary=arquemExecEmailSummary_(p), highlights=[];
   if(p.productionFlow){
     highlights.push('Entradas no período: '+esc(p.productionFlow.entered));
     highlights.push('Saídas no período: '+esc(p.productionFlow.exited));
   }
-  (Array.isArray(p.riskMatrix)?p.riskMatrix:[]).slice(0,5).forEach(function(x){
-    const label=String(x.risk||'Risco registrado');
-    const level=x.level?' (nível: '+String(x.level)+')':'';
-    highlights.push('Risco identificado: '+esc(label+level));
+  summary.risks.forEach(function(row){
+    const details=[row[3]?'nível: '+row[3]:'',row[4]?'evidência: '+row[4]:'',
+      row[6]?'responsável: '+row[6]:'',row[7]?'prazo: '+row[7]:''].filter(Boolean).join(' | ');
+    highlights.push('Risco identificado: '+esc(String(row[0]||'Risco registrado')+
+      (details?' — '+details:'')));
   });
-  (Array.isArray(p.actionPlan)?p.actionPlan:[]).slice(0,5).forEach(function(x){
-    const details=[x.owner?'responsável: '+x.owner:'',x.dueDate?'prazo: '+x.dueDate:'']
-      .filter(Boolean).join(' | ');
-    highlights.push('Ação: '+esc(String(x.action||'Ação registrada')+(details?' — '+details:'')));
+  summary.actions.forEach(function(row){
+    const details=[row[1]?'prioridade: '+row[1]:'',row[2]?'responsável: '+row[2]:'',
+      row[3]?'prazo: '+row[3]:'',row[4]?'status: '+row[4]:'',
+      row[5]?'evidência: '+row[5]:''].filter(Boolean).join(' | ');
+    highlights.push('Ação: '+esc(String(row[0]||'Ação registrada')+(details?' — '+details:'')));
   });
-  (Array.isArray(p.recommendations)?p.recommendations:[]).slice(0,5).forEach(function(x){
+  summary.recommendations.forEach(function(x){
     highlights.push('Recomendação: '+esc(x.text||x));
   });
+  const summaryNotes=[];
+  if(summary.riskTotal>summary.risks.length)summaryNotes.push('Riscos: '+summary.risks.length+' de '+summary.riskTotal);
+  if(summary.actionTotal>summary.actions.length)summaryNotes.push('Ações: '+summary.actions.length+' de '+summary.actionTotal);
+  if(summary.recommendationTotal>summary.recommendations.length)
+    summaryNotes.push('Recomendações: '+summary.recommendations.length+' de '+summary.recommendationTotal);
+  const summaryNote=summaryNotes.length?
+    '<p style="font-size:11px;color:#52677D">Resumo do e-mail: '+esc(summaryNotes.join(' | '))+
+    '. O detalhamento integral está nos anexos PDF e Excel.</p>':'';
+  let distributionHtml='';
+  if(summary.distribution.kind!=='none' && summary.distribution.kind!=='flow'){
+    const rows=summary.distribution.rows;
+    distributionHtml='<h3 style="color:'+blue+'">'+esc(summary.distribution.title)+'</h3>'+
+      '<table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse">'+
+      rows.map(function(row,index){
+        return '<tr>'+row.map(function(value){return '<td style="border:1px solid #DCE4ED;background:'+
+          (index===0?navy:'#FFFFFF')+';color:'+(index===0?'#FFFFFF':(v2?v2.email.textColor:'#26384A'))+
+          ';font:12px '+font+'">'+esc(value)+'</td>';}).join('')+'</tr>';
+      }).join('')+'</table>';
+  }
   const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
     highlights.map(x=>'<li style="padding:3px 0">'+x+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
@@ -1203,7 +1237,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
     '<tr><td style="padding:8px 24px 18px;color:'+(v2?v2.email.textColor:'#26384A')+';font:14px/1.55 '+font+'">'+flowHtml+
-    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+'</td></tr>'+
+    distributionHtml+'<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+summaryNote+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px '+font+'">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
     '</table></body></html>';
