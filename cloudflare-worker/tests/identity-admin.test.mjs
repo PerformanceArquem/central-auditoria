@@ -18,11 +18,13 @@ function makeDb({ changes = [1, 1, 0], rows = [] } = {}) {
     prepared,
     prepare(sql) {
       return {
+        sql,
         bind(...args) {
           const statement = { sql, args, async all() { return { results: rows }; } };
           prepared.push(statement);
           return statement;
         },
+        async all() { return { results: rows }; },
       };
     },
     async batch(statements) {
@@ -35,10 +37,10 @@ function env(db = makeDb()) { return { DB: db }; }
 
 test("link exige admin e não permite auto-vínculo", async () => {
   assert.equal((await linkIdentity(env(), manager, {
-    targetUserId: target, issuer: "https://team.example", subject: "u1",
+    targetUserId: target, issuer: "https://team.example", subject: "u1", reason: "Validação",
   })).error, "admin_required");
   assert.equal((await linkIdentity(env(), admin, {
-    targetUserId: admin.userId, issuer: "https://team.example", subject: "u1",
+    targetUserId: admin.userId, issuer: "https://team.example", subject: "u1", reason: "Validação",
   })).error, "self_identity_management_forbidden");
 });
 
@@ -56,7 +58,7 @@ test("link cria vínculo apenas para usuário interno existente e registra event
 
 test("link rejeita issuer não HTTPS", async () => {
   const result = await linkIdentity(env(), admin, {
-    targetUserId: target, issuer: "http://team.example", subject: "uuid-1",
+    targetUserId: target, issuer: "http://team.example", subject: "uuid-1", reason: "Validação",
   });
   assert.equal(result.error, "invalid_identity_issuer");
 });
