@@ -26,11 +26,21 @@ import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml,type ReceiptCo
 // NUNCA colocar credenciais no HTML. Nenhum disparo automático sem flags explícitas.
 type R = Record<string, unknown>;
 const E = (k: string) => Deno.env.get(k)?.trim() || '';
+const adminKey=()=>{try{const v=JSON.parse(E('SUPABASE_SECRET_KEYS')||'{}').default;if(typeof v==='string'&&v.trim())return v.trim();}catch{}return E('SUPABASE_SECRET_KEY')||E('SUPABASE_SERVICE_ROLE_KEY');};
+const adminHeaders=(key:string,extra:Record<string,string>={})=>({apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),...extra});
 const TZ = 'America/Sao_Paulo';
 const RELEASE_ID = 'report-calendar-20261110';
 const DIRECTION_RECIPIENT_ID = '1b8168c6-bec0-4f6d-a3f9-feaec63ed147';
 const DIRECTION_EMAIL = 'canestraro@arquem.com.br';
 const FIRST_MONTHLY_RUN = '2026-12-01';
+// Destinatários individuais que recebem o relatório no corpo do e-mail, sem arquivos PDF/XLSX.
+const ATTACHMENTLESS_RECIPIENT_EMAILS = new Set([
+  'performance@arquem.com.br',
+  'sucessocliente@arquem.com.br',
+  'qa@arquem.com.br',
+  'implantacao@arquem.com.br',
+  'treinamento@arquem.com.br'
+]);
 type ReportKind = 'daily' | 'weekly' | 'monthly' | 'annual';
 type ScheduledReport = { r:R; kind:ReportKind; from:string; to:string; includeDecember?:boolean };
 const REPORT_LABEL:Record<ReportKind,string> = {daily:'Diário',weekly:'Semanal',monthly:'Mensal',annual:'Anual'};
@@ -87,11 +97,10 @@ const validUrl = () => {
 };
 async function db(path: string, init: RequestInit = {}): Promise<any> {
   const url = E('SUPABASE_URL').replace(/\/$/, '');
-  const key = E('SUPABASE_SERVICE_ROLE_KEY');
+  const key = adminKey();
   if (!url || !key) throw new Error('Secrets Supabase incompletos');
   const res = await fetch(`${url}/rest/v1/${path}`, {
-    ...init, headers: { apikey: key, Authorization: `Bearer ${key}`,
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+    ...init, headers: adminHeaders(key, { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers }),
     signal: AbortSignal.timeout(20000)
   });
   const body = await res.text();
@@ -611,9 +620,9 @@ async function recipientList() {
       const current=await db('audit_users?select=user_id&user_id=eq.'+encodeURIComponent(uid)+'&is_active=eq.true&limit=1');
       if(!current.length)return null;
       const base=E('SUPABASE_URL').replace(/\/$/,'');
-      const key=E('SUPABASE_SERVICE_ROLE_KEY');
+      const key=adminKey();
       const auth=await fetch(base+'/auth/v1/admin/users/'+encodeURIComponent(uid),{
-        headers:{apikey:key,Authorization:'Bearer '+key},
+        headers:adminHeaders(key),
         signal:AbortSignal.timeout(12000)
       });
       if(!auth.ok)return null;
@@ -943,7 +952,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
  const clientNames=new Map(clients.map(x=>[String(x.ticket_id),String(x.client_name||'')]));
  return {
    schema:'arquem-mail-v1',
-   visualVersion:'arquem-visual-v1', emailHtmlVersion:'arquem-email-html-v2',
+   visualVersion:'arquem-visual-v1',
    forecastPolicy:FORECAST_POLICY,
    recipientConfigUpdatedAt:String(rec.updated_at||''),
    recipientId:String(rec.id),reportKind:kind,
@@ -1071,7 +1080,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanSubject=corporateCopy(subject);
   let cleanText=corporateCopy(text);
   const templateEnabled = E('REPORT_TEMPLATE_V2_ENABLED') === 'true';
-  // O gate é server-side; desligado, mantém exatamente o HTML e packet legados.
+  // O gate é server-side; desligado, mantém o HTML e packet legados.
   // Quando ligado, manifesto e shell privados são validados antes de qualquer envio.
   let resolvedRequest: { enabled: boolean; context?: import("./report-template-provider.ts").ReportTemplateContext } | undefined;
   if (templateEnabled && reportData) {
@@ -1101,7 +1110,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
     const actionPlanText = typeof actionPlanValue === 'string'
       ? actionPlanValue
       : Array.isArray(actionPlanValue)
-        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\\n')
+        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\n')
         : '';
     const periodFrom = String(reportData?.from || '');
     const periodTo = String(reportData?.to || '');
@@ -1123,9 +1132,11 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData;
+  // Anexos opcionais apenas para os cinco destinatários individuais definidos acima.
+  const attachmentlessRecipient = ATTACHMENTLESS_RECIPIENT_EMAILS.has(norm(email));
+  if(cleanReportData && !attachmentlessRecipient && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
+    throw new Error('Envio bloqueado: PDF e Excel obrigatórios para este destinatário; habilite e valide os anexos no servidor.');
+  const withAttachments=!!cleanReportData && !attachmentlessRecipient;
   const endpoint=validUrl();
   if(withAttachments) {
     // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
@@ -1812,7 +1823,7 @@ async function prepareReports() {
       '&select=dispatch_key,reconciliation_success_at,expires_at,report_data&limit=1');
     if(t.r.report_sections==null && existing.length && Date.parse(String(existing[0].reconciliation_success_at))===Date.parse(String(coverage.lastSuccess)) &&
       Date.parse(String(existing[0].expires_at))>Date.now()+5*60000 &&
-      Array.isArray(existing[0].report_data?.forecastVariances)&&existing[0].report_data?.visualVersion==='arquem-visual-v1'&&existing[0].report_data?.emailHtmlVersion==='arquem-email-html-v2'&&existing[0].report_data?.forecastPolicy===FORECAST_POLICY&&existing[0].report_data?.recipientConfigUpdatedAt===String(t.r.updated_at||'')){
+      Array.isArray(existing[0].report_data?.forecastVariances)&&existing[0].report_data?.visualVersion==='arquem-visual-v1'&&existing[0].report_data?.forecastPolicy===FORECAST_POLICY&&existing[0].report_data?.recipientConfigUpdatedAt===String(t.r.updated_at||'')){
       results.push({key,skipped:'Conteudo ja preparado'});continue;
     }
     if(results.filter(x=>x.status==='prepared').length>=2)break;
@@ -1857,7 +1868,7 @@ async function cachedReport(t:ScheduledReport) {
   const rows=await db('audit_email_prepared_reports?dispatch_key=eq.'+encodeURIComponent(key)+
     '&status=eq.ready&select=subject,body_text,body_html,report_data,reconciliation_success_at,expires_at&limit=1');
   if(!rows.length||Date.parse(String(rows[0].expires_at))<=Date.now()||
-    rows[0].report_data?.visualVersion!=='arquem-visual-v1' || rows[0].report_data?.emailHtmlVersion!=='arquem-email-html-v2' || rows[0].report_data?.forecastPolicy!==FORECAST_POLICY || rows[0].report_data?.recipientConfigUpdatedAt!==String(t.r.updated_at||'') ||
+    rows[0].report_data?.visualVersion!=='arquem-visual-v1' || rows[0].report_data?.forecastPolicy!==FORECAST_POLICY || rows[0].report_data?.recipientConfigUpdatedAt!==String(t.r.updated_at||'') ||
     !Array.isArray(rows[0].report_data?.forecastVariances) ||
     !Number.isFinite(Number(rows[0].report_data?.metrics?.targetGapMinutes)) ||
     !Array.isArray(rows[0].report_data?.extraordinary))return null;
@@ -2673,6 +2684,17 @@ async function handleRequest(req: Request): Promise<Response> {
   try { payload = await req.json(); } catch { return json({ error: 'JSON invalido' }, 400); }
   try {
     const action = String(payload.action || '');
+    if(['triage_manual_recipients','triage_manual_preview','triage_manual_send'].includes(action)){
+      if(!await isAdmin(req))return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
+      const secret=E('REPORT_CRON_SECRET');
+      if(!secret)return json({ok:false,error:'Envio manual da triagem indisponível.'},503);
+      const result=await fetch(E('SUPABASE_URL').replace(/\/$/,'')+'/functions/v1/intelligence-triage-report',{
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:req.headers.get('authorization')||'','x-report-secret':secret},
+        body:JSON.stringify({action,ids:payload.ids,to:payload.to,cc:payload.cc,snapshotId:payload.snapshotId}),
+        signal:AbortSignal.timeout(120000)
+      });
+      return json(await result.json(),result.status);
+    }
     if(action==='failed_report_review'||action==='failed_report_send'||action==='comparison_preview'){
       // The existing server-only scheduler credential already authorizes official
       // deliveries. Keep browser access under the existing active-admin session.
