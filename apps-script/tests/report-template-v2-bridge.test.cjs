@@ -176,6 +176,11 @@ test("PDF executive overview applies v2 colors and font through mocked document 
     appendTable: (rows) => ({
       getCell: (row, col) => ({
         setBackgroundColor: (v) => calls.push(["cell", row, col, "background", v]),
+        setPaddingTop: (v) => calls.push(["cell", row, col, "paddingTop", v]),
+        setPaddingBottom: (v) => calls.push(["cell", row, col, "paddingBottom", v]),
+        setPaddingLeft: (v) => calls.push(["cell", row, col, "paddingLeft", v]),
+        setPaddingRight: (v) => calls.push(["cell", row, col, "paddingRight", v]),
+        setAttributes: (v) => calls.push(["cell", row, col, "attributes", v]),
         editAsText: () => chain("cell-" + row + "-" + col),
         setVerticalAlignment: (v) => calls.push(["cell", row, col, "vertical", v])
       })
@@ -346,6 +351,9 @@ test("workbook legacy mode is a no-op and PDF table styling keeps legacy fallbac
       getNumCells: () => 1,
       getCell: () => ({
         setBackgroundColor: (value) => backgrounds.push(value),
+        setPaddingTop() { return this; }, setPaddingBottom() { return this; },
+        setPaddingLeft() { return this; }, setPaddingRight() { return this; },
+        setAttributes() { return this; },
         editAsText: () => ({
           setFontSize() { return this; },
           setForegroundColor() { return this; },
@@ -374,6 +382,9 @@ test("PDF and Excel row stripes remain visible with the real white manifest back
     getNumRows: () => 3,
     getRow: (r) => ({ getNumCells: () => 1, getCell: () => ({
       setBackgroundColor: (v) => pdfBackgrounds.push(v),
+      setPaddingTop() { return this; }, setPaddingBottom() { return this; },
+      setPaddingLeft() { return this; }, setPaddingRight() { return this; },
+      setAttributes() { return this; },
       editAsText: () => ({ setFontSize() { return this; }, setFontFamily() { return this; },
         setForegroundColor() { return this; }, setBold() { return this; } })
     }) })
@@ -657,4 +668,42 @@ test("email attachment links allow HTTPS only, escape attributes and omit absent
   assert.doesNotMatch(quoted, /Abrir PDF/);
   const absent = runtime.arquemEmailHtmlExecutivo_(packet, {});
   assert.doesNotMatch(absent, /Abrir PDF|Abrir Excel/);
+});
+
+
+test("V2 bridge carries detailed PDF page, cards, table and footer settings plus Excel sheet/format/chart settings", () => {
+  const styles = context.arquemReportTemplateStylesV2_({ templateTokensV2: {
+    brand: { colors: { background: "#FFFFFF" } },
+    pdf: {
+      pageSize: "A4", orientation: "landscape",
+      margins: { top: 94, right: 26, bottom: 48, left: 26 },
+      title: { size: 20, weight: "bold", color: "#082B55" },
+      sectionHeading: { size: 11, weight: "bold", color: "#124A83" },
+      body: { size: 9, color: "#26384A" },
+      indicatorCards: { columns: 4, gap: 8, borderRadius: 6, accentTopBorder: true, layout: "horizontal" },
+      tables: { headerFill: "#124A83", headerText: "#FFFFFF", alternateRows: true, grid: "#D9E2EC" },
+      footer: { includePageNumber: true, includePeriod: true, includeConfidentiality: true, actionPlanBand: true }
+    },
+    excel: {
+      titleFill: "#082B55", headerFill: "#124A83", alternateRowFill: "#F0F4FA",
+      accentFill: "#08A6B8", bodyFontColor: "#26384A", fontFamily: "Arial",
+      layout: {
+        sheetNames: ["Painel Executivo", "Indicadores", "Dados"],
+        title: { fill: "#082B55", fontColor: "#FFFFFF", fontSize: 16 },
+        sectionHeader: { fill: "#124A83", fontColor: "#FFFFFF", fontSize: 11 },
+        indicatorCards: { fill: "#FFFFFF", accent: "#08A6B8", columns: 4 },
+        tables: { headerFill: "#124A83", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true },
+        numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
+        charts: { preferred: ["column", "doughnut", "line"], showLegend: true }
+      }
+    }
+  }});
+  assert.equal(styles.pdf.layout.orientation, "landscape");
+  assert.equal(styles.pdf.layout.margins.top, 94);
+  assert.equal(styles.pdf.layout.indicatorCards.borderRadius, 6);
+  assert.equal(styles.pdf.layout.tables.grid, "#D9E2EC");
+  assert.equal(styles.pdf.layout.footer.actionPlanBand, true);
+  assert.deepEqual(Array.from(styles.excel.layout.sheetNames), ["Painel Executivo", "Indicadores", "Dados"]);
+  assert.equal(styles.excel.layout.numberFormats.date, "dd/mm/yyyy");
+  assert.equal(styles.excel.layout.charts.showLegend, true);
 });
