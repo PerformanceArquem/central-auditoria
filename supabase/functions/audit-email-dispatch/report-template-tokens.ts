@@ -47,7 +47,7 @@ function mixHex(base: string, tint: string, weight: number): string {
     const b = parseInt(tint.slice(offset, offset + 2), 16);
     return Math.round(a * (1 - weight) + b * weight).toString(16).padStart(2, "0");
   };
-  return "#" + channel(1) + channel(3) + channel(5);
+  return ("#" + channel(1) + channel(3) + channel(5)).toUpperCase();
 }
 
 export function buildReportTemplateTokens(
