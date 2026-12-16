@@ -612,6 +612,7 @@ test("PDF and XLSX export paths enforce their output formats and reject failed X
 test("email attachment links allow HTTPS only, escape attributes and omit absent links", () => {
   const runtime = {};
   vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
   vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
   const packet = { title: "Links & integridade", from: "2026-12-01", to: "2026-12-02" };
   const safe = runtime.arquemEmailHtmlExecutivo_(packet, {
