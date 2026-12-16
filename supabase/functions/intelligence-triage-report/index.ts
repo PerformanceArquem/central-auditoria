@@ -3,6 +3,7 @@ import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
 import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml} from '../_shared/read-receipts.ts';
 import config from '../../../config/intelligence-triage.json' with {type:'json'};
 import {classify,summarize} from './model.mjs';
+import {isScorableMovideskTicket} from '../_shared/movidesk-action-validity.ts';
 const env=(k:string)=>Deno.env.get(k)?.trim()||'';
 const json=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 async function db(path:string,method='GET',body?:unknown,prefer='return=representation'){
@@ -23,27 +24,27 @@ async function provider(action:string,payload:Record<string,unknown>={}){
 async function snapshot(){
  const reference=new Date(),all:Record<string,unknown>[]=[],ids=new Set();
  for(let offset=0;offset<=10000;offset+=100){
-  const page=await md({'$filter':"ownerTeam eq 'Inteligência' and serviceFirstLevel eq 'Triagem'",'$select':'id','$orderby':'id asc','$top':'100','$skip':String(offset)});
+  const page=await md({'$filter':"ownerTeam eq 'Inteligência' and serviceFirstLevel eq 'Triagem'",'$select':'id','$orderby':'id asc','includeDeletedItems':'true','$top':'100','$skip':String(offset)});
   if(!Array.isArray(page))throw Error('Listagem Movidesk inválida');
   for(const row of page){if(ids.has(String(row.id)))throw Error('Paginação Movidesk inconsistente');ids.add(String(row.id));}
   if(page.length<100)break;if(offset===10000)throw Error('Lista excede limite seguro');
  }
  // Consultar o detalhe atual e os históricos reais de todos os candidatos.
  const queue=[...ids];for(let off=0;off<queue.length;off+=3){
-  const details=await Promise.all(queue.slice(off,off+3).map(async id=>{const t=await md({id:String(id)});if(String(t.id)!==id)throw Error('Detalhe Movidesk inconsistente');return t;}));all.push(...details);
+  const details=await Promise.all(queue.slice(off,off+3).map(async id=>{const t=await md({id:String(id),includeDeletedItems:'true'});if(String(t.id)!==id)throw Error('Detalhe Movidesk inconsistente');return t;}));all.push(...details);
  }
- const items=all.map(t=>classify(t,reference.getTime())).filter(Boolean).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
+ const scorable=all.filter(isScorableMovideskTicket);const classified=scorable.map(t=>classify(t,reference.getTime()));const items=classified.filter((item):item is NonNullable<typeof item>=>item!=null).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:config.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(reference);
- const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API — estado e históricos consultados nesta execução',candidates:all.length,metrics:summarize(items),items};
+ const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API — estado e históricos consultados nesta execução',candidates:scorable.length,excludedDeleted:all.length-scorable.length,metrics:summarize(items),items};
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(report))))].map(x=>x.toString(16).padStart(2,'0')).join('');
  const [saved]=await db('audit_triage_snapshots','POST',{reference_date:day,report,sha256:hash});return {...report,snapshotId:saved.id,sha256:hash};
 }
 const esc=(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 async function send(report:any,prepared?:any){
  await assertEmailDeliveryEnabled(path=>db(path));
- const prior=await db('audit_triage_dispatches?reference_date=eq.'+report.date+'&select=email,status,gmail_id');
- if(config.recipients.every(rec=>prior.some(row=>row.email===rec.email&&row.status==='sent')))
-  return config.recipients.map(rec=>({email:rec.email,status:'already_sent',gmailId:prior.find(row=>row.email===rec.email).gmail_id}));
+ const prior:any[]=await db('audit_triage_dispatches?reference_date=eq.'+report.date+'&select=email,status,gmail_id');
+ if(config.recipients.every(rec=>prior.some((row:any)=>row.email===rec.email&&row.status==='sent')))
+  return config.recipients.map(rec=>({email:rec.email,status:'already_sent',gmailId:prior.find((row:any)=>row.email===rec.email).gmail_id}));
  const validation=prepared||await provider('triage_validate',{report});
  if(validation.rows!==report.items.length||!validation.pdfBytes||!validation.xlsxBytes||validation.sent!==false||validation.mailReady!==true)throw Error('Validação dos anexos/envio corporativo não confirmada');
  const {files:validatedFiles,...validationMetadata}=validation;

@@ -20,6 +20,7 @@ where not exists (select 1 from public.audit_reporting_excluded_ticket_ids e whe
 create or replace view public.audit_reporting_appointments
 with (security_invoker=true) as
 select a.* from public.audit_direct_appointments a
-where not exists (select 1 from public.audit_reporting_excluded_ticket_ids e where e.ticket_id=a.ticket_id::text);
+where a.is_valid is true
+  and not exists (select 1 from public.audit_reporting_excluded_ticket_ids e where e.ticket_id=a.ticket_id::text);
 revoke all on public.audit_reporting_excluded_ticket_ids, public.audit_reporting_tickets, public.audit_reporting_appointments from public, anon, authenticated;
 grant select on public.audit_reporting_excluded_ticket_ids, public.audit_reporting_tickets, public.audit_reporting_appointments to service_role;

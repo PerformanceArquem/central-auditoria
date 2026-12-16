@@ -1,6 +1,7 @@
 // Central de Auditoria — Movidesk incremental, piloto de produção controlado.
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
+import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
 const env=(name:string)=>Deno.env.get(name)?.trim()??"";
 const SUPA=env("SUPABASE_URL").replace(/\/$/,"");
 const ROLE=env("SUPABASE_SERVICE_ROLE_KEY");
@@ -42,10 +43,11 @@ function appointments(ticket:Record<string,unknown>){
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
+  const deleted=!isScorableMovideskAction(action);
   function add(duration:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
-   if(!d||d>525600||!day)return;
-   rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,
+   if((!d||d>525600||!day)&&!deleted)return;
+   rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,source_action_id:String(action.id??ai),is_valid:!deleted,invalidated_at:deleted?new Date().toISOString():null,invalidation_reason:deleted?"movidesk_action_deleted":null,
     collaborator_name:name(person)||name(ticket.owner)||"Não informado",
     sector:name(sector)||name(ticket.ownerTeam)||"Sem setor",
     activity:name(activity)||"Geral",appointment_date:day,duration_minutes:d,
@@ -116,6 +118,17 @@ async function saveTicket(t:Record<string,unknown>){
   last_update_source:iso(t.lastUpdate),
   closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now,
  }]);
+ if(!isScorableMovideskTicket(t)){
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"PATCH",{is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_ticket_deleted"});
+  return 0;
+ }
+ const actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
+ for(let ai=0;ai<actions.length;ai++){
+  const action=actions[ai];if(isScorableMovideskAction(action))continue;
+  const actionId=String(action.id??ai),prefix=encodeURIComponent(id+":"+actionId+":%");
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&appointment_key=like."+prefix,"PATCH",
+   {is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_action_deleted",source_action_id:actionId});
+ }
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
  return rows.length;
@@ -148,7 +161,7 @@ Deno.serve(async (req:Request)=>{
    let saved=0,pointCount=0;
    for(const item of items){
     const id=String(item.id??"");if(!/^\d+$/.test(id))throw Error("ID inválido na listagem");
-    const detail=await md({id});
+    const detail=await md({id,includeDeletedItems:"true"});
     if(!detail||String(detail.id??"")!==id)throw Error("Detalhe inválido: "+id);
     pointCount+=await saveTicket(detail);saved++;
    }

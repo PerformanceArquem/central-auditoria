@@ -10,7 +10,7 @@ const name=(v:any)=>typeof v==='string'?v:clean(v?.businessName||v?.name||v?.ful
 const clientName=(p:any)=>name(p?.clients?.[0]?.organization)||name(p?.clients?.[0])||clean(p?.client_name)||'Não informado';
 const headers=(origin:string|null)=>{const h=new Headers({'Content-Type':'application/json;charset=utf-8','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'});if(origin&&origins.has(origin))h.set('Access-Control-Allow-Origin',origin);return h};
 const json=(status:number,value:unknown,origin:string|null)=>new Response(JSON.stringify(value),{status,headers:headers(origin)});
-async function rest(path:string,key:string,base:string,token:string|undefined,options:RequestInit={}){
+async function rest(path:string,key:string,base:string,token:string|undefined=undefined,options:RequestInit={}){
  const r=await fetch(base+'/rest/v1/'+path,{...options,headers:{apikey:key,Authorization:'Bearer '+(token||key),'Content-Type':'application/json',...(options.headers||{})},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw new Error('Consulta interna indisponível ('+r.status+')');
  return r.json();
@@ -27,7 +27,7 @@ async function pageAppointments(from:string,to:string,base:string,key:string){
  const out:any[]=[];const size=500;
  for(let offset=0;offset<=maxRecords;offset+=size){
   // Explicit date filters, never user-supplied PostgREST operators.
-  const path='audit_direct_appointments?select=ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&appointment_date=gte.'+from+'&appointment_date=lte.'+to+'&order=appointment_date.asc&limit='+size+'&offset='+offset;
+  const path='audit_direct_appointments?select=ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&is_valid=eq.true&appointment_date=gte.'+from+'&appointment_date=lte.'+to+'&order=appointment_date.asc&limit='+size+'&offset='+offset;
   const data=await rest(path,key,base);
   if(!Array.isArray(data))throw new Error('Resposta inválida dos apontamentos');
   if(out.length+data.length>maxRecords)throw new Error('Período com muitos apontamentos. Reduza o intervalo de datas.');
@@ -62,12 +62,13 @@ async function report(input:any,base:string,key:string){
  const tickets=await ticketMap(ticketIds,base,key);
  const holidays=await rest('audit_email_holidays?select=holiday_date&holiday_date=gte.'+from+'&holiday_date=lte.'+to+'&affects_delivery=eq.true',key,base);
  const holidaySet=new Set((holidays||[]).map((x:any)=>x.holiday_date));
- const rows=appointments.map(a=>({...a,ticket_id:String(a.ticket_id||''),client:clientName(tickets.get(String(a.ticket_id))),duration_minutes:Math.max(0,Number(a.duration_minutes)||0)}))
+ const notDeleted=appointments.filter(a=>tickets.get(String(a.ticket_id||''))?.isDeleted!==true);
+ const rows=notDeleted.map(a=>({...a,ticket_id:String(a.ticket_id||''),client:clientName(tickets.get(String(a.ticket_id))),duration_minutes:Math.max(0,Number(a.duration_minutes)||0)}))
   .filter(x=>x.duration_minutes>0&&(!filters.sector||fold(x.sector).includes(fold(filters.sector)))&&(!filters.collaborator||fold(x.collaborator_name).includes(fold(filters.collaborator)))&&(!filters.client||fold(x.client).includes(fold(filters.client))));
  const working=(d:string)=>{const w=new Date(d+'T12:00:00Z').getUTCDay();return w!==0&&w!==6&&!holidaySet.has(d)};
  const outside=rows.filter(x=>!working(x.appointment_date));
  const sum=(a:any[])=>a.reduce((n,x)=>n+x.duration_minutes,0);
- const summary={metric:'Horas Apontadas (workTime do Movidesk)',periodFrom:from,periodTo:to,filters,records:rows.length,tickets:new Set(rows.map(x=>x.ticket_id)).size,totalHours:Number((sum(rows)/60).toFixed(2)),hoursOutsideBusinessDays:Number((sum(outside)/60).toFixed(2)),entriesOutsideBusinessDays:outside.length,holidayDates:[...holidaySet].sort(),source:'audit_direct_appointments + audit_direct_tickets',coverage:appointments.length,generatedAt:new Date().toISOString()};
+ const summary={metric:'Horas Apontadas (workTime do Movidesk)',periodFrom:from,periodTo:to,filters,records:rows.length,tickets:new Set(rows.map(x=>x.ticket_id)).size,totalHours:Number((sum(rows)/60).toFixed(2)),hoursOutsideBusinessDays:Number((sum(outside)/60).toFixed(2)),entriesOutsideBusinessDays:outside.length,holidayDates:[...holidaySet].sort(),source:'audit_direct_appointments + audit_direct_tickets',coverage:notDeleted.length,excludedDeleted:appointments.length-notDeleted.length,generatedAt:new Date().toISOString()};
  const bySector=rank(rows,'sector'),byCollaborator=rank(rows,'collaborator_name'),byClient=rank(rows,'client'),byActivity=rank(rows,'activity');
  return {summary,bySector,byCollaborator,byClient,byActivity};
 }

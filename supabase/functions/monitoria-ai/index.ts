@@ -1,4 +1,5 @@
 import {CRITICAL,RULESET_VERSION,rulesFor} from './rules.ts';
+import {isScorableMovideskTicket} from '../_shared/movidesk-action-validity.ts';
 import {SUPPORT_SOP} from './support-sop.ts';
 import {SUPPORT_TROUBLESHOOTING} from './support-troubleshooting.ts';
 import {SUPPORT_SCRIPT} from './support-script.ts';
@@ -99,6 +100,22 @@ async function admin(req:Request){
  const rows=await acl.json();
  return Array.isArray(rows)&&rows.some(x=>String(x.role).toLowerCase()==='admin'&&x.is_active===true);
 }
+async function verifyChatTicketIsScorable(ticketId:string):Promise<{ok:true}|{ok:false;status:number;error:string}>{
+ if(!/^\d{1,12}$/.test(ticketId))return {ok:false,status:400,error:'Informe um chamado Movidesk válido para avaliar o chat.'};
+ const base=env('SUPABASE_URL').replace(/\/$/,'');
+ const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY');
+ if(!/^https:\/\//.test(base)||!serviceKey)return {ok:false,status:503,error:'Não foi possível validar a situação do chamado no sistema.'};
+ const url=new URL(base+'/rest/v1/audit_direct_tickets');
+ url.searchParams.set('select','ticket_id,payload');
+ url.searchParams.set('ticket_id','eq.'+ticketId);
+ url.searchParams.set('limit','1');
+ const result=await fetch(url,{headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey},signal:AbortSignal.timeout(8000),redirect:'error'});
+ if(!result.ok)return {ok:false,status:503,error:'Não foi possível confirmar se o chamado está excluído. A avaliação foi bloqueada por segurança.'};
+ const rows=await result.json();
+ if(!Array.isArray(rows)||!rows.length)return {ok:false,status:409,error:'Chamado ainda não localizado na sincronização da Central. Sincronize o chamado antes de avaliar.'};
+ if(!isScorableMovideskTicket(rows[0]?.payload))return {ok:false,status:410,error:'Este chamado está marcado como excluído no Movidesk. A IA não pode avaliá-lo nem gerar pontuação.'};
+ return {ok:true};
+}
 async function handle(req:Request){
  if(req.method!=='POST')return response({error:'Use POST'},405);
  if(!(await admin(req)))return response({error:'Acesso restrito à Qualidade autorizada (administrador)'},403);
@@ -128,6 +145,13 @@ async function handle(req:Request){
  const channel=input?.channel as Channel,transcript=String(input?.transcript||'');
  if(!['chat','voice'].includes(channel))return response({error:'Canal inválido'},400);
  if(input?.consent!==true)return response({error:'É necessária autorização explícita para processar a conversa pelo Gemini'},400);
+ // Chat evaluations must be tied to a synchronized Movidesk ticket. Without its ID,
+ // the function cannot prove that the source is eligible and must not score it.
+ if(channel==='chat'){
+  const ticketId=String(input?.ticketId??input?.sourceId??'').trim();
+  const eligibility=await verifyChatTicketIsScorable(ticketId);
+  if(!eligibility.ok)return response({ok:false,error:eligibility.error,code:eligibility.status===410?'MOVIDESK_TICKET_DELETED':eligibility.status===409?'MOVIDESK_TICKET_NOT_SYNCED':'MOVIDESK_TICKET_VALIDATION_REQUIRED'},eligibility.status);
+ }
  if(transcript.length<60||transcript.length>45000)return response({error:'Transcrição precisa ter de 60 a 45.000 caracteres'},400);
  const apiKey=geminiKey();
  if(!apiKey)return response({error:'A função de monitoria não encontrou a credencial Gemini entre as variáveis disponíveis neste projeto Supabase',code:'GEMINI_CREDENTIAL_NOT_VISIBLE'},503);

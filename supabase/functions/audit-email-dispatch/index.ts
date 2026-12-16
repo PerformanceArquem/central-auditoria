@@ -129,7 +129,7 @@ async function requireProductionReady() {
 async function source(from: string, to: string, limit = 25000) {
   // Datas de atividade, não datas de abertura dos tickets.
   const appts = await list('audit_direct_appointments',
-    `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,limit);
+    `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,limit);
   if (appts.some(a => !Number.isFinite(Number(a.duration_minutes)) || Number(a.duration_minutes) < 0))
     throw new Error('Duracao negativa ou invalida encontrada: validar base antes do envio');
   return appts;
@@ -202,7 +202,7 @@ async function supportQualityMetrics(payload: R) {
   const [ratings, ignored, appointments] = await Promise.all([
     supportRatings(from, to), holidays(),
     list('audit_direct_appointments',
-      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
+      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
   ]);
   const team = new Map<string, { person: string; minutes: number; appointments: number; tickets: Set<string>; ratings: number; excellent: number }>();
   const personFor = (name: unknown) => {
@@ -1260,7 +1260,7 @@ async function adminAction(payload: R) {
   if (action === 'directory') {
     // Consulta administrativa. A ultima data importada nao prova atividade nem ausencia de trabalho.
     const [rows,checkpoint,incremental,recent] = await Promise.all([
-      list('audit_direct_appointments', '?select=sector,collaborator_name,appointment_date,source_synced_at'),
+      list('audit_direct_appointments', '?select=sector,collaborator_name,appointment_date,source_synced_at&is_valid=eq.true'),
       state(),
       db('audit_incremental_state?job_name=eq.movidesk_incremental&select=window_end,next_offset,last_success_at,last_error&limit=1'),
       db('audit_recent_reconcile_state?job_name=eq.movidesk_recent_reconcile&select=period_start,period_end,next_offset,completed,last_success_at,last_error&limit=1')
@@ -2021,7 +2021,7 @@ async function sectorEntriesAction(payload:R) {
  if(!validEntriesPeriod(from,to,dateBR()))return json({ok:false,error:'Informe um período válido até a data de hoje.'},400);
  const [tickets,appointments,checkpoint]=await Promise.all([
   list('audit_direct_tickets','?select=ticket_id,owner_histories:payload->ownerHistories&order=ticket_id.asc',100000),
-  list('audit_direct_appointments',`?select=ticket_id,sector,activity,appointment_date&sector=in.(Treinamento,Qualidade)&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,100000),
+  list('audit_direct_appointments',`?select=ticket_id,sector,activity,appointment_date&sector=in.(Treinamento,Qualidade)&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,100000),
   state()
  ]);
  const report=sectorEntries(tickets,appointments,from,to);
