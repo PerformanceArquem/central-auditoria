@@ -1,12 +1,14 @@
 /**
  * Resolve an authenticated Cloudflare Access identity to an internal user.
  *
- * This module intentionally does not accept browser-supplied user IDs, roles,
- * email addresses, or actor IDs. Access must authenticate the direct request.
- * The API Worker must be directly protected by the Access application; do not
- * rely on ctx.access propagation through Service Bindings or Static Assets.
+ * Cloudflare's full Access identity uses user_uuid. The application JWT also
+ * exposes sub, but this resolver consumes only the documented full-identity
+ * field returned by getIdentity(). Email is metadata, never an identity key.
+ *
+ * Access must authenticate the direct Worker invocation. Do not rely on
+ * ctx.access propagation through Service Bindings or Static Assets.
  */
-export async function resolvePrincipal(request, env, ctx) {
+export async function resolvePrincipal(_request, env, ctx) {
   if (!ctx?.access || typeof ctx.access.getIdentity !== "function") {
     return { ok: false, status: 401, error: "access_authentication_required" };
   }
@@ -19,8 +21,15 @@ export async function resolvePrincipal(request, env, ctx) {
   const issuer = String(env.ACCESS_TEAM_DOMAIN || "").trim().replace(/\/$/, "");
   const actualAudience = String(ctx.access.aud || "").trim();
 
-  if (!expectedAudience || !issuer || !actualAudience ||
-      actualAudience !== expectedAudience) {
+  let issuerUrl;
+  try {
+    issuerUrl = new URL(issuer);
+  } catch {
+    return { ok: false, status: 503, error: "access_configuration_invalid" };
+  }
+
+  if (issuerUrl.protocol !== "https:" || issuerUrl.origin !== issuer ||
+      !expectedAudience || !actualAudience || actualAudience !== expectedAudience) {
     return { ok: false, status: 401, error: "access_configuration_invalid" };
   }
 
@@ -31,13 +40,16 @@ export async function resolvePrincipal(request, env, ctx) {
     return { ok: false, status: 401, error: "access_identity_unavailable" };
   }
 
-  const subject = typeof identity?.sub === "string" ? identity.sub.trim() : "";
+  const subject = typeof identity?.user_uuid === "string"
+    ? identity.user_uuid.trim()
+    : "";
+
   if (!subject || subject.length > 255) {
     return { ok: false, status: 403, error: "access_subject_missing" };
   }
 
   try {
-    const row = await env.DB.prepare(`
+    const result = await env.DB.prepare(`
       SELECT
         au.user_id AS user_id,
         au.role AS role,
@@ -50,7 +62,7 @@ export async function resolvePrincipal(request, env, ctx) {
       LIMIT 2
     `).bind(issuer, subject).all();
 
-    const rows = Array.isArray(row?.results) ? row.results : [];
+    const rows = Array.isArray(result?.results) ? result.results : [];
     if (rows.length !== 1) {
       return {
         ok: false,
@@ -59,16 +71,16 @@ export async function resolvePrincipal(request, env, ctx) {
       };
     }
 
-    const principal = rows[0];
-    if (principal.link_status !== "active" || principal.is_active !== 1) {
+    const linked = rows[0];
+    if (linked.link_status !== "active" || linked.is_active !== 1) {
       return { ok: false, status: 403, error: "identity_inactive" };
     }
 
     return {
       ok: true,
       principal: {
-        userId: String(principal.user_id),
-        role: String(principal.role || ""),
+        userId: String(linked.user_id),
+        role: String(linked.role || ""),
         email: typeof identity.email === "string" ? identity.email : null,
         issuer,
         subject,
