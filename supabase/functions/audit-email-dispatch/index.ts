@@ -129,7 +129,7 @@ async function requireProductionReady() {
 async function source(from: string, to: string, limit = 25000) {
   // Datas de atividade, não datas de abertura dos tickets.
   const appts = await list('audit_direct_appointments',
-    `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,limit);
+    `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,limit);
   if (appts.some(a => !Number.isFinite(Number(a.duration_minutes)) || Number(a.duration_minutes) < 0))
     throw new Error('Duracao negativa ou invalida encontrada: validar base antes do envio');
   return appts;
