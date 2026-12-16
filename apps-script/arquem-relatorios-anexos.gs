@@ -541,7 +541,8 @@ function arquemExecApplyPdfFooter_(doc, packet) {
   const parts=[];
   if(cfg.includePeriod)parts.push('Período: '+String(packet.from||'')+' a '+String(packet.to||''));
   if(cfg.includeConfidentiality)parts.push('Uso interno • Confidencial');
-  if(cfg.includePageNumber)parts.push('Paginação do documento');
+  // DocumentApp/Docs API não expõem um campo dinâmico de número de página.
+  // Não inserir texto estático que possa ser confundido com paginação real.
   const p=footer.appendParagraph(parts.join('  |  '));
   p.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   p.editAsText().setFontFamily(v2.pdf.fontFamily).setFontSize(8).setForegroundColor(v2.pdf.bodyColor);
@@ -581,11 +582,15 @@ function arquemExecApplyExcelNumberFormats_(ss, packet) {
   });
   return true;
 }
-function arquemExecPreferredChartType_(packet, fallback) {
+function arquemExecPreferredChartType_(packet, fallback, isFlow) {
   const v2=arquemReportTemplateStylesV2_(packet||{});
   const preferred=v2&&v2.excel.layout.charts&&v2.excel.layout.charts.preferred;
-  const first=Array.isArray(preferred)&&preferred.length?String(preferred[0]).toLowerCase():fallback;
-  return ['column','bar','doughnut','line'].indexOf(first)>=0?first:fallback;
+  const allowed=Array.isArray(preferred)?preferred.map(x=>String(x).toLowerCase()):[];
+  const candidates=isFlow?
+    ['doughnut'].concat(allowed.filter(x=>x!=='doughnut')):
+    allowed.filter(x=>x!=='doughnut').concat(['column','bar','line']);
+  const selected=candidates.find(x=>['column','bar','doughnut','line'].indexOf(x)>=0);
+  return selected||fallback;
 }
 
 function arquemExecAddHeading_(body, str, packet) {
@@ -606,6 +611,7 @@ function arquemExecEstilizarTabelaPdf_(table, packet) {
   const v2=arquemReportTemplateStylesV2_(packet||{});
   const header=v2?v2.pdf.layout.tables.headerFill:'#173b65';
   const headerText=v2?v2.pdf.layout.tables.headerText:'#FFFFFF';
+  const grid=v2?v2.pdf.layout.tables.grid:'#D9E2EC';
   const body=v2?v2.pdf.bodyColor:'#263d59';
   const plain=v2?v2.pdf.backgroundColor:'#ffffff';
   const alternate=v2?v2.pdf.alternateRowColor:'#f3f7fc';
@@ -616,6 +622,7 @@ function arquemExecEstilizarTabelaPdf_(table, packet) {
       const cell=row.getCell(j);
       cell.setBackgroundColor(i===0?header:((!v2||v2.pdf.layout.tables.alternateRows)&&i%2===0?alternate:plain));
       cell.setPaddingTop(4).setPaddingBottom(4).setPaddingLeft(5).setPaddingRight(5);
+      try { cell.setAttributes({BORDER_COLOR:grid,BORDER_WIDTH:0.5}); } catch (ignored) { /* fallback: Docs default grid */ }
       const text=cell.editAsText();
       text.setFontSize(v2?v2.pdf.layout.body.size:9);
       if(v2)text.setFontFamily(v2.pdf.fontFamily);
@@ -773,6 +780,8 @@ function arquemAddExecutivePdfOverview_(body,p) {
 function arquemAddExecutiveExcelDashboard_(ss,p) {
   const v2=arquemReportTemplateStylesV2_(p);
   const navy=v2?v2.excel.layout.title.fill:'#082B55', blue=v2?v2.excel.layout.sectionHeader.fill:'#124A83';
+  const titleFont=v2?v2.excel.layout.title.fontColor:'#FFFFFF';
+  const sectionFont=v2?v2.excel.layout.sectionHeader.fontColor:'#FFFFFF';
   const teal=v2?v2.excel.indicatorCards.accent:'#08A6B8', pale=v2?v2.excel.indicatorCards.fill:'#EAF2F8', white='#FFFFFF';
   const panelName=v2&&v2.excel.layout.sheetNames[0]?v2.excel.layout.sheetNames[0]:'Painel Executivo';
   const sh=ss.insertSheet(panelName,0);
@@ -781,12 +790,12 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   sh.setColumnWidth(1,190);
   sh.setColumnWidth(2,150);
   sh.getRange('A1:H1').merge().setValue('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
-  sh.getRange('A1:H1').setBackground(navy).setFontColor(white).setFontWeight('bold').setFontSize(12)
+  sh.getRange('A1:H1').setBackground(navy).setFontColor(sectionFont).setFontWeight('bold').setFontSize(12)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   if(v2) sh.getRange('A1:H1').setFontFamily(v2.excel.fontFamily).setFontSize(v2.excel.layout.sectionHeader.fontSize);
   sh.setRowHeight(1,30);
   sh.getRange('A2:H2').merge().setValue(String(p.title||'Relatório Executivo de Auditoria'));
-  sh.getRange('A2:H2').setBackground(blue).setFontColor(white).setFontWeight('bold').setFontSize(18)
+  sh.getRange('A2:H2').setBackground(blue).setFontColor(titleFont).setFontWeight('bold').setFontSize(18)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   if(v2) sh.getRange('A2:H2').setFontFamily(v2.excel.fontFamily).setFontSize(v2.excel.layout.title.fontSize);
   sh.setRowHeight(2,42);
@@ -799,7 +808,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     const col=1+i*2;
     sh.getRange(5,col,1,2).merge().setValue(card[0]);
     sh.getRange(6,col,2,2).merge().setValue(card[1]);
-    sh.getRange(5,col,1,2).setBackground(navy).setFontColor(white).setFontWeight('bold')
+    sh.getRange(5,col,1,2).setBackground(navy).setFontColor(sectionFont).setFontWeight('bold')
       .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
     sh.getRange(6,col,2,2).setBackground(i%2?teal:blue).setFontColor(white).setFontWeight('bold')
       .setFontSize(18).setHorizontalAlignment('center').setVerticalAlignment('middle');
@@ -815,7 +824,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
     if(rows.length>1){
       const isFlow=distribution.kind==='flow';
-      const preferred=arquemExecPreferredChartType_(p,isFlow?'doughnut':'column');
+      const preferred=arquemExecPreferredChartType_(p,isFlow?'doughnut':'column',isFlow);
       const chartType=preferred==='line'?Charts.ChartType.LINE:
         (preferred==='bar'?Charts.ChartType.BAR:
         (preferred==='column'?Charts.ChartType.COLUMN:Charts.ChartType.PIE));
