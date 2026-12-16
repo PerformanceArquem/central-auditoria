@@ -502,7 +502,7 @@ function arquemExecFormatarHoras_(sheet,columns,totalRows) {
 
 // Aplica tamanho/orientação e margens via Google Docs API (medidas em pontos).
 // O Docs API é usado porque DocumentApp não oferece controle confiável de orientação.
-function arquemExecApplyPdfPageSetup_(documentId, layout) {
+function arquemExecApplyPdfPageSetup_(body, layout) {
   const size=String(layout.pageSize||'A4').toUpperCase();
   const orientation=String(layout.orientation||'landscape').toLowerCase();
   const dimensions=size==='A4'?{w:595.28,h:841.89}:{w:612,h:792};
@@ -510,26 +510,12 @@ function arquemExecApplyPdfPageSetup_(documentId, layout) {
   const height=orientation==='landscape'?dimensions.w:dimensions.h;
   const m=layout.margins||{};
   const pt=function(v,fallback){const n=Number(v);return isFinite(n)?Math.max(0,Math.min(180,n)):fallback;};
-  const body={
-    requests:[{updateDocumentStyle:{
-      documentStyle:{
-        pageSize:{width:{magnitude:width,unit:'PT'},height:{magnitude:height,unit:'PT'}},
-        marginTop:{magnitude:pt(m.top,94),unit:'PT'},
-        marginRight:{magnitude:pt(m.right,26),unit:'PT'},
-        marginBottom:{magnitude:pt(m.bottom,48),unit:'PT'},
-        marginLeft:{magnitude:pt(m.left,26),unit:'PT'}
-      },
-      fields:'pageSize,marginTop,marginRight,marginBottom,marginLeft'
-    }}]
-  };
-  const response=UrlFetchApp.fetch('https://docs.googleapis.com/v1/documents/'+
-    encodeURIComponent(documentId)+':batchUpdate',{
-      method:'post',contentType:'application/json',
-      headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},
-      payload:JSON.stringify(body),muteHttpExceptions:true
-    });
-  if(response.getResponseCode()<200||response.getResponseCode()>=300)
-    throw new Error('Configuração de página PDF V2 falhou: HTTP '+response.getResponseCode());
+  body.setPageWidth(width);
+  body.setPageHeight(height);
+  body.setMarginTop(pt(m.top,94));
+  body.setMarginRight(pt(m.right,26));
+  body.setMarginBottom(pt(m.bottom,48));
+  body.setMarginLeft(pt(m.left,26));
   return {pageSize:size,orientation:orientation,width:width,height:height,margins:layout.margins};
 }
 function arquemExecApplyPdfFooter_(doc, packet) {
@@ -899,7 +885,7 @@ function arquemExecPdf_(p, keep) {
   keep.push(file.getId());
   const doc=DocumentApp.openById(file.getId()), body=doc.getBody();
   const v2=arquemReportTemplateStylesV2_(p||{});
-  if(v2)arquemExecApplyPdfPageSetup_(file.getId(),v2.pdf.layout);
+  if(v2)arquemExecApplyPdfPageSetup_(body,v2.pdf.layout);
   if(!prop){
     const logo=body.appendParagraph('ARQUEM SISTEMAS');
     logo.setHeading(DocumentApp.ParagraphHeading.TITLE);
