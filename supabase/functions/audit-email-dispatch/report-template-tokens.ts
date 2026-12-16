@@ -13,12 +13,14 @@ export type ReportTemplateTokens = {
     headingColor: string;
     bodyColor: string;
     backgroundColor: string;
+    alternateRowColor: string;
     fontFamily: string;
     spacingUnit: number;
   };
   excel: {
     titleFill: string;
     headerFill: string;
+    alternateRowFill: string;
     accentFill: string;
     bodyFontColor: string;
     fontFamily: string;
@@ -39,6 +41,15 @@ export type ReportTemplateTokens = {
  * tokens. This function is deliberately pure: it performs no I/O, does not
  * render documents, and never changes report data or business rules.
  */
+function mixHex(base: string, tint: string, weight: number): string {
+  const channel = (offset: number) => {
+    const a = parseInt(base.slice(offset, offset + 2), 16);
+    const b = parseInt(tint.slice(offset, offset + 2), 16);
+    return Math.round(a * (1 - weight) + b * weight).toString(16).padStart(2, "0");
+  };
+  return "#" + channel(1) + channel(3) + channel(5);
+}
+
 export function buildReportTemplateTokens(
   manifest: ReportTemplateManifest,
 ): ReportTemplateTokens {
@@ -46,6 +57,9 @@ export function buildReportTemplateTokens(
   const colors = { ...brand.colors };
   const fontFamily = brand.fontFamily.trim();
   const spacingUnit = brand.spacingUnit;
+  // A subtle tint derived from the approved palette keeps alternating rows
+  // visible even when the manifest background itself is pure white.
+  const alternateRowColor = mixHex(colors.background, colors.secondary, 0.08);
 
   return {
     brand: {
@@ -68,12 +82,14 @@ export function buildReportTemplateTokens(
       headingColor: colors.secondary,
       bodyColor: colors.text,
       backgroundColor: colors.background,
+      alternateRowColor,
       fontFamily,
       spacingUnit,
     },
     excel: {
       titleFill: colors.primary,
       headerFill: colors.secondary,
+      alternateRowFill: alternateRowColor,
       accentFill: colors.accent,
       bodyFontColor: colors.text,
       fontFamily,
