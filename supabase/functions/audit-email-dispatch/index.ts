@@ -346,7 +346,7 @@ function ticketAlerts(rec:R,records:R[]) {
   };
   // O "atraso" é atraso de SLA válido, não antiguidade do ticket.
   // Exclui fechado/resolvido/cancelado/concluído. Status do ticket é o estado atual.
-  const closedStatuses=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)']);
+  const closedStatuses=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)','excluido','excluida','deleted','deletado','deletada']);
   const now=dateBR();
   const todayMs=Date.parse(now+'T12:00:00Z');
   const active:TicketAlert[]=[];
@@ -356,7 +356,7 @@ function ticketAlerts(rec:R,records:R[]) {
   for (const r of records) {
     const t=(r.payload&&typeof r.payload==='object'?r.payload:{}) as R;
     const status=String(t.status||'Não informado');
-    if(closedStatuses.has(norm(status))||r.closed_at_source||t.canceledIn||t.closedIn||t.isDeleted===true)continue;
+    if(closedStatuses.has(norm(status))||r.closed_at_source||t.canceledIn||t.closedIn||t.isDeleted===true||t.deleted===true||t.excluded===true||t.isExcluded===true)continue;
     const ownerData=(t.owner && typeof t.owner==='object')?t.owner as R:{} as R;
     const owner=String(ownerData.businessName||ownerData.name||'Sem responsável');
     const sector=String(t.ownerTeam||'Sem setor');
@@ -400,6 +400,12 @@ function ticketAlerts(rec:R,records:R[]) {
     'Sem ação há 7 dias ou mais: '+stalled.length,
     'Sem data de SLA informada: '+withoutSla,
     '',
+    'RISCOS OPERACIONAIS E ENCAMINHAMENTOS',
+    ...(overdue.length?['CRÍTICO · '+overdue.length+' chamado(s) com SLA vencido: priorizar validação do responsável e atualização do prazo/andamento.']:[]),
+    ...(stalled.length?['ATENÇÃO · '+stalled.length+' chamado(s) sem ação registrada há 7+ dias: confirmar dependências e próximo passo.']:[]),
+    ...(withoutSla?['ACOMPANHAMENTO · '+withoutSla+' chamado(s) sem SLA informado: validar cadastro e regra de prazo.']:[]),
+    ...(!overdue.length&&!stalled.length&&!withoutSla?['Nenhuma das condições de risco acima foi identificada nos tickets importados.']:[]),
+    '',
     'CHAMADOS COM SLA VENCIDO ('+overdue.length+')',
     ...(overdue.slice(0,limited).map(a=>ticketLine(a,'sla'))||[]),
     ...(overdue.length?[]:['Nenhum nos dados importados.']),
@@ -439,6 +445,14 @@ function ticketAlerts(rec:R,records:R[]) {
     '<td style="font-size:12px">SLA vencido<br><strong style="font-size:20px;color:#b63333">'+overdue.length+'</strong></td>'+
     '<td style="font-size:12px">Sem ação 7+ dias<br><strong style="font-size:20px;color:#ad6513">'+stalled.length+'</strong></td>'+
     '<td style="font-size:12px">Sem SLA<br><strong style="font-size:20px">'+withoutSla+'</strong></td></tr></table>'+
+    '<h3 style="font-size:15px;color:#17345d;margin:22px 0 9px">Matriz de riscos e encaminhamentos</h3>'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e3eaf3">'+
+    '<tr style="background:#f1f5fb"><th align="left" style="padding:9px;font-size:11px">Nível</th><th align="left" style="padding:9px;font-size:11px">Condição observada</th><th align="left" style="padding:9px;font-size:11px">Encaminhamento</th></tr>'+
+    (overdue.length?'<tr><td style="padding:9px;border-top:1px solid #e3eaf3;color:#b42318;font-weight:bold;font-size:12px">Crítico</td><td style="padding:9px;border-top:1px solid #e3eaf3;font-size:12px">'+overdue.length+' com SLA vencido</td><td style="padding:9px;border-top:1px solid #e3eaf3;font-size:12px">Priorizar análise do responsável e registrar novo andamento/prazo válido.</td></tr>':'')+
+    (stalled.length?'<tr><td style="padding:9px;border-top:1px solid #e3eaf3;color:#ad6513;font-weight:bold;font-size:12px">Atenção</td><td style="padding:9px;border-top:1px solid #e3eaf3;font-size:12px">'+stalled.length+' sem ação registrada há 7+ dias</td><td style="padding:9px;border-top:1px solid #e3eaf3;font-size:12px">Verificar dependências, contato com solicitante e próximo passo.</td></tr>':'')+
+    (withoutSla?'<tr><td style="padding:9px;border-top:1px solid #e3eaf3;color:#315f95;font-weight:bold;font-size:12px">Acompanhamento</td><td style="padding:9px;border-top:1px solid #e3eaf3;font-size:12px">'+withoutSla+' sem SLA informado</td><td style="padding:9px;border-top:1px solid #e3eaf3;font-size:12px">Validar cadastro e regra de prazo aplicável.</td></tr>':'')+
+    (!overdue.length&&!stalled.length&&!withoutSla?'<tr><td colspan="3" style="padding:12px;font-size:12px;color:#65758a">Nenhuma condição de risco identificada nos tickets importados.</td></tr>':'')+
+    '</table>'+
     section('Prazo de SLA vencido',overdue,'sla')+
     section('Sem ação registrada há 7 dias ou mais',stalled,'idle')+
     '<p style="font-size:11px;line-height:1.5;color:#64748b;margin-top:20px">SLA vencido: data anterior a hoje, excluindo SLA pausado. '+
