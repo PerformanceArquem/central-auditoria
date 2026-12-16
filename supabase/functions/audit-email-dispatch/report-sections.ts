@@ -1,7 +1,8 @@
 /**
- * Effective sections for the official Arquem email + PDF/XLSX packet.
- * Legacy records have NULL; all existing sections remain enabled.
- * Only explicit boolean false revokes a particular section.
+ * Seções autorizadas do relatório institucional no corpo HTML do e-mail.
+ * A nova repaginação é compartilhada por todos os setores, destinatários e períodos.
+ * Registros legados com NULL mantêm as seções habilitadas; somente false explícito
+ * restringe uma seção. PDF e XLSX permanecem desativados em todos os fluxos.
  */
 export const REPORT_SECTION_KEYS = ['daily_detail', 'customers', 'activities'] as const;
 export type ReportSection = (typeof REPORT_SECTION_KEYS)[number];
