@@ -20,7 +20,8 @@ on:
       - "supabase/functions/audit-email-dispatch/report-template-email.ts"
       - "supabase/functions/audit-email-dispatch/report-template-email.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-storage-fetcher.ts"
-      - "supabase/functions/audit-email-dispatch/report-template-storage-fetcher.test.ts supabase/functions/audit-email-dispatch/report-template-email.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-storage-fetcher.test.ts"
+      - "supabase/functions/audit-email-dispatch/report-template-email.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-packet.test.ts"
       - "supabase/functions/audit-email-dispatch/index.ts"
       - "supabase/functions/audit-email-dispatch/read-receipts.test.ts"
@@ -35,6 +36,8 @@ on:
       - homologacao/report-template-v2-gate
       - homologacao/report-template-v2-live
     paths:
+      - "supabase/functions/audit-email-dispatch/templates/v2/**"
+      - "supabase/functions/audit-email-dispatch/report-template-source-assets.test.ts"
       - "functions/api/report-templates/v2/manifest.ts"
       - "functions/api/report-templates/v2/manifest.test.ts"
       - "supabase/functions/audit-email-dispatch/report-template-manifest.ts"
