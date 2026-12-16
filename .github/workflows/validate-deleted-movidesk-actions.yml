@@ -14,6 +14,7 @@ on:
       - 'supabase/functions/audit-email-dispatch/**'
       - 'supabase/functions/audit-ai-reports/**'
       - 'supabase/functions/intelligence-triage-report/**'
+      - 'supabase/functions/monitoria-ai/**'
       - 'supabase/functions/alert-center-report-preview/**'
       - 'supabase/functions/alert-center-report-snapshot/**'
       - 'supabase/migrations/*exclude_deleted_movidesk_actions.sql'
@@ -63,5 +64,6 @@ jobs:
           deno check supabase/functions/audit-email-dispatch/index.ts
           deno check supabase/functions/audit-ai-reports/index.ts
           deno check supabase/functions/intelligence-triage-report/index.ts
+          deno check supabase/functions/monitoria-ai/index.ts
           deno check supabase/functions/alert-center-report-preview/index.ts
           deno check supabase/functions/alert-center-report-snapshot/index.ts
