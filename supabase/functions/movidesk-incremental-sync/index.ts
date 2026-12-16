@@ -112,6 +112,7 @@ async function list(s:State){
 async function invalidateDeletedActions(ticket:Record<string,unknown>,id:string){
   const now=new Date().toISOString();
   for(const actionId of deletedActionIds(ticket)){
+   if(!/^\\d+$/.test(actionId))continue;
    const or=encodeURIComponent(`(source_action_id.eq.${actionId},appointment_key.like.${id}:${actionId}:*)`);
    await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&or="+or,"PATCH",
     {is_valid:false,invalidated_at:now,invalidation_reason:"Movidesk informou actions[].isDeleted=true"});
