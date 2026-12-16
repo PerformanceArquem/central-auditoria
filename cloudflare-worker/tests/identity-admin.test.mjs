@@ -10,15 +10,18 @@ const manager = { userId: "manager-1", role: "manager" };
 const target = "user-target";
 const linkId = "link-old";
 
-function makeDb({ changes = [1, 1], rows = [] } = {}) {
+function makeDb({ changes = [1, 1, 0], rows = [] } = {}) {
   const calls = [];
+  const prepared = [];
   return {
     calls,
+    prepared,
     prepare(sql) {
       return {
         bind(...args) {
-          calls.push({ sql, args });
-          return { sql, args, async all() { return { results: rows }; } };
+          const statement = { sql, args, async all() { return { results: rows }; } };
+          prepared.push(statement);
+          return statement;
         },
       };
     },
@@ -78,7 +81,7 @@ test("conflito de estado não é tratado como sucesso", async () => {
 });
 
 test("substituição revoga vínculo anterior e cria novo em um único batch", async () => {
-  const db = makeDb();
+  const db = makeDb({ changes: [1, 1, 1, 0] });
   const result = await replaceIdentity(env(db), admin, {
     targetUserId: target, oldLinkId: linkId, issuer: "https://team.example",
     subject: "uuid-new", reason: "Conta Access substituída",
@@ -91,7 +94,7 @@ test("substituição revoga vínculo anterior e cria novo em um único batch", a
 });
 
 test("substituição falha fechada se vínculo antigo não puder ser revogado", async () => {
-  const result = await replaceIdentity(env(makeDb({ changes: [0, 0, 0] })), admin, {
+  const result = await replaceIdentity(env(makeDb({ changes: [0, 0, 0, 0] })), admin, {
     targetUserId: target, oldLinkId: linkId, issuer: "https://team.example",
     subject: "uuid-new", reason: "Substituição",
   });
@@ -106,5 +109,5 @@ test("histórico é restrito a admin e limita a consulta", async () => {
   assert.equal(result.ok, true);
   assert.equal(result.events.length, 1);
   assert.match(db.calls[0].sql, /LIMIT \?1/);
-  assert.equal(db.calls[0].args.at(-1), 100);
+  assert.equal(db.prepared[0].args.at(-1), 100);
 });
