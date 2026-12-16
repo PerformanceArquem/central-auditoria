@@ -337,7 +337,7 @@ test("PDF and Excel row stripes remain visible with the real white manifest back
   vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
   vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
   const packet = { templateTokensV2: {
-    pdf: { backgroundColor: "#FFFFFF", alternateRowColor: "#F0F4FA", bodyColor: "#173453" },
+    pdf: { backgroundColor: "#FFFFFF", headingColor: "#4472C4", alternateRowColor: "#F0F4FA", bodyColor: "#173453" },
     excel: { headerFill: "#4472C4", alternateRowFill: "#F0F4FA",
       bodyFontColor: "#173453", fontFamily: "Arial" }
   }};
