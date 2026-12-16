@@ -122,6 +122,13 @@ async function saveTicket(t:Record<string,unknown>){
   await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"PATCH",{is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_ticket_deleted"});
   return 0;
  }
+ const actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
+ for(let ai=0;ai<actions.length;ai++){
+  const action=actions[ai];if(isScorableMovideskAction(action))continue;
+  const actionId=String(action.id??ai),prefix=encodeURIComponent(id+":"+actionId+":%");
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&appointment_key=like."+prefix,"PATCH",
+   {is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_action_deleted",source_action_id:actionId});
+ }
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
  return rows.length;
