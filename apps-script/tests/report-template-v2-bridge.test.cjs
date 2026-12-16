@@ -278,7 +278,7 @@ test("Excel executive dashboard applies v2 fills and font through mocked spreads
   assert.ok(calls.some((x) => x[0] === "A1:H1" && x[1] === "setBackground" && x[2] === "#17365D"));
   assert.ok(calls.some((x) => x[0] === "A2:H2" && x[1] === "setBackground" && x[2] === "#17365D"));
   assert.ok(calls.some((x) => x[0] === "A1:H40" && x[1] === "setFontFamily" && x[2] === "Arial"));
-  assert.ok(calls.some((x) => x[0] === "A9:H9" && x[1] === "setBackground" && x[2] === "#4472C4"));
+  assert.ok(calls.some((x) => x[0] === 9 && x[1] === "setBackground" && x[2] === "#4472C4"));
 });
 
 
