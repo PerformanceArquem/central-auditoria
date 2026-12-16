@@ -575,3 +575,53 @@ test("aggregate flow rejects absent packet and preserves real zero totals", () =
   });
   assert.deepEqual(JSON.parse(JSON.stringify(zero.productionFlow)), { entered: 0, exited: 0 });
 });
+
+
+test("attachment factory validates packet, date range, row limits and cleans temporary files", () => {
+  const factoryStart = rendererSource.indexOf("const arquemInternalCreateReportAttachments_");
+  const factoryEnd = rendererSource.indexOf("\n\n/**", factoryStart);
+  assert.ok(factoryStart >= 0 && factoryEnd > factoryStart, "attachment factory must exist");
+  const factory = rendererSource.slice(factoryStart, factoryEnd);
+  assert.match(factory, /packet\.schema !== 'arquem-mail-v1'/);
+  assert.match(factory, /!\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\//);
+  assert.match(factory, /from > to/);
+  assert.match(factory, /arr\.length > 500/);
+  assert.match(factory, /sum\+arr\.length,0\)>950/);
+  assert.match(factory, /pdf\.setName\(base \+ '\.pdf'\)/);
+  assert.match(factory, /xlsx\.setName\(base \+ '\.xlsx'\)/);
+  assert.match(factory, /pdf\.getBytes\(\)\.length\+xlsx\.getBytes\(\)\.length/);
+  assert.match(factory, /bytes>18\*1024\*1024/);
+  assert.match(factory, /finally\s*\{[\s\S]*keep\.forEach/);
+  assert.match(factory, /setTrashed\(true\)/);
+});
+
+test("PDF and XLSX export paths enforce their output formats and reject failed XLSX export", () => {
+  const pdfStart = rendererSource.indexOf("function arquemExecPdf_(");
+  const xlsxStart = rendererSource.indexOf("function arquemExecXlsx_(");
+  const sheetStart = rendererSource.indexOf("function arquemExecCreateSheet_");
+  const pdf = rendererSource.slice(pdfStart, xlsxStart);
+  const xlsx = rendererSource.slice(xlsxStart, sheetStart);
+  assert.match(pdf, /getAs\(MimeType\.PDF\)/);
+  assert.match(xlsx, /response\.getResponseCode\(\)!==200/);
+  assert.match(xlsx, /Exportação XLSX falhou: HTTP/);
+  assert.match(xlsx, /application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/);
+  assert.match(xlsx, /setContentType\(/);
+  assert.match(xlsx, /SpreadsheetApp\.flush\(\)/);
+});
+
+test("email attachment links allow HTTPS only, escape attributes and omit absent links", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  const packet = { title: "Links & integridade", from: "2026-12-01", to: "2026-12-02" };
+  const safe = runtime.arquemEmailHtmlExecutivo_(packet, {
+    pdfUrl: 'https://drive.google.com/file/d/abc?name="x"&mode=view',
+    xlsxUrl: "javascript:alert(1)"
+  });
+  assert.match(safe, /Abrir PDF/);
+  assert.match(safe, /https:\/\/drive\.google\.com\/file\/d\/abc\?name=&quot;x&quot;&amp;mode=view/);
+  assert.doesNotMatch(safe, /Abrir Excel/);
+  assert.doesNotMatch(safe, /javascript:/);
+  const absent = runtime.arquemEmailHtmlExecutivo_(packet, {});
+  assert.doesNotMatch(absent, /Abrir PDF|Abrir Excel/);
+});
