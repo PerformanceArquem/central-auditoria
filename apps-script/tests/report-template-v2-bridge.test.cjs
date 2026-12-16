@@ -367,3 +367,89 @@ test("PDF and Excel row stripes remain visible with the real white manifest back
   runtime.arquemExecApplyV2ToWorkbook_({ getSheets: () => [sheet] }, packet);
   assert.equal(JSON.stringify(fills[0]), JSON.stringify([["#F0F4FA"], ["#FFFFFF"]]));
 });
+
+
+test("PDF and Excel share identical risk and action-plan projections", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  const packet = {
+    riskMatrix: [{
+      risk: "Fila sem previsão", probability: "Alta", impact: "Alto", level: "Crítico",
+      evidence: "Chamado 123", action: "Cobrar atualização", owner: "Gestão", dueDate: "2026-12-18"
+    }],
+    actionPlan: [{
+      action: "Regularizar apontamentos", priority: "Alta", owner: "Suporte",
+      dueDate: "2026-12-19", status: "Em andamento", evidence: "Auditoria 456",
+      expectedResult: "Fila atualizada", notes: "Acompanhar diariamente"
+    }]
+  };
+  const risks = runtime.arquemExecRiskRows_(packet);
+  const actions = runtime.arquemExecActionRows_(packet);
+  assert.deepEqual(JSON.parse(JSON.stringify(risks[0])), [
+    "Risco", "Probabilidade", "Impacto", "Nível", "Evidência", "Tratamento", "Responsável", "Prazo"
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(risks[1])), [
+    "Fila sem previsão", "Alta", "Alto", "Crítico", "Chamado 123",
+    "Cobrar atualização", "Gestão", "2026-12-18"
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(actions[0])), [
+    "Ação", "Prioridade", "Responsável", "Prazo", "Status", "Evidência",
+    "Resultado esperado", "Observações"
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(actions[1])), [
+    "Regularizar apontamentos", "Alta", "Suporte", "2026-12-19", "Em andamento",
+    "Auditoria 456", "Fila atualizada", "Acompanhar diariamente"
+  ]);
+  assert.equal(actions[1].length, 8, "PDF must no longer omit evidence and notes columns");
+});
+
+test("PDF and Excel consume the same distribution rows and limits", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  const customers = Array.from({ length: 14 }, (_, i) => ({
+    name: "Empresa " + (i + 1), minutes: (i + 1) * 60
+  }));
+  const packet = { customers };
+  const distribution = runtime.arquemExecDistribution_(packet);
+  assert.equal(distribution.kind, "customers");
+  assert.equal(distribution.title, "Distribuição de horas por empresa");
+  assert.equal(distribution.rows.length, 13, "shared projection should include the header plus 12 companies");
+  assert.deepEqual(JSON.parse(JSON.stringify(distribution.rows[1])), ["Empresa 1", 1]);
+  assert.deepEqual(JSON.parse(JSON.stringify(distribution.rows[12])), ["Empresa 12", 12]);
+  assert.equal(distribution.rows.some((row) => row[0] === "Empresa 13"), false);
+
+  const pdfStart = rendererSource.indexOf("function arquemAddExecutivePdfOverview_(");
+  const excelStart = rendererSource.indexOf("function arquemAddExecutiveExcelDashboard_(");
+  const pdfBody = rendererSource.slice(pdfStart, excelStart);
+  const excelEnd = rendererSource.indexOf("\\nfunction arquemExecPdf_(", excelStart);
+  const excelBody = rendererSource.slice(excelStart, excelEnd);
+  assert.match(pdfBody, /arquemExecDistribution_\\(p\\)/);
+  assert.match(excelBody, /arquemExecDistribution_\\(p\\)/);
+  assert.match(pdfBody, /arquemExecRiskRows_\\(p\\)/);
+  assert.match(excelBody, /arquemExecRiskRows_\\(p\\)/);
+  assert.match(pdfBody, /arquemExecActionRows_\\(p\\)/);
+  assert.match(excelBody, /arquemExecActionRows_\\(p\\)/);
+  assert.match(pdfBody, /arquemMetricasExecutivas_\\(p\\)/);
+  assert.match(excelBody, /arquemMetricasExecutivas_\\(p\\)/);
+});
+
+test("shared distribution projection keeps production flow and activity behavior", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  const flow = runtime.arquemExecDistribution_({ productionFlow: { entered: 17, exited: 9 } });
+  assert.equal(flow.kind, "flow");
+  assert.deepEqual(JSON.parse(JSON.stringify(flow.rows)), [
+    ["Fluxo", "Quantidade"], ["Entradas", 17], ["Saídas", 9]
+  ]);
+  const activities = runtime.arquemExecDistribution_({
+    activities: [{ name: "Monitoria", minutes: 90 }, { name: "Triagem", minutes: 30 }]
+  });
+  assert.equal(activities.kind, "activities");
+  assert.deepEqual(JSON.parse(JSON.stringify(activities.rows)), [
+    ["Atividade", "Horas"], ["Monitoria", 1.5], ["Triagem", 0.5]
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(runtime.arquemExecDistribution_({}).rows)), []);
+});
