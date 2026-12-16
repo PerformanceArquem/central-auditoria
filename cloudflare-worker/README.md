@@ -8,29 +8,46 @@ Este diretório inicia a implementação isolada do backend Cloudflare.
 - Respostas JSON com cabeçalhos de segurança básicos.
 - Rotas `/api/*` permanecem desabilitadas e respondem HTTP 501.
 - Nenhuma conexão com Supabase.
-- Nenhum binding D1 ou R2 configurado.
+- Nenhum binding D1 configurado.
 - Nenhuma autenticação simulada ou bypass de Cloudflare Access.
 
 **Este scaffold não é um backend operacional e não deve ser publicado.**
 
-## Execução dos testes
+## Testes
 
-Na raiz do repositório, com Node.js:
+Na raiz do repositório:
 
 ```bash
 node --test cloudflare-worker/tests/*.test.mjs
 ```
 
-Os testes usam o runner nativo do Node e não exigem dependências externas.
+## Contrato de autenticação preparado
+
+O módulo `src/access-auth.js` usa o contexto nativo `ctx.access` do Worker, exige audiência configurada e resolve o `sub` do usuário em um vínculo interno.
+
+Bindings/variáveis esperados futuramente:
+
+- `DB`: binding D1.
+- `ACCESS_TEAM_DOMAIN`: emissor/team domain Cloudflare Access.
+- `ACCESS_AUD`: audience tag da aplicação Access.
+
+Tabelas esperadas pelo resolvedor:
+
+- `identity_links(issuer, subject, audit_user_id, status)`
+- `audit_users(user_id, role, is_active)`
+
+O módulo falha fechado se Access, audiência, subject, D1 ou vínculo não estiverem disponíveis. Não aceita user ID, role ou actor ID fornecidos pelo navegador.
+
+**Importante:** `ctx.access` só está disponível quando Access autentica a invocação direta do Worker. Não é propagado por Service Bindings e não é disponibilizado ao Worker de usuário atrás do roteador de Static Assets. Portanto, o backend API deve ser protegido como aplicação Access direta ou será necessário validar manualmente o cabeçalho `Cf-Access-Jwt-Assertion` com JWKS. Essa escolha depende da topologia real do deploy.
+
+A identidade usa `sub` combinado com o issuer/team domain. E-mail não é chave de vínculo. O subject do Access pode mudar se o usuário for removido e readicionado à organização.
 
 ## Próximas etapas
 
-1. Confirmar o contrato de identidade e os claims efetivamente emitidos pelo Cloudflare Access.
-2. Fechar o schema D1 e suas migrações locais.
-3. Implementar validação JWT no Worker; nunca confiar em identidade enviada pelo browser.
-4. Adicionar bindings somente em ambiente local/homologação.
-5. Implementar consultas read-only antes de qualquer operação de escrita.
-6. Testar atomicidade, concorrência e autorização.
-7. Configurar R2 privado depois da habilitação da conta.
+1. Confirmar a topologia de proteção do API Worker.
+2. Confirmar o formato de identidade emitido no ambiente real de Access.
+3. Fechar e testar o schema D1 de identidades.
+4. Definir política de vinculação e substituição de identidades.
+5. Só então habilitar rotas de negócio.
 
-Não criar `wrangler.toml`/configuração Wrangler por conveniência: a escolha de CLI e configuração deve seguir o padrão Cloudflare adotado no repositório. Não instalar ferramenta nem publicar automaticamente.
+Não publicar, provisionar recursos remotos nem configurar secrets automaticamente.
