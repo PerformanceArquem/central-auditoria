@@ -10,12 +10,14 @@ test('Keila test packet contains movements and quality, and never sends email',(
  const context={
   console:{log(){}},
   Date,JSON,
+  PropertiesService:{getScriptProperties:()=>({getProperty:()=>null,setProperties(){}})},
   MailApp:{sendEmail(){sent++;throw Error('Email must not be sent in dry-run')}},
   GmailApp:{sendEmail(){sent++;throw Error('Email must not be sent in dry-run')}}
  };
  vm.createContext(context);
  vm.runInContext(script,context);
- context.arquemCreateReportAttachments_=(value)=>{
+ context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
+ context.arquemInternalCreateReportAttachments_=(value)=>{
   packet=value;
   return [
    {getContentType:()=> 'application/pdf',getName:()=> 'Keila.pdf',getBytes:()=>new Array(3000).fill(0)},
