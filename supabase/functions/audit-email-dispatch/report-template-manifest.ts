@@ -33,6 +33,18 @@ const safeObjectPath = (value: unknown): value is string =>
   /^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(value) &&
   !value.startsWith("/") && !value.includes("..") && !value.includes("//");
 
+const boundedNumber = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+const colorTokenOrHex = (value: unknown, colors: Record<string, unknown>): boolean =>
+  hexColor(value) || (typeof value === "string" && hexColor(colors[value]));
+const requireRecord = (value: unknown, label: string): Record<string, unknown> => {
+  if (!isRecord(value)) fail(`${label} inválido.`);
+  return value;
+};
+const requireBoolean = (value: unknown, label: string): void => {
+  if (typeof value !== "boolean") fail(`${label} inválido.`);
+};
+
 export function validateReportTemplateManifest(
   value: unknown,
   expectedVersion: string,
@@ -53,7 +65,78 @@ export function validateReportTemplateManifest(
   if (!isRecord(colors) || !["primary", "secondary", "accent", "background", "text"]
     .every((key) => hexColor(colors[key]))) fail("paleta de cores inválida.");
 
-  if (!isRecord(root.pdf) || !isRecord(root.excel)) fail("blocos pdf e excel são obrigatórios.");
+  const pdf = requireRecord(root.pdf, "bloco pdf");
+  const excel = requireRecord(root.excel, "bloco excel");
+  const pageSize = pdf.pageSize;
+  const orientation = pdf.orientation;
+  if (!["A4", "Letter"].includes(String(pageSize)) ||
+      !["landscape", "portrait"].includes(String(orientation)))
+    fail("tamanho/orientação PDF inválidos.");
+  const margins = requireRecord(pdf.margins, "margens PDF");
+  for (const side of ["top", "right", "bottom", "left"])
+    if (!boundedNumber(margins[side], 0, 180)) fail(`margem PDF ${side} inválida.`);
+  const pdfTitle = requireRecord(pdf.title, "título PDF");
+  const pdfHeading = requireRecord(pdf.sectionHeading, "título de seção PDF");
+  const pdfBody = requireRecord(pdf.body, "corpo PDF");
+  for (const [label, item, min, max] of [
+    ["título PDF", pdfTitle, 8, 36], ["seção PDF", pdfHeading, 8, 28], ["corpo PDF", pdfBody, 6, 18],
+  ] as const) {
+    if (!boundedNumber(item.size, min, max)) fail(`${label}: tamanho inválido.`);
+  }
+  if (!["bold", "normal"].includes(String(pdfTitle.weight)) ||
+      !["bold", "normal"].includes(String(pdfHeading.weight)) ||
+      !colorTokenOrHex(pdfTitle.colorToken, colors as Record<string, unknown>) ||
+      !colorTokenOrHex(pdfHeading.colorToken, colors as Record<string, unknown>) ||
+      !colorTokenOrHex(pdfBody.colorToken, colors as Record<string, unknown>))
+    fail("tipografia/cores PDF inválidas.");
+  const pdfCards = requireRecord(pdf.indicatorCards, "cards PDF");
+  if (!boundedNumber(pdfCards.columns, 1, 8) || !boundedNumber(pdfCards.gap, 0, 32) ||
+      !boundedNumber(pdfCards.borderRadius, 0, 20) ||
+      !["horizontal", "vertical"].includes(String(pdfCards.layout)))
+    fail("configuração dos cards PDF inválida.");
+  requireBoolean(pdfCards.accentTopBorder, "borda de destaque dos cards PDF");
+  const pdfTables = requireRecord(pdf.tables, "tabelas PDF");
+  if (!colorTokenOrHex(pdfTables.headerFillToken, colors as Record<string, unknown>) ||
+      !hexColor(pdfTables.headerText) || !hexColor(pdfTables.grid))
+    fail("cores da tabela PDF inválidas.");
+  requireBoolean(pdfTables.alternateRows, "linhas alternadas PDF");
+  const pdfFooter = requireRecord(pdf.footer, "rodapé PDF");
+  for (const key of ["includePageNumber", "includePeriod", "includeConfidentiality", "actionPlanBand"])
+    requireBoolean(pdfFooter[key], `rodapé PDF ${key}`);
+
+  const sheetNames = excel.sheetNames;
+  if (!Array.isArray(sheetNames) || sheetNames.length !== 3 ||
+      sheetNames.some((x) => typeof x !== "string" || !x.trim() || x.length > 31 || /[\\\\/?*:[\\]]/.test(x)) ||
+      new Set(sheetNames).size !== sheetNames.length)
+    fail("nomes das abas Excel inválidos.");
+  const excelTitle = requireRecord(excel.title, "título Excel");
+  const excelSection = requireRecord(excel.sectionHeader, "cabeçalho de seção Excel");
+  const excelCards = requireRecord(excel.indicatorCards, "cards Excel");
+  const excelTables = requireRecord(excel.tables, "tabelas Excel");
+  if (!colorTokenOrHex(excelTitle.fillToken, colors as Record<string, unknown>) ||
+      !hexColor(excelTitle.fontColor) || !boundedNumber(excelTitle.fontSize, 8, 32) ||
+      !colorTokenOrHex(excelSection.fillToken, colors as Record<string, unknown>) ||
+      !hexColor(excelSection.fontColor) || !boundedNumber(excelSection.fontSize, 8, 28) ||
+      !colorTokenOrHex(excelCards.fillToken, colors as Record<string, unknown>) ||
+      !colorTokenOrHex(excelCards.accentToken, colors as Record<string, unknown>) ||
+      !boundedNumber(excelCards.columns, 1, 8) ||
+      !colorTokenOrHex(excelTables.headerFillToken, colors as Record<string, unknown>) ||
+      !hexColor(excelTables.headerFontColor))
+    fail("cores/tipografia/cards Excel inválidos.");
+  for (const key of ["alternatingRows", "freezeHeader", "autoFilter"])
+    requireBoolean(excelTables[key], `tabela Excel ${key}`);
+  const formats = requireRecord(excel.numberFormats, "formatos numéricos Excel");
+  for (const key of ["percentage", "integer", "decimal", "date"])
+    if (!boundedString(formats[key], 40) || /[=<>]/.test(String(formats[key])))
+      fail(`formato numérico Excel ${key} inválido.`);
+  const charts = requireRecord(excel.charts, "gráficos Excel");
+  if (!Array.isArray(charts.preferred) || charts.preferred.length < 1 ||
+      charts.preferred.length > 4 ||
+      charts.preferred.some((x) => !["column", "bar", "doughnut", "line"].includes(String(x))) ||
+      new Set(charts.preferred).size !== charts.preferred.length)
+    fail("preferências de gráficos Excel inválidas.");
+  requireBoolean(charts.showLegend, "legenda dos gráficos Excel");
+
   if (!isRecord(root.email)) fail("bloco email inválido.");
   const email = root.email as Record<string, unknown>;
   if (!Number.isInteger(email.maxWidth) || Number(email.maxWidth) < 480 ||
