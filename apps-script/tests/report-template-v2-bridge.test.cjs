@@ -707,3 +707,58 @@ test("V2 bridge carries detailed PDF page, cards, table and footer settings plus
   assert.equal(styles.excel.layout.numberFormats.date, "dd/mm/yyyy");
   assert.equal(styles.excel.layout.charts.showLegend, true);
 });
+
+
+test("PDF page setup sends A4 landscape dimensions and all four configured margins to Docs API", () => {
+  let request;
+  const runtime = {
+    UrlFetchApp: { fetch: (url, options) => {
+      request = { url, options };
+      return { getResponseCode: () => 200 };
+    }},
+    ScriptApp: { getOAuthToken: () => "mock-token" }
+  };
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime);
+  vm.runInContext(rendererSource, runtime);
+  const result = runtime.arquemExecApplyPdfPageSetup_("doc-123", {
+    pageSize: "A4", orientation: "landscape",
+    margins: { top: 94, right: 26, bottom: 48, left: 26 }
+  });
+  const payload = JSON.parse(request.options.payload);
+  const style = payload.requests[0].updateDocumentStyle.documentStyle;
+  assert.match(request.url, /documents\/doc-123:batchUpdate/);
+  assert.equal(style.pageSize.width.magnitude, 841.89);
+  assert.equal(style.pageSize.height.magnitude, 595.28);
+  assert.equal(style.marginTop.magnitude, 94);
+  assert.equal(style.marginRight.magnitude, 26);
+  assert.equal(style.marginBottom.magnitude, 48);
+  assert.equal(style.marginLeft.magnitude, 26);
+  assert.equal(result.orientation, "landscape");
+});
+
+test("Excel number formats and chart preferences are applied from V2 tokens", () => {
+  const calls = [];
+  const headers = ["Data", "Média", "Índice qualidade", "Chamados"];
+  const sheet = {
+    getLastRow: () => 3, getLastColumn: () => headers.length,
+    getRange: (...args) => ({
+      getDisplayValues: () => [headers],
+      setNumberFormat: (format) => calls.push({ args, format })
+    })
+  };
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime);
+  vm.runInContext(rendererSource, runtime);
+  const packet = { templateTokensV2: {
+    excel: {
+      numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
+      charts: { preferred: ["column", "doughnut", "line"], showLegend: true }
+    }
+  }};
+  assert.equal(runtime.arquemExecApplyExcelNumberFormats_({ getSheets: () => [sheet] }, packet), true);
+  assert.deepEqual(calls.map(x => x.format), ["dd/mm/yyyy", "#,##0.00", "0.0%", "#,##0"]);
+  assert.equal(runtime.arquemExecPreferredChartType_(packet, "column", true), "doughnut");
+  assert.equal(runtime.arquemExecPreferredChartType_(packet, "column", false), "column");
+});
