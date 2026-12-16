@@ -27,29 +27,15 @@ function doPost(e) {
     if (texto.length > 50000) throw new Error('Relatório muito extenso');
     if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de envio atingido');
 
-    let anexos = [];
-    if (dados.reportData !== undefined) {
-      if (props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED') !== 'true' ||
-          !arquemCapacidadesAnexos_().paperTemplateConfigured) {
-        throw new Error('Anexos não homologados: execute a validação sem envio e confirme o modelo.');
-      }
-      if (typeof arquemCreateReportAttachments_ !== 'function' ||
-          !dados.reportData || dados.reportData.schema !== 'arquem-mail-v1') {
-        throw new Error('Dados ou gerador de anexos inválidos');
-      }
-      anexos = arquemCreateReportAttachments_(dados.reportData);
-      if (!Array.isArray(anexos) || anexos.length !== 2) {
-        throw new Error('É necessário gerar PDF e Excel');
-      }
-    }
+    // O fluxo atual envia somente o corpo HTML executivo.
+    // PDF e Excel não são gerados nem anexados neste fluxo.
     const htmlFinal = arquemPrepararHtmlEmail_(dados);
     if (htmlFinal.length > 200000) throw new Error('Relatório muito extenso');
     MailApp.sendEmail({
       to: email, subject: assunto, body: texto, name:'Central de Auditoria',
-      ...(htmlFinal ? {htmlBody: htmlFinal} : {}),
-      ...(anexos.length ? {attachments: anexos} : {})
+      ...(htmlFinal ? {htmlBody: htmlFinal} : {})
     });
-    return resposta({sucesso:true,anexos:anexos.length});
+    return resposta({sucesso:true,anexos:0,formato:'html'});
   } catch (erro) {
     console.error('Falha no processamento: '+erro.message);
     return resposta({sucesso:false,erro:'Não foi possível processar a solicitação.'});
