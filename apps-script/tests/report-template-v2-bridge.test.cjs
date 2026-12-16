@@ -716,32 +716,28 @@ test("V2 bridge carries detailed PDF page, cards, table and footer settings plus
 });
 
 
-test("PDF page setup sends A4 landscape dimensions and all four configured margins to Docs API", () => {
-  let request;
-  const runtime = {
-    UrlFetchApp: { fetch: (url, options) => {
-      request = { url, options };
-      return { getResponseCode: () => 200 };
-    }},
-    ScriptApp: { getOAuthToken: () => "mock-token" }
-  };
+test("PDF page setup applies A4 landscape dimensions and all four margins", () => {
+  const calls = [];
+  const body = {};
+  for (const method of ["setPageWidth", "setPageHeight", "setMarginTop", "setMarginRight", "setMarginBottom", "setMarginLeft"]) {
+    body[method] = (value) => { calls.push([method, value]); return body; };
+  }
+  const runtime = {};
   vm.createContext(runtime);
   vm.runInContext(bridgeSource, runtime);
   vm.runInContext(rendererSource, runtime);
-  const result = runtime.arquemExecApplyPdfPageSetup_("doc-123", {
+  const result = runtime.arquemExecApplyPdfPageSetup_(body, {
     pageSize: "A4", orientation: "landscape",
     margins: { top: 94, right: 26, bottom: 48, left: 26 }
   });
-  const payload = JSON.parse(request.options.payload);
-  const style = payload.requests[0].updateDocumentStyle.documentStyle;
-  assert.match(request.url, /documents\/doc-123:batchUpdate/);
-  assert.equal(style.pageSize.width.magnitude, 841.89);
-  assert.equal(style.pageSize.height.magnitude, 595.28);
-  assert.equal(style.marginTop.magnitude, 94);
-  assert.equal(style.marginRight.magnitude, 26);
-  assert.equal(style.marginBottom.magnitude, 48);
-  assert.equal(style.marginLeft.magnitude, 26);
   assert.equal(result.orientation, "landscape");
+  assert.equal(result.width, 841.89);
+  assert.equal(result.height, 595.28);
+  assert.deepEqual(calls, [
+    ["setPageWidth", 841.89], ["setPageHeight", 595.28],
+    ["setMarginTop", 94], ["setMarginRight", 26],
+    ["setMarginBottom", 48], ["setMarginLeft", 26]
+  ]);
 });
 
 test("Excel number formats and chart preferences are applied from V2 tokens", () => {
