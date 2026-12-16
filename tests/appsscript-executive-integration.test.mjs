@@ -191,3 +191,17 @@ test('homologation without sending never marks production ready',()=>{
   assert.match(extensionSource,/homologatedWithoutSend:true,productionReady:false/);
   assert.doesNotMatch(extensionSource,/productionReady:true/);
 });
+
+test('structured report data takes precedence over legacy HTML so the executive layout is sent',()=>{
+  const context={};
+  vm.createContext(context);
+  vm.runInContext(extensionSource+'\\n'+mainSource,context);
+  const html=context.arquemPrepararHtmlEmail_({
+    html:'<p>HTML legado</p>',
+    reportData:{schema:'arquem-mail-v1',title:'Relatório executivo novo',from:'2026-12-01',to:'2026-12-07',
+      metrics:{minutes:60,appointments:2,tickets:1}}
+  });
+  assert.match(html,/ARQUEM SISTEMAS/);
+  assert.match(html,/Relatório executivo novo/);
+  assert.doesNotMatch(html,/HTML legado/);
+});
