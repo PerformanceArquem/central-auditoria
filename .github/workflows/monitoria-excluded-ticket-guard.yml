@@ -23,3 +23,8 @@ jobs:
           node-version: '24'
       - name: Validate monitoria exclusion safeguards
         run: node --test tests/monitoria-excluded-ticket-guard.test.mjs tests/monitoria-reviews.test.mjs tests/monitoria-approved-revision.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check affected Edge Functions
+        run: deno check supabase/functions/audit-ai-reports/index.ts supabase/functions/movidesk-incremental-sync/index.ts supabase/functions/movidesk-recent-appointments/index.ts
