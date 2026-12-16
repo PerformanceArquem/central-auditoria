@@ -33,7 +33,7 @@ async function snapshot(){
  const queue=[...ids];for(let off=0;off<queue.length;off+=3){
   const details=await Promise.all(queue.slice(off,off+3).map(async id=>{const t=await md({id:String(id),includeDeletedItems:'true'});if(String(t.id)!==id)throw Error('Detalhe Movidesk inconsistente');return t;}));all.push(...details);
  }
- const scorable=all.filter(isScorableMovideskTicket);const items=scorable.map(t=>classify(t,reference.getTime())).filter(Boolean).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
+ const scorable=all.filter(isScorableMovideskTicket);const classified=scorable.map(t=>classify(t,reference.getTime()));const items=classified.filter((item):item is NonNullable<typeof item>=>item!==null).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:config.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(reference);
  const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API — estado e históricos consultados nesta execução',candidates:scorable.length,excludedDeleted:all.length-scorable.length,metrics:summarize(items),items};
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(report))))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -42,9 +42,9 @@ async function snapshot(){
 const esc=(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 async function send(report:any,prepared?:any){
  await assertEmailDeliveryEnabled(path=>db(path));
- const prior=await db('audit_triage_dispatches?reference_date=eq.'+report.date+'&select=email,status,gmail_id');
- if(config.recipients.every(rec=>prior.some(row=>row.email===rec.email&&row.status==='sent')))
-  return config.recipients.map(rec=>({email:rec.email,status:'already_sent',gmailId:prior.find(row=>row.email===rec.email).gmail_id}));
+ const prior:any[]=await db('audit_triage_dispatches?reference_date=eq.'+report.date+'&select=email,status,gmail_id');
+ if(config.recipients.every(rec=>prior.some((row:any)=>row.email===rec.email&&row.status==='sent')))
+  return config.recipients.map(rec=>({email:rec.email,status:'already_sent',gmailId:prior.find((row:any)=>row.email===rec.email).gmail_id}));
  const validation=prepared||await provider('triage_validate',{report});
  if(validation.rows!==report.items.length||!validation.pdfBytes||!validation.xlsxBytes||validation.sent!==false||validation.mailReady!==true)throw Error('Validação dos anexos/envio corporativo não confirmada');
  const {files:validatedFiles,...validationMetadata}=validation;
