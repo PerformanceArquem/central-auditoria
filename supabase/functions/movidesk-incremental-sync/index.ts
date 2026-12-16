@@ -51,11 +51,13 @@ function appointments(ticket:Record<string,unknown>){
  const acts=Array.isArray(ticket.actions)?ticket.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
+  if(isDeletedFlag(action))continue;
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
   function add(duration:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
    if(!d||d>525600||!day)return;
    rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,
+    is_valid:true,invalidated_at:null,invalidation_reason:null,
     collaborator_name:name(person)||name(ticket.owner)||"Não informado",
     sector:name(sector)||name(ticket.ownerTeam)||"Sem setor",
     activity:name(activity)||"Geral",appointment_date:day,duration_minutes:d,
@@ -117,10 +119,13 @@ async function list(s:State){
  if(!Array.isArray(items))throw Error("Lista Movidesk inválida");
  return items as Record<string,unknown>[];
 }
-function ticketIsDeleted(t:Record<string,unknown>):boolean{
- const value=t.isDeleted??t.deleted??false;
- return value===true||value===1||String(value).trim().toLowerCase()==="true";
+function isDeletedFlag(value:unknown):boolean{
+ if(!value||typeof value!=="object")return false;
+ const row=value as Record<string,unknown>;
+ const flag=row.isDeleted??row.deleted??false;
+ return flag===true||flag===1||String(flag).trim().toLowerCase()==="true";
 }
+function ticketIsDeleted(t:Record<string,unknown>):boolean{return isDeletedFlag(t);}
 async function saveTicket(t:Record<string,unknown>){
  const id=String(t.id??"");
  if(!/^[0-9]+$/.test(id))throw Error("ID inválido");
@@ -132,8 +137,20 @@ async function saveTicket(t:Record<string,unknown>){
  }]);
  // Chamados excluídos permanecem rastreáveis no payload, mas nunca geram apontamentos pontuáveis.
  if(ticketIsDeleted(t)){
-  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"DELETE");
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"PATCH",{
+   is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_ticket_deleted"
+  });
   return 0;
+ }
+ // Invalida apontamentos de ações excluídas sem apagar o histórico de auditoria.
+ const actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
+ for(let ai=0;ai<actions.length;ai++){
+  const action=actions[ai];
+  if(!isDeletedFlag(action))continue;
+  const actionId=String(action.id??ai);
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&source_action_id=eq."+encodeURIComponent(actionId),"PATCH",{
+   is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_action_deleted"
+  });
  }
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
@@ -167,7 +184,7 @@ Deno.serve(async (req:Request)=>{
    let saved=0,pointCount=0,deletedCount=0;
    for(const item of items){
     const id=String(item.id??"");if(!/^\d+$/.test(id))throw Error("ID inválido na listagem");
-    const detail=await md({id});
+    const detail=await md({id,includeDeletedItems:"true"});
     if(!detail||String(detail.id??"")!==id)throw Error("Detalhe inválido: "+id);
     pointCount+=await saveTicket(detail);
     if(ticketIsDeleted(detail))deletedCount++;
