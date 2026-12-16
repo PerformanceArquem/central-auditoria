@@ -247,3 +247,84 @@ test("Excel executive dashboard applies v2 fills and font through mocked spreads
   assert.ok(calls.some((x) => x[0] === "A9:H9" && x[1] === "setBackground" && x[2] === "#17365D"));
 });
 
+
+
+test("workbook v2 styling preserves the executive dashboard and styles detail tabs only", () => {
+  const calls = [];
+  const makeRange = (sheetName, args) => {
+    const range = {};
+    for (const method of ["setFontFamily", "setFontColor", "setBackground", "setFontWeight", "setBackgrounds"]) {
+      range[method] = (...values) => {
+        calls.push({ sheetName, args, method, values: JSON.parse(JSON.stringify(values)) });
+        return range;
+      };
+    }
+    return range;
+  };
+  const makeSheet = (name, lastRow, lastCol) => ({
+    getName: () => name,
+    getLastRow: () => lastRow,
+    getLastColumn: () => lastCol,
+    getRange: (...args) => makeRange(name, args)
+  });
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const dashboard = makeSheet("Painel Executivo", 12, 8);
+  const detail = makeSheet("Entradas", 3, 2);
+  const empty = makeSheet("Sem dados", 0, 0);
+  const ss = { getSheets: () => [dashboard, detail, empty] };
+  const packet = {
+    templateTokensV2: {
+      brand: { colors: { background: "#DDEEFF" } },
+      pdf: { backgroundColor: "#FFFFFF" },
+      excel: { headerFill: "#4472C4", bodyFontColor: "#173453", fontFamily: "Arial" }
+    }
+  };
+
+  assert.equal(runtime.arquemExecApplyV2ToWorkbook_(ss, packet), true);
+  assert.equal(calls.some((call) => call.sheetName === "Painel Executivo"), false);
+  assert.equal(calls.some((call) => call.sheetName === "Sem dados"), false);
+  assert.ok(calls.some((call) => call.sheetName === "Entradas" &&
+    call.method === "setBackground" && call.args.join(",") === "1,1,1,2" &&
+    call.values[0] === "#4472C4"));
+  const stripes = calls.find((call) => call.sheetName === "Entradas" &&
+    call.method === "setBackgrounds");
+  assert.ok(stripes, "detail rows should receive alternating backgrounds");
+  assert.deepEqual(stripes.values[0], [["#DDEEFF", "#DDEEFF"], ["#FFFFFF", "#FFFFFF"]]);
+  assert.equal(calls.some((call) => ["setValues", "setFormulas", "setRichTextValues"].includes(call.method)), false,
+    "style pass must not rewrite cell values, formulas or rich-text values");
+});
+
+test("workbook legacy mode is a no-op and PDF table styling keeps legacy fallback", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  let workbookCalls = 0;
+  assert.equal(runtime.arquemExecApplyV2ToWorkbook_({
+    getSheets: () => { workbookCalls++; return []; }
+  }, {}), false);
+  assert.equal(workbookCalls, 0);
+
+  const backgrounds = [];
+  const table = {
+    getNumRows: () => 3,
+    getRow: (rowIndex) => ({
+      getNumCells: () => 1,
+      getCell: () => ({
+        setBackgroundColor: (value) => backgrounds.push(value),
+        editAsText: () => ({
+          setFontSize() { return this; },
+          setForegroundColor() { return this; },
+          setBold() { return this; }
+        })
+      })
+    })
+  };
+  runtime.arquemExecEstilizarTabelaPdf_(table, {});
+  assert.deepEqual(backgrounds, ["#173b65", "#ffffff", "#f3f7fc"]);
+});
