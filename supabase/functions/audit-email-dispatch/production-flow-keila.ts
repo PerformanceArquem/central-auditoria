@@ -111,5 +111,5 @@ export function keilaProductionReport(
     productionFlow:{entered,exited},
     collaborators:[],customers:[],activities:[],daily:[],tickets:[],forecastVariances:[]
   };
-  return {title:text, text, html, packet, limited:false};
+  return {title, text, html, packet, limited:false};
 }
