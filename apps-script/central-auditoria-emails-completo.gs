@@ -61,12 +61,16 @@ function doPost(e) {
  * o pacote estruturado de relatório está presente.
  */
 function arquemPrepararHtmlEmail_(dados) {
-  const informado=String(dados && dados.html || '');
-  if(informado) return informado;
-  if(!dados || dados.reportData === undefined) return '';
-  if(typeof arquemEmailHtmlExecutivo_ !== 'function')
-    throw new Error('Modelo HTML executivo indisponível; envio interrompido.');
-  return String(arquemEmailHtmlExecutivo_(dados.reportData,dados.reportLinks||{}));
+  // Relatório estruturado deve prevalecer sobre HTML legado do backend.
+  // Assim, quando reportData estiver presente, o corpo enviado usa o novo
+  // modelo executivo; o HTML explícito continua compatível com mensagens
+  // legadas que ainda não transportam reportData.
+  if(dados && dados.reportData !== undefined) {
+    if(typeof arquemEmailHtmlExecutivo_ !== 'function')
+      throw new Error('Modelo HTML executivo indisponível; envio interrompido.');
+    return String(arquemEmailHtmlExecutivo_(dados.reportData,dados.reportLinks||{}));
+  }
+  return String(dados && dados.html || '');
 }
 
 /** Teste unitário da integração HTML, sem MailApp e sem envio. */
