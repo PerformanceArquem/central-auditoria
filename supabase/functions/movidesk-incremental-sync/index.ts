@@ -1,6 +1,7 @@
 // Central de Auditoria — Movidesk incremental, piloto de produção controlado.
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
+import {isScorableMovideskAction} from "../_shared/movidesk-action-validity.ts";
 const env=(name:string)=>Deno.env.get(name)?.trim()??"";
 const SUPA=env("SUPABASE_URL").replace(/\/$/,"");
 const ROLE=env("SUPABASE_SERVICE_ROLE_KEY");
@@ -42,7 +43,7 @@ function appointments(ticket:Record<string,unknown>){
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
-  const deleted=action.isDeleted===true;
+  const deleted=!isScorableMovideskAction(action);
   function add(duration:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
    if((!d||d>525600||!day)&&!deleted)return;
