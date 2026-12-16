@@ -1,4 +1,4 @@
-import { isScorableMovideskAction } from './movidesk-action-validity.ts';
+import { isScorableMovideskAction, isScorableMovideskTicket } from './movidesk-action-validity.ts';
 
 function assertEquals(actual: unknown, expected: unknown, message: string) {
   if (actual !== expected) throw new Error(message + ': esperado ' + String(expected) + ', recebido ' + String(actual));
@@ -20,11 +20,7 @@ Deno.test('não confunde cancelamento/conclusão com exclusão', () => {
 });
 
 Deno.test('só invalida chamado com sinal explícito de exclusão', () => {
-  const isScorable = (ticket: unknown) => {
-    if (!ticket || typeof ticket !== 'object') return true;
-    return (ticket as Record<string, unknown>).isDeleted !== true;
-  };
-  assertEquals(isScorable({ isDeleted: true }), false, 'chamado excluído');
-  assertEquals(isScorable({ isDeleted: false }), true, 'chamado válido');
-  assertEquals(isScorable({ status: 'Cancelado' }), true, 'ausência de sinal não é exclusão');
+  assertEquals(isScorableMovideskTicket({ isDeleted: true }), false, 'chamado excluído');
+  assertEquals(isScorableMovideskTicket({ isDeleted: false }), true, 'chamado válido');
+  assertEquals(isScorableMovideskTicket({ status: 'Cancelado' }), true, 'ausência de sinal não é exclusão');
 });
