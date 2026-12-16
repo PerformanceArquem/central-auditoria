@@ -123,8 +123,8 @@ async function list(s:State){
 function isDeletedFlag(value:unknown):boolean{
  if(!value||typeof value!=="object")return false;
  const row=value as Record<string,unknown>;
- const flag=row.isDeleted??row.deleted??false;
- return flag===true||flag===1||String(flag).trim().toLowerCase()==="true";
+ return [row.isDeleted,row.deleted].some(flag=>
+  flag===true||flag===1||String(flag).trim().toLowerCase()==="true"||String(flag).trim()==="1");
 }
 function ticketIsDeleted(t:Record<string,unknown>):boolean{return isDeletedFlag(t);}
 async function saveTicket(t:Record<string,unknown>){
