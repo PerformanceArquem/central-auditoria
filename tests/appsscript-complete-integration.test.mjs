@@ -63,3 +63,10 @@ test('changing template invalidates previous approval',()=>{
  assert.equal(h.post({action:'capabilities'}).paperTemplateConfigured,false);
  assert.equal(h.deliveries,0);
 });
+
+test('executive email sends HTML only and never generates or attaches PDF/XLSX',()=>{
+ assert.match(file,/arquemPrepararHtmlEmail_\(dados\)/);
+ assert.doesNotMatch(file,/arquemCreateReportAttachments_\(dados\.reportData\)/);
+ assert.doesNotMatch(file,/attachments\s*:/);
+ assert.match(file,/formato:'html'/);
+});
