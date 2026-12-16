@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 
 const script=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
 
-test('Keila test packet contains movements and quality, and never sends email',()=>{
+test('Keila test packet is aggregate-only and never sends email',()=>{
  let sent=0,packet=null;
  const context={
   console:{log(){}},
@@ -30,10 +30,12 @@ test('Keila test packet contains movements and quality, and never sends email',(
  assert.equal(result.sent,false);
  assert.equal(result.ok,true);
  assert.equal(result.files.length,2);
+ assert.deepEqual(Object.keys(packet.productionFlow).sort(),['entered','exited']);
  assert.equal(packet.productionFlow.entered,2);
  assert.equal(packet.productionFlow.exited,1);
- assert.equal(packet.productionQuality.length,2);
- assert.equal(packet.productionQuality[1].average,null);
- assert.equal(packet.tickets.length,2);
+ assert.deepEqual(packet.productionQuality,[]);
+ assert.deepEqual(packet.tickets,[]);
+ assert.equal(JSON.stringify(packet).includes('101001'),false);
+ assert.equal(JSON.stringify(packet).includes('Cliente demonstrativo'),false);
  assert.equal(packet.schema,'arquem-mail-v1');
 });
