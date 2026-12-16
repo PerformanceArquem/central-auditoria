@@ -21,6 +21,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'lib/monitoria-movidesk-handler.js'
+      - 'lib/monitoria-candidates-handler.js'
+      - 'lib/monitoria-reviews-handler.js'
+      - 'supabase/migrations/*exclude_deleted_tickets_from_monitoria_candidates.sql'
       - 'supabase/functions/_shared/movidesk-action-validity.ts'
       - 'supabase/functions/_shared/movidesk-action-validity.test.ts'
       - 'supabase/functions/movidesk-incremental-sync/**'
