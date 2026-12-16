@@ -995,39 +995,30 @@ async function isAdmin(req: Request) {
 }
 async function adminAction(payload: R) {
   const action = String(payload.action);
-  if (action === 'attachment_health') {
-    // Consulta autenticada ao Apps Script, sem e-mail e sem anexos gerados.
-    // Não expor URL privada ou segredos no retorno administrativo.
-    const flag=E('REPORT_ATTACHMENTS_ENABLED')==='true';
+  if (action === 'attachment_health' || action === 'html_health') {
+    // Compatibilidade do nome da ação: a entrega oficial agora é HTML-only.
     if (!E('GMAIL_WEBAPP_URL') || !E('GMAIL_MAIL_SECRET'))
-      return json({ok:true,enabled:flag,ready:false,
+      return json({ok:true,enabled:true,ready:false,format:'html',attachments:false,
         status:'Integração Gmail incompleta no servidor; verificar configurações.'});
     try {
       const response=await fetch(validUrl(),{
-        method:'POST',redirect:'follow',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
         body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
         signal:AbortSignal.timeout(12000)
       });
-      if(!response.ok)return json({ok:true,enabled:flag,ready:false,
+      if(!response.ok)return json({ok:true,enabled:true,ready:false,format:'html',attachments:false,
         status:'Apps Script indisponível para verificação (HTTP '+response.status+').'});
       const capabilities=await response.json().catch(()=>null) as R|null;
       const formats=Array.isArray(capabilities?.formats)?capabilities.formats:[];
-      const ready=capabilities?.sucesso===true &&
-        formats.includes('pdf') && formats.includes('xlsx') &&
-        capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-6-keila-flow-only'&&capabilities?.keilaProductionReady===true;
-      const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
-      return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
-        postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
+      const ready=capabilities?.sucesso===true && formats.includes('html') &&
+        capabilities.attachments===false && capabilities.executiveHtmlReady===true;
+      return json({ok:true,enabled:true,ready,format:'html',formats:['html'],attachments:false,
         sectionPermissionsSupported:capabilities?.sectionPermissionsSupported===true,
-        templateConfigured:capabilities?.paperTemplateConfigured===true,
-        formats:formats.filter(x=>x==='pdf'||x==='xlsx'),
-        status:ready?(flag?'PDF/XLSX habilitados; validar entrega real em teste autorizado.':
-          'Gerador e timbrado anunciados pelo Apps Script; falta autorizar a ativação.'):
-          'Apps Script não confirmou PDF, Excel e papel timbrado configurado.'});
+        postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
+        status:ready?'HTML executivo disponível; envio sem PDF e sem Excel.':
+          'Apps Script ainda não confirmou o corpo HTML executivo.'});
     }catch(ex){
-      return json({ok:true,enabled:flag,ready:false,
+      return json({ok:true,enabled:true,ready:false,format:'html',attachments:false,
         status:'Falha na verificação do Apps Script: '+safe(err(ex))});
     }
   }
