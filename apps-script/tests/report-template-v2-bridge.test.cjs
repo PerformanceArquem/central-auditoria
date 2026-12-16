@@ -694,6 +694,7 @@ test("V2 bridge carries detailed PDF page, cards, table and footer settings plus
       tables: { headerFill: "#124A83", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true },
       numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
       charts: { preferred: ["column", "doughnut", "line"], showLegend: true }
+    }
   }});
   assert.equal(styles.pdf.layout.orientation, "landscape");
   assert.equal(styles.pdf.layout.margins.top, 94);
