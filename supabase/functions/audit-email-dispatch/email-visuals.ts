@@ -56,7 +56,17 @@ export function renderHourCharts(input:R){
  const daily=Array.isArray(data.daily)?data.daily:[];
  if(input.dailyAllowed!==false&&daily.length>1&&daily.every((d:R)=>/^\d{4}-\d{2}-\d{2}$/.test(String(d.date))&&valid(d.minutes))&&Math.abs(daily.reduce((n:number,d:R)=>n+Number(d.minutes),0)-minutes)<1){
   const all=[...daily].sort((a:R,b:R)=>String(a.date).localeCompare(String(b.date))),shown=all.slice(-7);
-  html+=panel('Horas por data do trabalho',all.length>7?'Últimas sete datas com registros dentro do período. O detalhamento completo permanece nos anexos.':'As horas são atribuídas à data do trabalho, inclusive quando identificadas em atualização posterior.',bars(shown.map((d:R)=>({label:String(d.date).slice(8,10)+'/'+String(d.date).slice(5,7),value:Number(d.minutes),color:'#218c89'})),Math.max(...shown.map((d:R)=>Number(d.minutes)),1)));
+  html+=panel('Horas por data do trabalho',all.length>7?'Últimas sete datas com registros dentro do período.':'As horas são atribuídas à data do trabalho, inclusive quando identificadas em atualização posterior.',bars(shown.map((d:R)=>({label:String(d.date).slice(8,10)+'/'+String(d.date).slice(5,7),value:Number(d.minutes),color:'#218c89'})),Math.max(...shown.map((d:R)=>Number(d.minutes)),1)));
+ }
+ const activities=Array.isArray(data.activities)?data.activities:[];
+ if(input.activitiesAllowed!==false&&activities.length>0&&activities.every((a:R)=>typeof a.activity==='string'&&valid(a.minutes))){
+  const shown=activities.slice(0,7),total=activities.reduce((n:number,a:R)=>n+Number(a.minutes),0);
+  if(total<=minutes+1)html+=panel('Distribuição do tempo por atividade','Tempo apontado no Movidesk por tipo de atividade; não representa produtividade.',bars(shown.map((a:R)=>({label:String(a.activity),value:Number(a.minutes),color:'#315f95',display:hours(Number(a.minutes))})),Math.max(...shown.map((a:R)=>Number(a.minutes)),1)));
+ }
+ const collaborators=Array.isArray(data.collaborators)?data.collaborators:[];
+ if(group&&collaborators.length>1&&collaborators.every((c:R)=>typeof c.name==='string'&&valid(c.minutes))){
+  const shown=collaborators.slice(0,7),sum=collaborators.reduce((n:number,c:R)=>n+Number(c.minutes),0);
+  if(sum<=minutes+1)html+=panel('Distribuição do tempo por colaborador','Comparativo de horas registradas entre colaboradores incluídos neste relatório.',bars(shown.map((c:R)=>({label:String(c.name),value:Number(c.minutes),color:'#218c89',display:hours(Number(c.minutes))})),Math.max(...shown.map((c:R)=>Number(c.minutes)),1)));
  }
  return html;
 }
