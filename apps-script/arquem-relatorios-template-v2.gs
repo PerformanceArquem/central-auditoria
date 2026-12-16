@@ -23,7 +23,10 @@ function arquemReportTemplateStylesV2_(packet) {
   return {
     // The workbook detail-sheet renderer uses the validated brand background
     // for alternating rows. Keep this token in the Apps Script bridge too.
-    brand: { colors: { background: color(brandColors.background, '#FFFFFF') } },
+    brand: { colors: {
+      background: color(brandColors.background, '#FFFFFF'),
+      accent: color(brandColors.accent, '#08A6B7')
+    } },
     pdf: {
       titleColor: color(pdf.titleColor, '#082B55'),
       headingColor: color(pdf.headingColor, '#124A83'),
