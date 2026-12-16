@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const file=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
+const annex=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
 const TEMPLATE='1T7dKL5aJA6dPoAUmfmtV4_ywDNwgaAE9nGy62o59gLA';
 function harness(){
  const props=new Map([['MAIL_SECRET','unit-only-secret'],['ARQUEM_PAPEL_TIMBRADO_DOC_ID',TEMPLATE]]);
@@ -19,7 +20,8 @@ function harness(){
    MailApp:{getRemainingDailyQuota:()=>500,sendEmail(){deliveries++}},
    console,Date,JSON
  };
- vm.createContext(context);vm.runInContext(file,context);
+ vm.createContext(context);vm.runInContext(annex,context);vm.runInContext(file,context);
+ context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
  // Override artifact generation; this verifies the integrated dispatch and lifecycle.
  context.arquemTesteAnexosSemEnvio=()=>{exportRuns++;return {ok:true,sent:false,files:[{name:'sample.pdf'},{name:'sample.xlsx'}]}};
  context.arquemCreateReportAttachments_=()=>[{name:'sample.pdf'},{name:'sample.xlsx'}];
