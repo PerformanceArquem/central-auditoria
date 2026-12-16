@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "templateVersion": "v2",
+  "brand": {
+    "name": "ARQUEM SISTEMAS",
+    "colors": {
+      "primary": "#17365D",
+      "secondary": "#4472C4",
+      "accent": "#00A6A6",
+      "background": "#FFFFFF",
+      "text": "#173453"
+    },
+    "fontFamily": "Arial, sans-serif",
+    "spacingUnit": 8
+  },
+  "pdf": {
+    "titleSize": 18,
+    "headingColor": "#17365D",
+    "accentColor": "#00A6A6",
+    "bodyFont": "Arial",
+    "footerLabel": "ARQUEM SISTEMAS | Central de Auditoria"
+  },
+  "excel": {
+    "headerBold": true,
+    "headerFill": "#4472C4",
+    "headerTextColor": "#FFFFFF",
+    "accentFill": "#00A6A6",
+    "freezeHeader": true
+  },
+  "email": {
+    "maxWidth": 700,
+    "shellPath": "v2/email/executive-shell.html"
+  },
+  "assets": [
+    {
+      "path": "v2/email/executive-shell.html",
+      "contentType": "text/html"
+    }
+  ]
+}
