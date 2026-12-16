@@ -176,10 +176,10 @@ test("PDF executive overview applies v2 colors and font through mocked document 
     appendTable: (rows) => ({
       getCell: (row, col) => ({
         setBackgroundColor: (v) => calls.push(["cell", row, col, "background", v]),
-        setPaddingTop: (v) => calls.push(["cell", row, col, "paddingTop", v]),
-        setPaddingBottom: (v) => calls.push(["cell", row, col, "paddingBottom", v]),
-        setPaddingLeft: (v) => calls.push(["cell", row, col, "paddingLeft", v]),
-        setPaddingRight: (v) => calls.push(["cell", row, col, "paddingRight", v]),
+        setPaddingTop: (v) => { calls.push(["cell", row, col, "paddingTop", v]); return this; },
+        setPaddingBottom: (v) => { calls.push(["cell", row, col, "paddingBottom", v]); return this; },
+        setPaddingLeft: (v) => { calls.push(["cell", row, col, "paddingLeft", v]); return this; },
+        setPaddingRight: (v) => { calls.push(["cell", row, col, "paddingRight", v]); return this; },
         setAttributes: (v) => calls.push(["cell", row, col, "attributes", v]),
         editAsText: () => chain("cell-" + row + "-" + col),
         setVerticalAlignment: (v) => calls.push(["cell", row, col, "vertical", v])
@@ -286,7 +286,7 @@ test("workbook v2 styling preserves the executive dashboard and styles detail ta
   const calls = [];
   const makeRange = (sheetName, args) => {
     const range = {};
-    for (const method of ["setFontFamily", "setFontColor", "setBackground", "setFontWeight", "setBackgrounds"]) {
+    for (const method of ["setFontFamily", "setFontColor", "setBackground", "setFontWeight", "setFontSize", "setBackgrounds"]) {
       range[method] = (...values) => {
         calls.push({ sheetName, args, method, values: JSON.parse(JSON.stringify(values)) });
         return range;
