@@ -943,48 +943,42 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData;
+  // Envio executivo em HTML no corpo da mensagem; PDF e Excel não fazem parte deste fluxo.
+  const withExecutiveHtml=!!cleanReportData;
   const endpoint=validUrl();
-  if(withAttachments) {
-    // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
+  if(withExecutiveHtml) {
     const cap=await fetch(endpoint,{
       method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
       signal:AbortSignal.timeout(12000)
     });
-    if(!cap.ok)throw new Error('Verificação de anexos indisponível (HTTP '+cap.status+')');
+    if(!cap.ok)throw new Error('Verificação do HTML executivo indisponível (HTTP '+cap.status+')');
     const capabilities=await cap.json().catch(()=>null) as R|null;
     if(capabilities?.sucesso!==true || !Array.isArray(capabilities.formats) ||
-       !capabilities.formats.includes('pdf') || !capabilities.formats.includes('xlsx') ||
-       capabilities.paperTemplateConfigured!==true)
-      throw new Error('PDF/XLSX ainda não validados no Apps Script com papel timbrado');
+       !capabilities.formats.includes('html') || capabilities.attachments!==false ||
+       capabilities.executiveHtmlReady!==true)
+      throw new Error('HTML executivo ainda não está disponível no Apps Script');
     const sections=cleanReportData?.reportSections as R|undefined;
-    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
-      throw new Error('Gerador ainda não homologado para observações de ajustes posteriores ao fechamento');
     const customSections=sections && typeof sections==='object' &&
       ['daily_detail','customers','activities'].some(k=>sections[k]===false);
-    // Do not send restricted data through a legacy attachment generator.
     if(customSections && capabilities.sectionPermissionsSupported!==true)
-      throw new Error('Envio bloqueado: Apps Script instalado não confirma suporte às seções personalizadas. Atualize e homologue os anexos.');
+      throw new Error('Envio bloqueado: o HTML executivo não confirmou as permissões das seções.');
+    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
+      throw new Error('HTML executivo ainda não está homologado para ajustes posteriores ao fechamento');
   }
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
       texto: cleanText, html: cleanHtml,
-      ...(withAttachments?{reportData:cleanReportData}:{}) }),
+      ...(withExecutiveHtml?{reportData:cleanReportData}:{}) }),
     signal: AbortSignal.timeout(60000)
   });
   if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
-  // Caso o provedor aceite a mensagem mas não retorne anexos, registrar a
-  // divergência para auditoria. Não tentar reenviar automaticamente.
-  if(withAttachments && Number(result.anexos)!==2)
-    throw new Error('Entrega de PDF/XLSX não confirmada pelo Apps Script. Verificar Gmail antes de qualquer reenvio.');
+  if(withExecutiveHtml && result.formato!=='html')
+    throw new Error('Entrega do corpo HTML executivo não foi confirmada pelo Apps Script');
 }
 async function isAdmin(req: Request) {
   const token = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') || '')?.[1];
