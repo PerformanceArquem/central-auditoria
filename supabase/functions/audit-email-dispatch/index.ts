@@ -1447,7 +1447,7 @@ function keilaFlowPeriods(today:string,hol:Set<string>) {
  }
  return tasks;
 }
-// O cadastro exclusivo de Keila nunca recebe indicadores de satisfação.
+// O fluxo geral respeita os setores vinculados; Produção permanece no fluxo agregado exclusivo.
 const isKeilaRecipient=(r:R)=>String(r.id||'')===KEILA_PRODUCTION_FLOW_RECIPIENT_ID;
 const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typeof supportRatingCache>)=>getQuality(r,from,to);
 
