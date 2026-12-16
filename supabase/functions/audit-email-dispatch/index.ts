@@ -339,9 +339,10 @@ function ticketAlerts(rec:R,records:R[]) {
   const sectorNames=Array.isArray(rec.sectors)&&rec.sectors.length
     ?rec.sectors.map((s:unknown)=>norm(s)).filter(Boolean)
     :[norm(rec.sector)].filter(Boolean);
+  const scopedSectorNames=isKeilaRecipient(rec)?sectorNames.filter(s=>!['producao','producao - cpo'].includes(s)):sectorNames;
   const matchesSector=(v:unknown)=>{
     const s=norm(v);
-    return sectorNames.some(n=>n===s||(n==='sucesso'&&s==='sucesso do cliente'));
+    return scopedSectorNames.some(n=>n===s||(n==='sucesso'&&s==='sucesso do cliente'));
   };
   // O "atraso" é atraso de SLA válido, não antiguidade do ticket.
   // Exclui fechado/resolvido/cancelado/concluído. Status do ticket é o estado atual.
@@ -695,7 +696,8 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
   const selectedPeople = new Set((Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length?rec.collaborator_names:(rec.collaborator_name?[rec.collaborator_name]:[])).map(norm).filter(Boolean));
   const person = selectedPeople.size===1?[...selectedPeople][0]:'';
   // Compatibilidade: cadastros antigos usam sector, novos podem ter varios sectors.
-  const sectorLabels = (Array.isArray(rec.sectors) && rec.sectors.length ? rec.sectors : [rec.sector]).map(safe).filter(Boolean);
+  const sectorLabels = (Array.isArray(rec.sectors) && rec.sectors.length ? rec.sectors : [rec.sector]).map(safe).filter(Boolean)
+    .filter(label=>!isKeilaRecipient(rec)||!['producao','producao - cpo'].includes(norm(label)));
   const selectedSectors = [...new Set(sectorLabels.map(norm))];
   const scopedManagement = scope === 'management' && selectedSectors.length > 0;
   if (scope === 'sector' && !selectedSectors.length) throw new Error('Destinatario setorial sem setor');
@@ -1226,7 +1228,6 @@ async function manualOfficial(payload: R) {
   const recipients = await db(`audit_email_recipients?id=eq.${encodeURIComponent(id)}&active=eq.true&select=*&limit=1`);
   if (!recipients.length) return json({ error: 'Destinatario nao cadastrado ou inativo' }, 404);
   const rec = recipients[0] as R;
-  if(isKeilaRecipient(rec)) return json({ok:false,error:'Keila recebe exclusivamente Rastreabilidade dos chamados da Producao (entradas e saidas).'},403);
   // Reutilizar no envio manual a mesma permissao de relatorio aplicada ao Cron.
   // A autorizacao de administrador no endpoint nao substitui a permissao do destinatario.
   if (!recipientAllows(rec,'general'))
@@ -1318,7 +1319,7 @@ async function dispatchWeeklyPreliminary() {
   const hol=await holidays();
   if(!hol.has('2026-11-02')) return json({ok:false,error:'Feriado de Finados não cadastrado: corrigir antes do envio'},409);
   const coverage=await recentCoverage(from,to);
-  const recipients=(await recipientList()).filter(r=>!isKeilaRecipient(r)&&r.weekly_enabled===true&&recipientAllows(r,'general'));
+  const recipients=(await recipientList()).filter(r=>r.weekly_enabled===true&&recipientAllows(r,'general'));
   if(!recipients.length) return json({ok:false,error:'Sem destinatários semanais ativos'},409);
   const [appts,allTickets,clients]=await Promise.all([source(from,to),ticketSource(),clientSource()]);
   const getQuality = supportRatingCache();
@@ -1370,7 +1371,14 @@ async function dispatchWeeklyPreliminary() {
 // NULL preserva os cadastros legados; uma lista explícita restringe relatórios.
 function recipientAllows(r:R, report:'general'|'production_flow'|'ticket_followup') {
  const codes=r.allowed_report_types;
- return codes==null || (Array.isArray(codes)&&codes.includes(report));
+ if(codes==null || (Array.isArray(codes)&&codes.includes(report)))return true;
+ // Keila também recebe o relatório institucional dos demais setores vinculados.
+ // Produção permanece fora do relatório geral e segue apenas no fluxo agregado próprio.
+ if(isKeilaRecipient(r)&&report==='general'){
+  const sectors=Array.isArray(r.sectors)&&r.sectors.length?r.sectors:[r.sector];
+  return sectors.some((value:unknown)=>!['','producao','producao - cpo'].includes(norm(value)));
+ }
+ return false;
 }
 function deliveryGroup(r:R):'management'|'individual' {
   if(r.scope==='management')return 'management';
@@ -1441,8 +1449,7 @@ function keilaFlowPeriods(today:string,hol:Set<string>) {
 }
 // O cadastro exclusivo de Keila nunca recebe indicadores de satisfação.
 const isKeilaRecipient=(r:R)=>String(r.id||'')===KEILA_PRODUCTION_FLOW_RECIPIENT_ID;
-const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typeof supportRatingCache>)=>
- isKeilaRecipient(r)?{text:'',html:'',metric:null}:getQuality(r,from,to);
+const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typeof supportRatingCache>)=>getQuality(r,from,to);
 
 // O relatório da Produção segue no corpo HTML, sem anexos.
 // A restrição de conteúdo da Keila é aplicada por keilaProductionReport().
