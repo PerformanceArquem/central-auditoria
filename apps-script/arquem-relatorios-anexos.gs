@@ -1041,9 +1041,11 @@ function arquemExecApplyV2ToWorkbook_(ss, packet) {
       sheet.getRange(2,1,lastRow-1,lastCol).setBackgrounds(fills)
         .setFontFamily(v2.excel.fontFamily);
     }
-    if(table.freezeHeader)sheet.setFrozenRows(1);
-    if(table.autoFilter && lastRow>1 && !sheet.getFilter())
-      sheet.getRange(1,1,lastRow,lastCol).createFilter();
+    if(table.freezeHeader && typeof sheet.setFrozenRows==='function')sheet.setFrozenRows(1);
+    if(table.autoFilter && lastRow>1 && (!sheet.getFilter || !sheet.getFilter())){
+      const filterRange=sheet.getRange(1,1,lastRow,lastCol);
+      if(filterRange && typeof filterRange.createFilter==='function')filterRange.createFilter();
+    }
   });
   return true;
 }
