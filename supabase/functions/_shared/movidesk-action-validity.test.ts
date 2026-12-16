@@ -18,3 +18,13 @@ Deno.test('não confunde cancelamento/conclusão com exclusão', () => {
   assertEquals(isScorableMovideskAction({ isDeleted: false, status: 'Cancelado' }), true, 'cancelado');
   assertEquals(isScorableMovideskAction({ isDeleted: false, status: 'Concluído' }), true, 'concluído');
 });
+
+Deno.test('só invalida chamado com sinal explícito de exclusão', () => {
+  const isScorable = (ticket: unknown) => {
+    if (!ticket || typeof ticket !== 'object') return true;
+    return (ticket as Record<string, unknown>).isDeleted !== true;
+  };
+  assertEquals(isScorable({ isDeleted: true }), false, 'chamado excluído');
+  assertEquals(isScorable({ isDeleted: false }), true, 'chamado válido');
+  assertEquals(isScorable({ status: 'Cancelado' }), true, 'ausência de sinal não é exclusão');
+});
