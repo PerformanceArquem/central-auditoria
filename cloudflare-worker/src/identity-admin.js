@@ -1,4 +1,3 @@
-const VALID_STATUSES = new Set(["active", "suspended", "revoked"]);
 const MAX_REASON = 1800;
 
 function resultError(status, error) {
@@ -10,11 +9,6 @@ function cleanText(value, max, { required = false } = {}) {
   const text = value.trim();
   if ((!text && required) || text.length > max) return null;
   return text;
-}
-
-function isUuidLike(value) {
-  return typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function authorizedAdmin(principal, targetUserId) {
@@ -62,6 +56,14 @@ async function commitAndVerify(env, statements, expectedChanges) {
   }
 }
 
+function assertPreviousAuditInsert(env) {
+  // Abort the batch if the preceding audit INSERT did not insert exactly one row.
+  return env.DB.prepare(`
+    INSERT INTO identity_audit_events (event_id, event_type)
+    SELECT NULL, NULL WHERE changes() <> 1
+  `);
+}
+
 function validateEnvironment(env) {
   if (!env?.DB || typeof env.DB.prepare !== "function" ||
       typeof env.DB.batch !== "function") {
@@ -78,7 +80,7 @@ export async function linkIdentity(env, principal, input) {
   const targetUserId = cleanText(input?.targetUserId, 255, { required: true });
   const issuer = cleanText(input?.issuer, 512, { required: true });
   const subject = cleanText(input?.subject, 255, { required: true });
-  const reason = cleanText(input?.reason, MAX_REASON);
+  const reason = cleanText(input?.reason, MAX_REASON, { required: true });
   if (!targetUserId || !issuer || !subject || reason === null) {
     return resultError(400, "invalid_identity_link_input");
   }
@@ -106,7 +108,8 @@ export async function linkIdentity(env, principal, input) {
     previousState: null,
     newState: { issuer, subject, status: "active" },
   });
-  const committed = await commitAndVerify(env, [inserted, audit], [1, 1]);
+  const guard = assertPreviousAuditInsert(env);
+  const committed = await commitAndVerify(env, [inserted, audit, guard], [1, 1, 0]);
   return committed.ok ? { ok: true, status: 201, linkId } : committed;
 }
 
@@ -154,7 +157,8 @@ async function changeIdentityStatus(env, principal, input, transition) {
     previousState: { status: transition.from.length === 1 ? transition.from[0] : "active_or_suspended" },
     newState: { status: transition.to },
   });
-  const committed = await commitAndVerify(env, [update, audit], [1, 1]);
+  const guard = assertPreviousAuditInsert(env);
+  const committed = await commitAndVerify(env, [update, audit, guard], [1, 1, 0]);
   return committed.ok ? { ok: true, status: 200, linkId, lifecycle: transition.to } : committed;
 }
 
@@ -201,7 +205,8 @@ export async function replaceIdentity(env, principal, input) {
     previousState: { linkId: oldLinkId, status: "active" },
     newState: { linkId: newLinkId, issuer, subject, status: "active" },
   });
-  const committed = await commitAndVerify(env, [revokeOld, insertNew, audit], [1, 1, 1]);
+  const guard = assertPreviousAuditInsert(env);
+  const committed = await commitAndVerify(env, [revokeOld, insertNew, audit, guard], [1, 1, 1, 0]);
   return committed.ok ? { ok: true, status: 200, oldLinkId, newLinkId } : committed;
 }
 
