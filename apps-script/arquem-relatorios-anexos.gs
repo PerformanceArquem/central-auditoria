@@ -505,7 +505,11 @@ function arquemExecAddHeading_(body, str, packet) {
   p.setHeading(DocumentApp.ParagraphHeading.HEADING2);
   const text=p.editAsText();
   text.setForegroundColor(v2?v2.pdf.headingColor:'#173b65');
-  if(v2)text.setFontFamily(v2.pdf.fontFamily);
+  if(v2) {
+    text.setFontFamily(v2.pdf.fontFamily);
+    text.setFontSize(v2.pdf.layout.sectionHeading.size);
+    if(String(v2.pdf.layout.sectionHeading.weight).toLowerCase()==='bold')text.setBold(true);
+  }
   return p;
 }
 // Papel timbrado: tabelas legiveis em impressao e na tela.
@@ -522,7 +526,7 @@ function arquemExecEstilizarTabelaPdf_(table, packet) {
       const cell=row.getCell(j);
       cell.setBackgroundColor(i===0?header:(i%2===0?alternate:plain));
       const text=cell.editAsText();
-      text.setFontSize(9);
+      text.setFontSize(v2?v2.pdf.layout.body.size:9);
       if(v2)text.setFontFamily(v2.pdf.fontFamily);
       if(i===0)text.setForegroundColor('#ffffff').setBold(true);
       else text.setForegroundColor(body);
@@ -612,7 +616,7 @@ function arquemAddExecutivePdfOverview_(body,p) {
   const heading=body.appendParagraph(String(p.title||'Relatório Executivo de Auditoria'));
   heading.setHeading(DocumentApp.ParagraphHeading.TITLE);
   heading.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  heading.editAsText().setBold(true).setFontSize(22).setForegroundColor(navy);
+  heading.editAsText().setBold(true).setFontSize(v2?v2.pdf.layout.title.size:22).setForegroundColor(navy);
   if(v2) heading.editAsText().setFontFamily(v2.pdf.fontFamily);
   const period=body.appendParagraph('PERÍODO  '+String(p.from||'')+'  A  '+String(p.to||'')+
     (p.partial?'   •   DADOS PARCIAIS':''));
@@ -670,8 +674,8 @@ function arquemAddExecutivePdfOverview_(body,p) {
 }
 function arquemAddExecutiveExcelDashboard_(ss,p) {
   const v2=arquemReportTemplateStylesV2_(p);
-  const navy=v2?v2.excel.titleFill:'#082B55', blue=v2?v2.excel.headerFill:'#124A83';
-  const teal=v2?v2.excel.accentFill:'#08A6B8', pale='#EAF2F8', white='#FFFFFF';
+  const navy=v2?v2.excel.layout.title.fill:'#082B55', blue=v2?v2.excel.layout.sectionHeader.fill:'#124A83';
+  const teal=v2?v2.excel.indicatorCards.accent:'#08A6B8', pale=v2?v2.excel.indicatorCards.fill:'#EAF2F8', white='#FFFFFF';
   const sh=ss.insertSheet('Painel Executivo',0);
   sh.setHiddenGridlines(true);
   sh.setColumnWidths(1,8,125);
@@ -680,12 +684,12 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   sh.getRange('A1:H1').merge().setValue('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
   sh.getRange('A1:H1').setBackground(navy).setFontColor(white).setFontWeight('bold').setFontSize(12)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
-  if(v2) sh.getRange('A1:H1').setFontFamily(v2.excel.fontFamily);
+  if(v2) sh.getRange('A1:H1').setFontFamily(v2.excel.fontFamily).setFontSize(v2.excel.layout.sectionHeader.fontSize);
   sh.setRowHeight(1,30);
   sh.getRange('A2:H2').merge().setValue(String(p.title||'Relatório Executivo de Auditoria'));
   sh.getRange('A2:H2').setBackground(blue).setFontColor(white).setFontWeight('bold').setFontSize(18)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
-  if(v2) sh.getRange('A2:H2').setFontFamily(v2.excel.fontFamily);
+  if(v2) sh.getRange('A2:H2').setFontFamily(v2.excel.fontFamily).setFontSize(v2.excel.layout.title.fontSize);
   sh.setRowHeight(2,42);
   sh.getRange('A3:H3').merge().setValue('Período: '+String(p.from||'')+' a '+String(p.to||'')+
     (p.partial?'  |  DADOS PARCIAIS':''));
@@ -743,7 +747,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   }
   if(v2) sh.getRange('A1:H40').setFontFamily(v2.excel.fontFamily);
   sh.getRange('A1:H40').setVerticalAlignment('middle').setWrap(true);
-  sh.setFrozenRows(3);
+  sh.setFrozenRows(v2?v2.excel.layout.tables.freezeHeader?3:0:3);
 }
 
 function arquemExecPdf_(p, keep) {
@@ -897,16 +901,21 @@ function arquemExecApplyV2ToWorkbook_(ss, packet) {
     if(sheet.getName()==='Painel Executivo')return;
     const lastRow=sheet.getLastRow(),lastCol=sheet.getLastColumn();
     if(!lastRow||!lastCol)return;
+    const layout=v2.excel.layout, table=v2.excel.layout.tables;
     sheet.getRange(1,1,lastRow,lastCol).setFontFamily(v2.excel.fontFamily)
       .setFontColor(v2.excel.bodyFontColor);
-    sheet.getRange(1,1,1,lastCol).setBackground(v2.excel.headerFill)
-      .setFontColor('#FFFFFF').setFontWeight('bold').setFontFamily(v2.excel.fontFamily);
-    if(lastRow>1){
+    sheet.getRange(1,1,1,lastCol).setBackground(table.headerFill)
+      .setFontColor(table.headerFontColor).setFontWeight('bold')
+      .setFontFamily(v2.excel.fontFamily).setFontSize(layout.sectionHeader.fontSize);
+    if(lastRow>1 && table.alternatingRows){
       const fills=[];
       for(let row=2;row<=lastRow;row++)fills.push(Array(lastCol).fill(row%2===0?v2.excel.alternateRowFill:'#FFFFFF'));
       sheet.getRange(2,1,lastRow-1,lastCol).setBackgrounds(fills)
         .setFontFamily(v2.excel.fontFamily);
     }
+    if(table.freezeHeader)sheet.setFrozenRows(1);
+    if(table.autoFilter && lastRow>1 && !sheet.getFilter())
+      sheet.getRange(1,1,lastRow,lastCol).createFilter();
   });
   return true;
 }
