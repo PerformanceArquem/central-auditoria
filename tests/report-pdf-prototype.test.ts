@@ -1,4 +1,3 @@
-import { assertEquals, assertMatch } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { renderExecutivePdf } from "../supabase/functions/_shared/report-pdf-prototype.ts";
 
@@ -18,10 +17,11 @@ Deno.test("protótipo gera PDF A4 paisagem com múltiplas páginas", async () =>
         `DADOS FICTÍCIOS — NÃO OPERACIONAL. Linha ${j + 1} da seção ${i + 1} para validar quebra automática e paginação do documento.`),
     })),
   });
-  assertMatch(new TextDecoder().decode(bytes.slice(0, 8)), /^%PDF-/);
+  const signature = new TextDecoder().decode(bytes.slice(0, 5));
+  if (signature !== "%PDF-") throw new Error("Assinatura PDF inválida");
   const loaded = await PDFDocument.load(bytes);
-  assertEquals(loaded.getPageCount() > 1, true);
+  if (loaded.getPageCount() <= 1) throw new Error("A quebra de página não foi exercitada");
   const firstPage = loaded.getPage(0);
-  assertEquals(Math.round(firstPage.getWidth()), 842);
-  assertEquals(Math.round(firstPage.getHeight()), 595);
+  if (Math.round(firstPage.getWidth()) !== 842) throw new Error("Largura A4 paisagem incorreta");
+  if (Math.round(firstPage.getHeight()) !== 595) throw new Error("Altura A4 paisagem incorreta");
 });
