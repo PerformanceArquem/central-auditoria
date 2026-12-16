@@ -66,42 +66,50 @@ export function keilaProductionReport(
   data:ReturnType<typeof buildKeilaProductionFlow>,
   kind:'daily'|'weekly'|'monthly'
 ) {
-  const title='Rastreabilidade dos chamados da Produção — '+({daily:'Diário',weekly:'Semanal',monthly:'Mensal'}[kind]);
+  const labels={daily:'Diário',weekly:'Semanal',monthly:'Mensal'};
+  const title='Rastreabilidade dos chamados da Produção';
   const period=data.from.split('-').reverse().join('/')+' a '+data.to.split('-').reverse().join('/');
   const entered=data.entered,exited=data.exited;
   const scale=Math.max(entered,exited,1);
   const width=(n:number)=>Math.round(n/scale*100);
+  const tile=(label:string,value:number,bg:string)=>'<td width="50%" valign="top" style="padding:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:'+bg+';border:1px solid #e0e7f2;border-radius:10px"><tr><td style="padding:17px 16px"><div style="font-size:11px;font-weight:700;letter-spacing:.7px;color:#65748b">'+label+'</div><div style="font-size:30px;font-weight:750;color:#102b51;margin-top:7px">'+value+'</div></td></tr></table></td>';
+  const bar=(label:string,value:number,color:string)=>'<tr><td style="padding:11px 10px 5px 0;font-size:12px;color:#344d67">'+label+'</td><td width="65%" style="padding:11px 0 5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eaf0f6;border-collapse:collapse"><tr><td width="'+width(value)+'%" height="12" bgcolor="'+color+'" style="height:12px;background:'+color+';font-size:1px;line-height:12px">&nbsp;</td><td height="12" style="height:12px;font-size:1px;line-height:12px">&nbsp;</td></tr></table></td><td width="42" align="right" style="padding:11px 0 5px 8px;font-size:13px;font-weight:700;color:#173b65">'+value+'</td></tr>';
   const text=[
     'ARQUEM SISTEMAS · CENTRAL DE AUDITORIA',
-    title,'Período: '+period,
+    title+' — '+labels[kind],
+    'Período: '+period,
     'ENTRADAS: '+entered,
     'SAÍDAS: '+exited
-  ].join('\n');
-  const html='<!doctype html><html lang="pt-BR"><body style="margin:0;background:#edf3fa;font-family:Arial,sans-serif;color:#173453">'+
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">'+
-    '<table width="100%" style="max-width:640px;background:#fff;border-collapse:collapse">'+
-    '<tr><td style="background:#142f50;color:#fff;padding:24px"><small>ARQUEM SISTEMAS · CENTRAL DE AUDITORIA</small>'+
-    '<h1 style="font-size:22px;margin:8px 0 0">Rastreabilidade dos chamados da Produção</h1>'+
-    '<p style="font-size:13px;margin-bottom:0">Período: '+esc(period)+'</p></td></tr>'+
-    '<tr><td style="padding:28px">'+
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
-    '<td style="width:50%;background:#edf4ff;padding:18px"><b>ENTRADAS</b><h2 style="font-size:36px;margin:10px 0">'+entered+'</h2></td>'+
-    '<td style="width:50%;background:#e9f8f1;padding:18px"><b>SAÍDAS</b><h2 style="font-size:36px;margin:10px 0">'+exited+'</h2></td>'+
-    '</tr></table>'+
-    '<h3 style="margin:24px 0 14px;font-size:16px">Comparativo</h3>'+
-    '<table role="presentation" width="100%" cellpadding="6" cellspacing="0">'+
-    '<tr><td width="82">Entradas</td><td><div style="height:22px;background:#e5ebf2">'+
-    '<div style="height:22px;width:'+width(entered)+'%;background:#2b64b6"></div></div></td><td width="48" align="right"><b>'+entered+'</b></td></tr>'+
-    '<tr><td>Saídas</td><td><div style="height:22px;background:#e5ebf2">'+
-    '<div style="height:22px;width:'+width(exited)+'%;background:#21886b"></div></div></td><td align="right"><b>'+exited+'</b></td></tr>'+
-    '</table></td></tr></table></td></tr></table></body></html>';
+  ].join('\\n');
+  const html='<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'+
+    '<body style="margin:0;padding:0;background:#edf2f9;font-family:Arial,Helvetica,sans-serif;color:#1e304a">'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#edf2f9"><tr><td align="center" style="padding:32px 12px">'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:650px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe5f2">'+
+    '<tr><td align="center" style="background:#102c4f;padding:28px 30px;color:#fff;text-align:center">'+
+    '<div style="font-size:13px;letter-spacing:2px;font-weight:750;color:#8fd5e7">ARQUEM SISTEMAS</div>'+
+    '<div style="font-size:26px;font-weight:750;margin-top:12px">Central de Auditoria</div>'+
+    '<div style="font-size:13px;color:#bed1e8;margin-top:8px">Relatório '+labels[kind].toLowerCase()+' · Rastreabilidade da Produção</div>'+
+    '</td></tr><tr><td style="padding:26px 26px 12px">'+
+    '<div style="font-size:11px;color:#3873ae;letter-spacing:1px;font-weight:700;text-align:center">RELATÓRIO EXECUTIVO · PRODUÇÃO</div>'+
+    '<h1 style="font-size:23px;line-height:1.3;margin:10px 0 8px;color:#102b51;text-align:center">'+title+'</h1>'+
+    '<div style="color:#5e718b;font-size:13px;text-align:center;line-height:1.6">Período: '+esc(period)+'</div>'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:23px -8px 5px"><tr>'+
+    tile('ENTRADAS',entered,'#f2f6fc')+tile('SAÍDAS',exited,'#f2f6fc')+'</tr></table>'+
+    '<div style="margin:24px 0;padding:20px;border:1px solid #dce7f2;border-radius:12px;background:#ffffff">'+
+    '<div style="font-size:10px;letter-spacing:1.5px;font-weight:700;color:#218c89">VISÃO DO PERÍODO</div>'+
+    '<h2 style="font-size:17px;line-height:1.4;color:#173b65;margin:7px 0">Comparativo de movimentações</h2>'+
+    '<p style="margin:0 0 12px;color:#65758a;font-size:12px;line-height:1.6">Quantidade de chamados que entraram e saíram da fila da Produção no período.</p>'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">'+bar('Entradas',entered,'#315f95')+bar('Saídas',exited,'#218c89')+'</table></div>'+
+    '<p style="font-size:11px;line-height:1.6;color:#64748b;margin:22px 0">Indicadores agregados de fluxo. Este relatório não apresenta chamados, clientes, responsáveis ou movimentações individualizadas.</p>'+
+    '</td></tr><tr><td style="background:#f4f7fb;border-top:1px solid #dce5f0;padding:20px 26px;color:#718096;font-size:11px">ARQUEM SISTEMAS &nbsp;|&nbsp; Central de Auditoria &nbsp;|&nbsp; Mensagem automática, não responda</td></tr>'+
+    '</table></td></tr></table></body></html>';
   const packet={
     schema:'arquem-mail-v1',
-    title,from:data.from,to:data.to,partial:false,historicalIncomplete:false,
+    title:title+' — '+labels[kind],
+    from:data.from,to:data.to,partial:false,historicalIncomplete:false,
     metrics:{entered,exited},
-    // O detalhamento permanece somente na fonte interna; o pacote de anexos contém totais.
     productionFlow:{entered,exited},
     collaborators:[],customers:[],activities:[],daily:[],tickets:[],forecastVariances:[]
   };
-  return {title,text,html,packet,limited:false};
+  return {title:text, text, html, packet, limited:false};
 }
