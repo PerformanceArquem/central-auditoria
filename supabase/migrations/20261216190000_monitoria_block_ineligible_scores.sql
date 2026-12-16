@@ -28,7 +28,7 @@ begin
     into v_payload
     from public.audit_direct_tickets t
    where t.ticket_id = new.source_id
-   for key share;
+   for share;
 
   if not found or v_payload is null or jsonb_typeof(v_payload) <> 'object'
      or lower(btrim(coalesce(v_payload ->> 'isDeleted', 'false'))) in ('true','1')
@@ -45,7 +45,7 @@ begin
      and a.is_valid is true
    order by a.appointment_date desc nulls last
    limit 1
-   for key share;
+   for share;
 
   if not found then
     raise exception 'Chamado sem apontamento valido; pontuacao bloqueada'
