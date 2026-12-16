@@ -17,8 +17,25 @@ const manifestFixture = {
     fontFamily: "Arial, sans-serif",
     spacingUnit: 8,
   },
-  pdf: { titleSize: 18 },
-  excel: { headerBold: true },
+  pdf: {
+    pageSize: "A4", orientation: "landscape",
+    margins: { top: 94, right: 26, bottom: 48, left: 26 },
+    title: { size: 20, weight: "bold", colorToken: "primary" },
+    sectionHeading: { size: 11, weight: "bold", colorToken: "secondary" },
+    body: { size: 9, colorToken: "text" },
+    indicatorCards: { columns: 4, gap: 8, borderRadius: 6, accentTopBorder: true, layout: "horizontal" },
+    tables: { headerFillToken: "secondary", headerText: "#FFFFFF", alternateRows: true, grid: "#D9E2EC" },
+    footer: { includePageNumber: true, includePeriod: true, includeConfidentiality: true, actionPlanBand: true },
+  },
+  excel: {
+    sheetNames: ["Painel Executivo", "Indicadores", "Dados"],
+    title: { fillToken: "primary", fontColor: "#FFFFFF", fontSize: 16 },
+    sectionHeader: { fillToken: "secondary", fontColor: "#FFFFFF", fontSize: 11 },
+    indicatorCards: { fillToken: "background", accentToken: "accent", columns: 4 },
+    tables: { headerFillToken: "secondary", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true },
+    numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
+    charts: { preferred: ["column", "doughnut", "line"], showLegend: true },
+  },
   email: { maxWidth: 700, shellPath: "v2/email/executive-shell.html" },
   assets: [{ path: "v2/email/executive-shell.html", contentType: "text/html" }],
 };
@@ -59,4 +76,19 @@ Deno.test("email shell bounds width and rejects unsafe style values", () => {
       html.includes("<script>") || html.includes("javascript:") ||
       !html.includes("#173453") || !html.includes("#17365D"))
     throw new Error("unsafe email style values were not constrained");
+});
+
+
+Deno.test("passes complete PDF and Excel layout through renderer adapters", () => {
+  const manifest = validateReportTemplateManifest(manifestFixture, "v2");
+  const adapters = buildReportRendererAdapters(buildReportTemplateTokens(manifest));
+  if (adapters.pdf.orientation !== "landscape" || adapters.pdf.margins.top !== 94 ||
+      adapters.pdf.indicatorCards.columns !== 4 || adapters.pdf.tables.grid !== "#D9E2EC" ||
+      !adapters.pdf.footer.includePageNumber)
+    throw new Error("PDF layout configuration was not propagated");
+  if (adapters.excel.sheetNames.join("|") !== "Painel Executivo|Indicadores|Dados" ||
+      adapters.excel.numberFormats.date !== "dd/mm/yyyy" ||
+      adapters.excel.charts.preferred.join("|") !== "column|doughnut|line" ||
+      !adapters.excel.charts.showLegend)
+    throw new Error("Excel layout configuration was not propagated");
 });
