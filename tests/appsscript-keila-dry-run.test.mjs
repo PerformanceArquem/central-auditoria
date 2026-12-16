@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
 const script=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
+const attachmentsScript=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
 const attachments=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
 const dispatcher=await readFile(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
 
@@ -14,10 +15,12 @@ test('Keila test packet is aggregate-only and never sends email',()=>{
   Date,JSON,
   PropertiesService:{getScriptProperties:()=>({getProperty:()=>null,setProperties(){}})},
   MailApp:{sendEmail(){sent++;throw Error('Email must not be sent in dry-run')}},
-  GmailApp:{sendEmail(){sent++;throw Error('Email must not be sent in dry-run')}}
+  GmailApp:{sendEmail(){sent++;throw Error('Email must not be sent in dry-run')}},
+  Utilities:{base64Encode(){return 'synthetic-base64'}}
  };
  vm.createContext(context);
  vm.runInContext(script,context);
+ vm.runInContext(attachmentsScript,context);
  context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
  context.arquemInternalCreateReportAttachments_=(value)=>{
   packet=value;
