@@ -31,7 +31,18 @@ function arquemReportTemplateStylesV2_(packet) {
       backgroundColor: color(pdf.backgroundColor, '#FFFFFF'),
       alternateRowColor: color(pdf.alternateRowColor, '#F0F4FA'),
       fontFamily: font(pdf.fontFamily, 'Arial'),
-      spacingUnit: number(pdf.spacingUnit, 8, 1, 32)
+      spacingUnit: number(pdf.spacingUnit, 8, 1, 32),
+      layout: {
+        pageSize: String(pdf.pageSize || 'A4'),
+        orientation: String(pdf.orientation || 'landscape'),
+        margins: pdf.margins || {top:94,right:26,bottom:48,left:26},
+        title: pdf.title || {size:20,weight:'bold',color:'#082B55'},
+        sectionHeading: pdf.sectionHeading || {size:11,weight:'bold',color:'#124A83'},
+        body: pdf.body || {size:9,color:'#26384A'},
+        indicatorCards: pdf.indicatorCards || {columns:4,gap:8,borderRadius:6,accentTopBorder:true,layout:'horizontal'},
+        tables: pdf.tables || {headerFill:'#124A83',headerText:'#FFFFFF',alternateRows:true,grid:'#D9E2EC'},
+        footer: pdf.footer || {includePageNumber:true,includePeriod:true,includeConfidentiality:true,actionPlanBand:true}
+      }
     },
     excel: {
       titleFill: color(excel.titleFill, '#082B55'),
@@ -39,7 +50,16 @@ function arquemReportTemplateStylesV2_(packet) {
       alternateRowFill: color(excel.alternateRowFill, '#F0F4FA'),
       accentFill: color(excel.accentFill, '#08A6B8'),
       bodyFontColor: color(excel.bodyFontColor, '#26384A'),
-      fontFamily: font(excel.fontFamily, 'Arial')
+      fontFamily: font(excel.fontFamily, 'Arial'),
+      layout: {
+        sheetNames: excel.sheetNames || ['Painel Executivo','Indicadores','Dados'],
+        title: excel.title || {fill:'#082B55',fontColor:'#FFFFFF',fontSize:16},
+        sectionHeader: excel.sectionHeader || {fill:'#124A83',fontColor:'#FFFFFF',fontSize:11},
+        indicatorCards: excel.indicatorCards || {fill:'#FFFFFF',accent:'#08A6B8',columns:4},
+        tables: excel.tables || {headerFill:'#124A83',headerFontColor:'#FFFFFF',alternatingRows:true,freezeHeader:true,autoFilter:true},
+        numberFormats: excel.numberFormats || {percentage:'0.0%',integer:'#,##0',decimal:'#,##0.00',date:'dd/mm/yyyy'},
+        charts: excel.charts || {preferred:['column','doughnut','line'],showLegend:true}
+      }
     },
     email: {
       maxWidth: number(email.maxWidth, 760, 480, 900),
