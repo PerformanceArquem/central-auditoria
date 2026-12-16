@@ -128,7 +128,7 @@ test('real executive email renderer includes metrics, risks and actions without 
   assert.match(html,/Fila crítica/);
   assert.match(html,/Revisar fila/);
   assert.match(html,/Acompanhar os prazos/);
-  assert.match(html,/https:\/\/relatorios\.example\.test/);
+  assert.doesNotMatch(html,/Abrir PDF|Abrir Excel|relatorios\.example\.test|javascript:alert/);
   assert.doesNotMatch(html,/javascript:alert/);
 });
 
