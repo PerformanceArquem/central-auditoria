@@ -1,3 +1,8 @@
+import { withReportTemplateTokens } from "./report-template-packet.ts";
+import { resolveReportTemplateContext } from "./report-template-gate.ts";
+import { loadReportTemplateContext } from "./report-template-provider.ts";
+import { createAuthenticatedTemplateFetcher } from "./report-template-storage-fetcher.ts";
+import { wrapReportEmailDocument } from "./report-template-email.ts";
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
@@ -1074,8 +1079,57 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   // Regra obrigatoria no ultimo ponto de envio, inclusive para relatorios previamente preparados.
   const cleanSubject=corporateCopy(subject);
   let cleanText=corporateCopy(text);
-  let cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
-  const cleanReportData=reportData?corporatePacket(reportData):undefined;
+  const templateEnabled = E('REPORT_TEMPLATE_V2_ENABLED') === 'true';
+  // O gate é server-side; desligado, mantém exatamente o HTML e packet legados.
+  // Quando ligado, manifesto e shell privados são validados antes de qualquer envio.
+  let resolvedRequest: { enabled: boolean; context?: import("./report-template-provider.ts").ReportTemplateContext } | undefined;
+  if (templateEnabled && reportData) {
+    const storageBaseUrl = E('SUPABASE_URL').replace(/\\/$/, '');
+    const storageKey = E('SUPABASE_SERVICE_ROLE_KEY');
+    if (!storageBaseUrl || !storageKey) {
+      throw new Error('Templates V2 bloqueados: configuração server-side do Storage incompleta.');
+    }
+    const context = await loadReportTemplateContext({
+      storageBaseUrl,
+      expectedVersion: E('REPORT_TEMPLATE_V2_VERSION') || 'v2',
+      fetcher: createAuthenticatedTemplateFetcher(storageKey),
+    });
+    resolvedRequest = { enabled: true, context };
+  }
+  const templateContext = resolveReportTemplateContext({
+    environmentEnabled: templateEnabled,
+    hasReportData: !!reportData,
+    request: resolvedRequest,
+  });
+  const reportWithTemplate = reportData && templateContext
+    ? withReportTemplateTokens(reportData, templateContext, true) as R
+    : reportData;
+  let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
+  if (templateContext) {
+    const actionPlanValue = reportData?.actionPlan;
+    const actionPlanText = typeof actionPlanValue === 'string'
+      ? actionPlanValue
+      : Array.isArray(actionPlanValue)
+        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\\n')
+        : '';
+    const periodFrom = String(reportData?.from || '');
+    const periodTo = String(reportData?.to || '');
+    const reportPeriod = periodFrom && periodTo
+      ? periodFrom + ' a ' + periodTo
+      : periodFrom || periodTo;
+    outgoingHtml = wrapReportEmailDocument(
+      outgoingHtml,
+      templateContext.renderers.email,
+      templateContext.emailShell,
+      {
+        title: String(reportData?.title || cleanSubject),
+        period: reportPeriod,
+        actionPlan: actionPlanText,
+      },
+    );
+  }
+  const cleanHtml=corporateCopy(outgoingHtml);
+  const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
   // Anexos opcionais apenas para os cinco destinatários individuais definidos acima.
