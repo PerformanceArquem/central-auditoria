@@ -1406,8 +1406,6 @@ const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typ
 // O envio exclusivo de Keila exige gerador de fluxo de Produção validado;
 // nunca depende de indicadores de satisfação ou avaliação de qualidade.
 async function requireKeilaGeneratorReady() {
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-  throw new Error('Envio Keila bloqueado: PDF e Excel não habilitados');
  const endpoint=validUrl();
  const res=await fetch(endpoint,{
   method:'POST',redirect:'follow',
@@ -1415,14 +1413,12 @@ async function requireKeilaGeneratorReady() {
   body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
   signal:AbortSignal.timeout(12000)
  });
- if(!res.ok)throw new Error('Gerador da Keila indisponível');
+ if(!res.ok)throw new Error('HTML executivo da Keila indisponível');
  const capability=await res.json().catch(()=>null) as R|null;
  const formats=Array.isArray(capability?.formats)?capability.formats:[];
- if(capability?.sucesso!==true || capability?.paperTemplateConfigured!==true ||
-    capability?.attachmentsVersion!=='arquem-6-keila-flow-only' ||
-     capability?.keilaProductionReady!==true ||
-    !formats.includes('pdf') || !formats.includes('xlsx'))
-  throw new Error('Envio Keila bloqueado: gerador PDF/Excel de Produção ainda não homologado');
+ if(capability?.sucesso!==true || !formats.includes('html') ||
+    capability?.attachments!==false || capability?.executiveHtmlReady!==true)
+  throw new Error('Envio Keila bloqueado: corpo HTML executivo ainda não homologado');
 }
 
 async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipients:R[]) {
