@@ -1,3 +1,4 @@
+import {deletedActionIds, hasCurrentAppointmentSyncVersion, INCLUDE_DELETED_ITEMS, markAppointmentSyncVersion, validTicketActions} from "../_shared/appointment-validity.ts";
 // Conciliação independente de horas recentes Movidesk (somente leitura no Movidesk).
 // Busca pela DATA DO APONTAMENTO, não pela abertura/lastUpdate do chamado.
 // Sem e-mails, com paginação, checkpoint, lease e upsert idempotente.
@@ -65,7 +66,7 @@ async function isAdmin(req:Request){
  return Array.isArray(users)&&users.length===1;
 }
 function extract(t:Record<string,unknown>){
- const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
+ const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=validTicketActions(t);
  for(let ai=0;ai<actions.length;ai++){
   const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
@@ -73,7 +74,8 @@ function extract(t:Record<string,unknown>){
    if(!minutes||minutes>525600||!when)return;
    out.push({appointment_key:id+':'+key,ticket_id:id,collaborator_name:name(person)||name(t.owner)||'Não informado',
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
-    appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
+    appointment_date:when,duration_minutes:minutes,source_action_id:String(a.id??""),
+    is_valid:true,invalidated_at:null,invalidation_reason:null,source_synced_at:new Date().toISOString()});
   }
   if(entries.length)entries.forEach((p,pi)=>push(p.workTime??p.accountedTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
     p.createdByTeam,String(a.id??ai)+':'+String(p.id??pi)));
@@ -83,23 +85,32 @@ function extract(t:Record<string,unknown>){
 }
 const PAGE_SIZE=50;
 function reusableSnapshot(row:Record<string,unknown>,cached:Record<string,unknown>|undefined){
- if(!cached||String(cached.id)!==String(row.id)||!Array.isArray(cached.actions))return false;
+ if(!cached||String(cached.id)!==String(row.id)||!Array.isArray(cached.actions)||!hasCurrentAppointmentSyncVersion(cached))return false;
  const remote=iso(row.lastUpdate),local=iso(cached.lastUpdate);
  return remote!==null&&local!==null&&remote===local;
 }
 async function list(start:string,end:string,offset:number){
  // Documentação Movidesk: OData actions/any + timeAppointments/any.
  const f='actions/any(a: a/timeAppointments/any(p: p/date ge '+start+'T00:00:00.00z and p/date lt '+end+'T00:00:00.00z))';
- const items=await movidesk({'$select':'id,lastUpdate','$filter':f,'$orderby':'id asc','$top':String(PAGE_SIZE),'$skip':String(offset)});
+ const items=await movidesk({'$select':'id,lastUpdate','$filter':f,'$orderby':'id asc','$top':String(PAGE_SIZE),'$skip':String(offset),includeDeletedItems:INCLUDE_DELETED_ITEMS});
  if(!Array.isArray(items))throw Error('Resposta inesperada da pesquisa Movidesk');
  return items as Record<string,unknown>[];
+}
+async function invalidateDeletedActions(ticket:Record<string,unknown>,id:string){
+ const now=new Date().toISOString();
+ for(const actionId of deletedActionIds(ticket)){
+  const or=encodeURIComponent(`(source_action_id.eq.${actionId},appointment_key.like.${id}:${actionId}:*)`);
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&or="+or,"PATCH",
+   {is_valid:false,invalidated_at:now,invalidation_reason:"Movidesk informou actions[].isDeleted=true"});
+ }
 }
 async function save(t:Record<string,unknown>){
  const id=String(t.id??'');if(!/^\d+$/.test(id))throw Error('ID invalido');
  const now=new Date().toISOString(),rows=extract(t);
- await db('audit_direct_tickets?on_conflict=ticket_id','POST',[{ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
+ await db('audit_direct_tickets?on_conflict=ticket_id','POST',[{ticket_id:id,payload:markAppointmentSyncVersion(t),created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now}]);
  if(rows.length)await db('audit_direct_appointments?on_conflict=appointment_key','POST',rows);
+ await invalidateDeletedActions(t,id);
  return rows.length;
 }
 Deno.serve(async(req:Request)=>{
@@ -138,7 +149,7 @@ Deno.serve(async(req:Request)=>{
     else{
      // Keep API demand below the previous eleven calls per invocation.
      if(fetched>=6)break;
-     full=await movidesk({id});fetched++;
+     full=await movidesk({id,includeDeletedItems:INCLUDE_DELETED_ITEMS});fetched++;
     }
     if(!full||String(full.id??'')!==id)throw Error('Detalhe invalido '+id);
     appts+=await save(full);processed++;
