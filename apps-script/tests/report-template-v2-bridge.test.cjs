@@ -365,5 +365,5 @@ test("PDF and Excel row stripes remain visible with the real white manifest back
     }
   };
   runtime.arquemExecApplyV2ToWorkbook_({ getSheets: () => [sheet] }, packet);
-  assert.deepEqual(fills[0], [["#F0F4FA"], ["#FFFFFF"]]);
+  assert.equal(JSON.stringify(fills[0]), JSON.stringify([["#F0F4FA"], ["#FFFFFF"]]));
 });
