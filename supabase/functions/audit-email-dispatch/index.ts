@@ -676,7 +676,7 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:23px -8px 5px"><tr>'+
  tile('Horas apontadas',duration(m.minutes))+tile('Apontamentos',String(m.appointments))+'</tr><tr>'+
  tile('Chamados com horas',String(m.tickets))+tile('Dias úteis de referência',String(m.days))+'</tr></table>'+
- warning+renderHourCharts({metrics:m,visual:report.exportData?.visual,group:deliveryGroup(rec),dailyAllowed:reportSectionOn(rec,'daily_detail')})+
+ warning+renderHourCharts({metrics:m,visual:report.exportData?.visual,group:deliveryGroup(rec),dailyAllowed:reportSectionOn(rec,'daily_detail'),activitiesAllowed:reportSectionOn(rec,'activities')})+
  executiveHtml+forecastHtml+
  (report.teamJourneyHtml||
    '<div style="font-size:15px;color:#18385e;font-weight:700;margin:23px 0 6px">Referências de jornada</div>'+missingMetrics)+
