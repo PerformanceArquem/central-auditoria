@@ -9,8 +9,12 @@ const API="https://api.movidesk.com/public/v1/tickets";
 function headers(req:Request){
  const origin=req.headers.get("Origin")??"";
  const configured=env("CORS_ALLOWED_ORIGINS").split(",").map(v=>v.trim()).filter(Boolean);
- const local=/^https?:\\/\\/(localhost|127\\.0\\.0\\.1):3000$/.test(origin);
- const pages=/^https:\\/\\/[a-z0-9-]+\\.central-auditoria-homologacao\\.pages\\.dev$/.test(origin);
+ const local=origin==="http://localhost:3000"||origin==="http://127.0.0.1:3000";
+ let pages=false;
+ try{
+  const parsed=new URL(origin);
+  pages=parsed.protocol==="https:"&&/^[a-z0-9-]+\\.central-auditoria-homologacao\\.pages\\.dev$/.test(parsed.hostname);
+ }catch{}
  const allowed=configured.includes(origin)||local||pages;
  return {
   ...(allowed?{"Access-Control-Allow-Origin":origin}:{}),
