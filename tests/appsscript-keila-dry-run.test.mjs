@@ -35,8 +35,8 @@ test('Keila test packet is aggregate-only and never sends email',()=>{
  assert.deepEqual(Object.keys(packet.productionFlow).sort(),['entered','exited']);
  assert.equal(packet.productionFlow.entered,2);
  assert.equal(packet.productionFlow.exited,1);
- assert.deepEqual(packet.productionQuality,[]);
- assert.deepEqual(packet.tickets,[]);
+ assert.equal(packet.productionQuality.length,0);
+ assert.equal(packet.tickets.length,0);
  assert.equal(JSON.stringify(packet).includes('101001'),false);
  assert.equal(JSON.stringify(packet).includes('Cliente demonstrativo'),false);
  assert.equal(packet.schema,'arquem-mail-v1');
