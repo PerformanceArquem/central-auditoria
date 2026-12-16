@@ -12,7 +12,7 @@ test("GET /health informa que o scaffold não é operacional", async () => {
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
   assert.equal(body.service, "central-auditoria-worker");
-  assert.equal(body.stage, "foundation");
+  assert.equal(body.stage, "identity-admin-preview");
   assert.equal(body.operational, false);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
