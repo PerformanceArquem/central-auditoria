@@ -1426,7 +1426,6 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
  const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&r.id===KEILA_PRODUCTION_FLOW_RECIPIENT_ID&&r.active===true&&norm(r.name)==='keila'&&
   r.scope==='management'&&norm(r.email)==='inteligencia.gerencia@arquem.com.br');
  if(matches.length!==1)throw new Error('Relatório de Produção: cadastro exclusivo de Keila não validado');
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')throw new Error('Relatório de Produção exige PDF e Excel habilitados');
  const rec=matches[0];
  const tasks=keilaFlowPeriods(today,hol);
  if(!tasks.length)return [];
