@@ -509,12 +509,13 @@ function arquemExecEstilizarTabelaPdf_(table, packet) {
   const header=v2?v2.pdf.headingColor:'#173b65';
   const body=v2?v2.pdf.bodyColor:'#263d59';
   const plain=v2?v2.pdf.backgroundColor:'#ffffff';
+  const alternate=v2?v2.brand.colors.background:'#f3f7fc';
   const rows=table.getNumRows();
   for(let i=0;i<rows;i++){
     const row=table.getRow(i);
     for(let j=0;j<row.getNumCells();j++){
       const cell=row.getCell(j);
-      cell.setBackgroundColor(i===0?header:(i%2===0?'#f3f7fc':plain));
+      cell.setBackgroundColor(i===0?header:(i%2===0?alternate:plain));
       const text=cell.editAsText();
       text.setFontSize(9);
       if(v2)text.setFontFamily(v2.pdf.fontFamily);
@@ -880,7 +881,7 @@ function arquemExecApplyV2ToWorkbook_(ss, packet) {
       .setFontColor('#FFFFFF').setFontWeight('bold').setFontFamily(v2.excel.fontFamily);
     if(lastRow>1){
       const fills=[];
-      for(let row=2;row<=lastRow;row++)fills.push(Array(lastCol).fill(row%2===0?'#F3F7FC':v2.pdf.backgroundColor));
+      for(let row=2;row<=lastRow;row++)fills.push(Array(lastCol).fill(row%2===0?v2.brand.colors.background:'#FFFFFF'));
       sheet.getRange(2,1,lastRow-1,lastCol).setBackgrounds(fills)
         .setFontFamily(v2.excel.fontFamily);
     }
