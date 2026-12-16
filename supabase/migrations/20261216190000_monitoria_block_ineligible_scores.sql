@@ -17,7 +17,10 @@ begin
     return new;
   end if;
 
-  if new.channel <> 'chat' or new.source_id !~ '^[0-9]{1,12}$' then
+  -- IS DISTINCT FROM tambem rejeita channel NULL (comparacoes comuns com
+  -- NULL resultam em UNKNOWN e poderiam deixar a condicao passar).
+  if new.channel is distinct from 'chat'
+     or coalesce(new.source_id, '') !~ '^[0-9]{1,12}$' then
     raise exception 'Pontuacao oficial exige chamado Movidesk elegivel'
       using errcode = '23514', constraint = 'monitoria_score_requires_eligible_ticket';
   end if;
