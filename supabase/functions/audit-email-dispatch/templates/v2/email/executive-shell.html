@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{REPORT_TITLE}}</title>
+  <style>
+    body { margin:0; padding:24px 12px; background:#f3f6fa; color:#173453; font-family:Arial,sans-serif; }
+    .wrapper { max-width:700px; margin:0 auto; background:#ffffff; border:1px solid #dce4ee; border-radius:10px; overflow:hidden; }
+    .header { padding:24px 28px; background:#17365D; color:#ffffff; }
+    .brand { margin:0 0 8px; font-size:12px; font-weight:bold; letter-spacing:1.2px; color:#dce9f8; }
+    h1 { margin:0; font-size:22px; line-height:1.3; color:#ffffff; }
+    .period { margin:8px 0 0; color:#e7eef8; font-size:13px; }
+    .content { padding:26px 28px; font-size:14px; line-height:1.6; }
+    .action-plan { margin:0 28px 24px; padding:16px 18px; border-left:4px solid #00A6A6; background:#eef8f8; font-size:13px; line-height:1.5; }
+    .footer { padding:16px 28px; background:#f3f6fa; color:#60738a; font-size:11px; line-height:1.5; border-top:1px solid #dce4ee; }
+    @media only screen and (max-width:520px) {
+      body { padding:0; }
+      .wrapper { border-radius:0; }
+      .header,.content { padding:20px; }
+      .action-plan { margin:0 20px 20px; }
+      .footer { padding:16px 20px; }
+      h1 { font-size:19px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <header class="header">
+      <p class="brand">ARQUEM SISTEMAS · CENTRAL DE AUDITORIA</p>
+      <h1>{{REPORT_TITLE}}</h1>
+      <p class="period">{{REPORT_PERIOD}}</p>
+    </header>
+    <main class="content">{{REPORT_CONTENT}}</main>
+    <section class="action-plan"><strong>Plano de ação e recomendações</strong><br>{{ACTION_PLAN}}</section>
+    <footer class="footer">Relatório gerencial gerado pela Central de Auditoria ARQUEM. Utilize os anexos PDF e Excel para consultar os indicadores e detalhamentos disponíveis. Conteúdo baseado nos dados efetivamente apurados.</footer>
+  </div>
+</body>
+</html>
