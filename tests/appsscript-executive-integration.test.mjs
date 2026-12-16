@@ -109,7 +109,7 @@ test('Keila executive KPIs report only entries, exits, balance and period',()=>{
   ]);
 });
 
-test('real executive email renderer includes metrics, risks, actions and safe links',()=>{
+test('real executive email renderer includes metrics, risks and actions without document links',()=>{
   const context={};
   vm.createContext(context);
   vm.runInContext(extensionSource,context);
