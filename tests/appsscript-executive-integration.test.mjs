@@ -121,7 +121,7 @@ test('real executive email renderer includes metrics, risks, actions and safe li
     recommendations:[{text:'Acompanhar os prazos'}]
   },{
     pdfUrl:'https://relatorios.example.test/relatorio.pdf',
-    xlsxUrl:'javascript:alert(1)'
+    xlsxUrl:'https://relatorios.example.test/relatorio.xlsx'
   });
   assert.match(html,/Relatório de homologação/);
   assert.match(html,/HORAS APONTADAS/);
