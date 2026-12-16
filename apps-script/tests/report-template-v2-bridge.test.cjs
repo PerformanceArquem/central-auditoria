@@ -686,17 +686,14 @@ test("V2 bridge carries detailed PDF page, cards, table and footer settings plus
     },
     excel: {
       titleFill: "#082B55", headerFill: "#124A83", alternateRowFill: "#F0F4FA",
-      accentFill: "#08A6B8", bodyFontColor: "#26384A", fontFamily: "Arial",
-      layout: {
-        sheetNames: ["Painel Executivo", "Indicadores", "Dados"],
-        title: { fill: "#082B55", fontColor: "#FFFFFF", fontSize: 16 },
-        sectionHeader: { fill: "#124A83", fontColor: "#FFFFFF", fontSize: 11 },
-        indicatorCards: { fill: "#FFFFFF", accent: "#08A6B8", columns: 4 },
-        tables: { headerFill: "#124A83", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true },
-        numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
-        charts: { preferred: ["column", "doughnut", "line"], showLegend: true }
-      }
-    }
+      accentFill: "#08A6B7", bodyFontColor: "#26384A", fontFamily: "Arial",
+      sheetNames: ["Painel Executivo", "Indicadores", "Dados"],
+      title: { fill: "#082B55", fontColor: "#FFFFFF", fontSize: 16 },
+      sectionHeader: { fill: "#124A83", fontColor: "#FFFFFF", fontSize: 11 },
+      indicatorCards: { fill: "#FFFFFF", accent: "#08A6B7", columns: 4 },
+      tables: { headerFill: "#124A83", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true },
+      numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
+      charts: { preferred: ["column", "doughnut", "line"], showLegend: true }
   }});
   assert.equal(styles.pdf.layout.orientation, "landscape");
   assert.equal(styles.pdf.layout.margins.top, 94);
