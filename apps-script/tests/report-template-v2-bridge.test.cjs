@@ -616,13 +616,17 @@ test("email attachment links allow HTTPS only, escape attributes and omit absent
   vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
   const packet = { title: "Links & integridade", from: "2026-12-01", to: "2026-12-02" };
   const safe = runtime.arquemEmailHtmlExecutivo_(packet, {
-    pdfUrl: 'https://drive.google.com/file/d/abc?name="x"&mode=view',
+    pdfUrl: "https://drive.google.com/file/d/abc?name=relatorio&mode=view",
     xlsxUrl: "javascript:alert(1)"
   });
   assert.match(safe, /Abrir PDF/);
-  assert.match(safe, /https:\/\/drive\.google\.com\/file\/d\/abc\?name=&quot;x&quot;&amp;mode=view/);
+  assert.match(safe, /https:\/\/drive\.google\.com\/file\/d\/abc\?name=relatorio&amp;mode=view/);
   assert.doesNotMatch(safe, /Abrir Excel/);
   assert.doesNotMatch(safe, /javascript:/);
+  const quoted = runtime.arquemEmailHtmlExecutivo_(packet, {
+    pdfUrl: 'https://drive.google.com/file/d/abc?name="unsafe"'
+  });
+  assert.doesNotMatch(quoted, /Abrir PDF/);
   const absent = runtime.arquemEmailHtmlExecutivo_(packet, {});
   assert.doesNotMatch(absent, /Abrir PDF|Abrir Excel/);
 });
