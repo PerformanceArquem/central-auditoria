@@ -550,6 +550,39 @@ function arquemMetricasExecutivas_(p) {
     ['COLABORADORES',String((Array.isArray(p.collaborators)&&p.collaborators.length?p.collaborators:quality).length)]
   ];
 }
+
+/** Projeções únicas compartilhadas entre PDF e Excel; não recalculam métricas. */
+function arquemExecDistribution_(p) {
+  if(p.productionFlow) return {
+    kind:'flow', title:'Participação de entradas e saídas da Produção',
+    rows:[['Fluxo','Quantidade'],
+      ['Entradas',Number(p.productionFlow.entered)||0],
+      ['Saídas',Number(p.productionFlow.exited)||0]]
+  };
+  if((p.customers||[]).length) return {
+    kind:'customers', title:'Distribuição de horas por empresa',
+    rows:[['Empresa','Horas'],...p.customers.slice(0,12).map(x=>[
+      String(x.name||'Empresa'),Number(x.minutes||0)/60])]
+  };
+  if((p.activities||[]).length) return {
+    kind:'activities', title:'Distribuição de horas por atividade',
+    rows:[['Atividade','Horas'],...p.activities.slice(0,12).map(x=>[
+      String(x.name||'Atividade'),Number(x.minutes||0)/60])]
+  };
+  return {kind:'none',title:'',rows:[]};
+}
+function arquemExecRiskRows_(p) {
+  return [['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
+    ...(Array.isArray(p.riskMatrix)?p.riskMatrix.slice(0,30):[]).map(x=>[
+      x.risk,x.probability,x.impact,x.level,x.evidence,x.action,x.owner,x.dueDate
+    ].map(v=>v==null?'':String(v)))];
+}
+function arquemExecActionRows_(p) {
+  return [['Ação','Prioridade','Responsável','Prazo','Status','Evidência','Resultado esperado','Observações'],
+    ...(Array.isArray(p.actionPlan)?p.actionPlan.slice(0,50):[]).map(x=>[
+      x.action,x.priority,x.owner,x.dueDate,x.status,x.evidence,x.expectedResult,x.notes
+    ].map(v=>v==null?'':String(v)))];
+}
 function arquemAddExecutivePdfOverview_(body,p) {
   const v2=arquemReportTemplateStylesV2_(p);
   const navy=v2?v2.pdf.titleColor:'#082B55', blue=v2?v2.pdf.headingColor:'#124A83';
@@ -582,30 +615,16 @@ function arquemAddExecutivePdfOverview_(body,p) {
     const note=body.appendParagraph('ATENÇÃO  •  Há limitações de cobertura ou sincronização neste período; interpretar os resultados conforme as observações metodológicas.');
     note.editAsText().setBold(true).setForegroundColor(amber);
   }
-  let chartData=null, chartTitle='', flowChart=false;
-  if(p.productionFlow){
-    flowChart=true;
-    chartTitle='Participação de entradas e saídas da Produção';
-    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Fluxo')
-      .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
-      .addRow(['Entradas',Number(p.productionFlow.entered)||0])
-      .addRow(['Saídas',Number(p.productionFlow.exited)||0]).build();
-  } else if((p.customers||[]).length>1){
-    chartTitle='Distribuição de horas por empresa';
-    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Empresa')
-      .addColumn(Charts.ColumnType.NUMBER,'Horas');
-    p.customers.slice(0,8).forEach(x=>chartData.addRow([String(x.name||'Empresa'),Number(x.minutes||0)/60]));
+  const distribution=arquemExecDistribution_(p);
+  if(distribution.rows.length>1){
+    const flowChart=distribution.kind==='flow';
+    let chartData=Charts.newDataTable()
+      .addColumn(Charts.ColumnType.STRING,distribution.rows[0][0])
+      .addColumn(Charts.ColumnType.NUMBER,distribution.rows[0][1]);
+    distribution.rows.slice(1).forEach(row=>chartData.addRow(row));
     chartData=chartData.build();
-  } else if((p.activities||[]).length>1){
-    chartTitle='Distribuição de horas por atividade';
-    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Atividade')
-      .addColumn(Charts.ColumnType.NUMBER,'Horas');
-    p.activities.slice(0,8).forEach(x=>chartData.addRow([String(x.name||'Atividade'),Number(x.minutes||0)/60]));
-    chartData=chartData.build();
-  }
-  if(chartData){
     const builder=flowChart?Charts.newPieChart():Charts.newBarChart();
-    builder.setDataTable(chartData).setDimensions(560,270).setTitle(chartTitle);
+    builder.setDataTable(chartData).setDimensions(560,270).setTitle(distribution.title);
     if(flowChart){
       builder.setOption('pieHole',0.62).setOption('pieSliceText','percentage')
         .setOption('legend',{position:'right'}).setOption('colors',[blue,teal]);
@@ -614,17 +633,12 @@ function arquemAddExecutivePdfOverview_(body,p) {
   }
   if(Array.isArray(p.riskMatrix)&&p.riskMatrix.length){
     arquemExecAddHeading_(body,'Matriz de riscos',p);
-    const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
-      ...p.riskMatrix.slice(0,30).map(x=>[String(x.risk||''),String(x.probability||''),
-        String(x.impact||''),String(x.level||''),String(x.evidence||''),String(x.action||''),
-        String(x.owner||''),String(x.dueDate||'')])];
+    const riskRows=arquemExecRiskRows_(p);
     arquemExecEstilizarTabelaPdf_(body.appendTable(riskRows),p);
   }
   if(Array.isArray(p.actionPlan)&&p.actionPlan.length){
     arquemExecAddHeading_(body,'Plano de ação',p);
-    const actionRows=[['Ação','Prioridade','Responsável','Prazo','Status','Resultado esperado'],
-      ...p.actionPlan.slice(0,50).map(x=>[String(x.action||''),String(x.priority||''),
-        String(x.owner||''),String(x.dueDate||''),String(x.status||''),String(x.expectedResult||'')])];
+    const actionRows=arquemExecActionRows_(p);
     arquemExecEstilizarTabelaPdf_(body.appendTable(actionRows),p);
   }
   if(Array.isArray(p.recommendations)&&p.recommendations.length){
@@ -672,29 +686,21 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   sh.setRowHeights(5,1,28);sh.setRowHeights(6,2,26);
   sh.getRange('A9:H9').merge().setValue('INDICADORES E DISTRIBUIÇÃO');
   sh.getRange('A9:H9').setBackground(navy).setFontColor(white).setFontWeight('bold');
-  let rows=[], chartRange=null, chartTitle='';
-  if(p.productionFlow){
-    rows=[['Fluxo','Quantidade'],['Entradas',Number(p.productionFlow.entered)||0],['Saídas',Number(p.productionFlow.exited)||0]];
-    chartTitle='Entradas x Saídas da Produção';
-  } else if((p.customers||[]).length){
-    rows=[['Empresa','Horas'],...p.customers.slice(0,12).map(x=>[String(x.name||''),Number(x.minutes||0)/60])];
-    chartTitle='Horas por empresa';
-  } else if((p.activities||[]).length){
-    rows=[['Atividade','Horas'],...p.activities.slice(0,12).map(x=>[String(x.name||''),Number(x.minutes||0)/60])];
-    chartTitle='Horas por atividade';
-  }
+  const distribution=arquemExecDistribution_(p);
+  const rows=distribution.rows;
   if(rows.length){
     sh.getRange(11,1,rows.length,2).setValues(rows);
     if(v2 && rows.length>1) sh.getRange(12,1,rows.length-1,2).setFontColor(v2.excel.bodyFontColor);
     sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
     if(rows.length>1){
-      const chart=sh.newChart().setChartType(p.productionFlow?Charts.ChartType.PIE:Charts.ChartType.BAR)
+      const isFlow=distribution.kind==='flow';
+      const chart=sh.newChart().setChartType(isFlow?Charts.ChartType.PIE:Charts.ChartType.BAR)
         .addRange(sh.getRange(11,1,rows.length,2)).setPosition(11,4,0,0)
-        .setOption('title',chartTitle)
-        .setOption('legend',p.productionFlow?{position:'right'}:{position:'none'})
+        .setOption('title',distribution.title)
+        .setOption('legend',isFlow?{position:'right'}:{position:'none'})
         .setOption('height',300).setOption('width',620)
-        .setOption('pieHole',p.productionFlow?0.62:0)
-        .setOption('pieSliceText',p.productionFlow?'percentage':'none')
+        .setOption('pieHole',isFlow?0.62:0)
+        .setOption('pieSliceText',isFlow?'percentage':'none')
         .setOption('colors',[blue,teal]).build();
       sh.insertChart(chart);
     }
@@ -704,8 +710,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   if(p.riskMatrix && Array.isArray(p.riskMatrix) && p.riskMatrix.length){
     sh.getRange(row,1,1,8).merge().setValue('MATRIZ DE RISCOS');
     sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
-    const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
-      ...p.riskMatrix.slice(0,30).map(x=>[x.risk,x.probability,x.impact,x.level,x.evidence,x.action,x.owner,x.dueDate])];
+    const riskRows=arquemExecRiskRows_(p);
     sh.getRange(row,1,riskRows.length,8).setValues(riskRows);
     if(v2 && riskRows.length>1) sh.getRange(row+1,1,riskRows.length-1,8).setFontColor(v2.excel.bodyFontColor);
     sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');row+=riskRows.length+1;
@@ -713,8 +718,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   if(p.actionPlan && Array.isArray(p.actionPlan) && p.actionPlan.length){
     sh.getRange(row,1,1,8).merge().setValue('PLANO DE AÇÃO');
     sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
-    const actions=[['Ação','Prioridade','Responsável','Prazo','Status','Evidência','Resultado esperado','Observações'],
-      ...p.actionPlan.slice(0,50).map(x=>[x.action,x.priority,x.owner,x.dueDate,x.status,x.evidence,x.expectedResult,x.notes])];
+    const actions=arquemExecActionRows_(p);
     sh.getRange(row,1,actions.length,8).setValues(actions);
     if(v2 && actions.length>1) sh.getRange(row+1,1,actions.length-1,8).setFontColor(v2.excel.bodyFontColor);
     sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');
