@@ -183,7 +183,7 @@ async function supportQualityMetrics(payload: R) {
   const [ratings, ignored, appointments] = await Promise.all([
     supportRatings(from, to), holidays(),
     list('audit_direct_appointments',
-      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
+      `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
   ]);
   const team = new Map<string, { person: string; minutes: number; appointments: number; tickets: Set<string>; ratings: number; excellent: number }>();
   const personFor = (name: unknown) => {
@@ -196,16 +196,34 @@ async function supportQualityMetrics(payload: R) {
     return person;
   };
   const tickets = new Set<string>();
+  const activityMap = new Map<string, { activity: string; appointments: number; minutes: number; tickets: Set<string>; collaborators: Set<string> }>();
+  const activityByPerson = new Map<string, Map<string, number>>();
   let minutes = 0;
   for (const row of appointments) {
     const person = personFor(row.collaborator_name);
     const duration = Number(row.duration_minutes) || 0;
+    const activity = String(row.activity || 'Não informado').trim() || 'Não informado';
+    const activityKey = norm(activity);
     person.minutes += duration;
     minutes += duration;
     person.appointments++;
+    const personKey = norm(row.collaborator_name);
+    if (!activityByPerson.has(personKey)) activityByPerson.set(personKey, new Map());
+    const personActivities = activityByPerson.get(personKey)!;
+    personActivities.set(activity, (personActivities.get(activity) || 0) + 1);
+    let activityRow = activityMap.get(activityKey);
+    if (!activityRow) {
+      activityRow = { activity, appointments: 0, minutes: 0, tickets: new Set(), collaborators: new Set() };
+      activityMap.set(activityKey, activityRow);
+    }
+    activityRow.appointments++;
+    activityRow.minutes += duration;
+    if (row.collaborator_name) activityRow.collaborators.add(String(row.collaborator_name));
     if (row.ticket_id) {
-      tickets.add(String(row.ticket_id));
-      person.tickets.add(String(row.ticket_id));
+      const ticketId = String(row.ticket_id);
+      tickets.add(ticketId);
+      person.tickets.add(ticketId);
+      activityRow.tickets.add(ticketId);
     }
   }
   for (const row of ratings) {
@@ -227,15 +245,24 @@ async function supportQualityMetrics(payload: R) {
   const csat = ratingSummary(ratings.filter(row => row.channel !== 'outros'));
   return json({
     ok: true, businessDays: workdays(from, to, ignored).length,
-    metrics: { minutes, appointments: appointments.length, tickets: tickets.size, collaborators: team.size },
+    metrics: { minutes, appointments: appointments.length, tickets: tickets.size, collaborators: team.size,
+      activityTypes: activityMap.size, activitiesWithTime: [...activityMap.values()].filter(row => row.minutes > 0).length },
+    activities: [...activityMap.values()].map(row => ({
+      activity: row.activity, appointments: row.appointments, minutes: row.minutes,
+      tickets: row.tickets.size, collaborators: row.collaborators.size
+    })).sort((a, b) => b.appointments - a.appointments || b.minutes - a.minutes || a.activity.localeCompare(b.activity, 'pt-BR')),
     quality: ['voz', 'chat', 'outros'].map(channel => ({ channel, ...ratingSummary(ratings.filter(row => row.channel === channel)) })),
     csat: { percent: csat.csatPercent, positive: csat.csatPositive, total: csat.total,
       movidesk: csat.movidesk, manual: csat.manual, unclassified: ratings.length - csat.total },
     superadores: ratingSummary(ratings).superadores,
     ratings: ratings.slice(0, 100),
     measuredChat: { tmaSeconds: average(talk), tmeSeconds: average(wait), tmaSamples: talk.length, tmeSamples: wait.length },
-    collaborators: [...team.values()].map(row => ({ ...row, tickets: row.tickets.size }))
-      .sort((a, b) => b.minutes - a.minutes || a.person.localeCompare(b.person, 'pt-BR'))
+    collaborators: [...team.entries()].map(([key, row]) => ({
+      ...row, tickets: row.tickets.size,
+      activities: [...(activityByPerson.get(key) || new Map<string, number>())]
+        .map(([activity, count]) => ({ activity, appointments: count }))
+        .sort((a, b) => b.appointments - a.appointments || a.activity.localeCompare(b.activity, 'pt-BR'))
+    })).sort((a, b) => b.minutes - a.minutes || a.person.localeCompare(b.person, 'pt-BR'))
   });
 }
 
@@ -943,10 +970,9 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData;
+  // Política temporária: relatórios completos seguem somente no corpo HTML do e-mail.
+  // PDF/XLSX permanecem desativados independentemente de flags antigas do servidor.
+  const withAttachments=false;
   const endpoint=validUrl();
   if(withAttachments) {
     // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
