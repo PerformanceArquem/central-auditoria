@@ -2,8 +2,7 @@
  * Central de Auditoria — pacote único e completo para instalação no Apps Script.
  * Este arquivo NÃO é uma implantação. Não colar junto a outro doPost sem
  * remover/substituir a função antiga; preservar MAIL_SECRET no Script Properties.
- * Anexos somente após validação de PDF e XLSX sem envio, homologação do modelo
- * e habilitação explícita pelo backend. Preserve MAIL_SECRET ao publicar.
+ * Envio exclusivamente em HTML executivo; não gera nem anexa PDF/Excel.
  */
 function doPost(e) {
   try {
@@ -15,7 +14,7 @@ function doPost(e) {
 
     if (dados.action === 'capabilities') {
       // Verificação apenas de leitura, protegida pelo mesmo segredo do envio.
-      return resposta(arquemCapacidadesAnexos_());
+      return resposta({sucesso:true,formato:'html',formats:['html'],attachments:false,executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function'});
     }
 
     const email = String(dados.email || '').trim();
@@ -54,7 +53,7 @@ function arquemPrepararHtmlEmail_(dados) {
   if(dados && dados.reportData !== undefined) {
     if(typeof arquemEmailHtmlExecutivo_ !== 'function')
       throw new Error('Modelo HTML executivo indisponível; envio interrompido.');
-    return String(arquemEmailHtmlExecutivo_(dados.reportData,dados.reportLinks||{}));
+    return String(arquemEmailHtmlExecutivo_(dados.reportData,{}));
   }
   return String(dados && dados.html || '');
 }
