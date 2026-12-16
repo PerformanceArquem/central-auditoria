@@ -94,63 +94,8 @@ function testarCapacidadesSemEnvio() {
 }
 
 
-// Gerador PDF/XLSX corporativo integrado: fonte única sincronizada com arquem-relatorios-anexos.gs.
+// O envio oficial utiliza exclusivamente HTML executivo; geradores documentais não são chamados pelo doPost.
 
-/**
- * ARQUEM · Extensão para o Apps Script atual de envio Gmail.
- * NÃO substituir a função doPost existente nem sua autenticação.
- *
- * Integração manual no Apps Script já implantado:
- *
- * 1) Em seu doPost(e), DEPOIS de validar o token atual, acrescente:
- *    if (dados.action === 'capabilities') {
- *      return ContentService.createTextOutput(
- *        JSON.stringify(arquemCapacidadesAnexos_())
- *      ).setMimeType(ContentService.MimeType.JSON);
- *    }
- *
- * 2) Na mesma rotina, depois de autenticar e antes de enviar:
- *    const anexos = dados.reportData
- *      ? arquemCreateReportAttachments_(dados.reportData) : [];
- *
- * 3) Passe attachments: anexos em GmailApp.sendEmail(..., {htmlBody: ...,attachments: anexos}).
- *    NÃO misturar com outras listas de anexos sem combinar explicitamente.
- *    Responda JSON {sucesso:true, anexos:anexos.length}.
- *
- * 4) Configure opcionalmente propriedade ARQUEM_PAPEL_TIMBRADO_DOC_ID
- *    com ID de um Google Doc de modelo corporativo. Se o documento de
- *    referência possuir logotipo/marca d'água, a cópia preservará a arte.
- *    O modelo deve ser acessível à conta executora do Apps Script.
- *
- * 5) Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID no Script Properties,
- *    rode arquemValidarPublicacaoSemEnvio() no editor (sem disparos);
- *    depois configure doPost conforme exemplo e publique nova versão do Web App.
- * 6) Faça verificação de capabilities antes de habilitar anexos no backend.
- *    Scopes necessários: Drive, Docs, Sheets e UrlFetchApp.
- *
- * ATENÇÃO: sem template, o PDF contém cabeçalho estilizado, mas NÃO
- * uma marca d'água gráfica. Nunca afirmar que a marca d'água foi aplicada
- * enquanto ARQUEM_PAPEL_TIMBRADO_DOC_ID não estiver configurado.
- *
- * Segurança: dados vêm do backend já filtrados por setor/destinatário.
- * Não transformar entradas em fórmulas de planilha. Arquivos temporários
- * criados na conta executora são enviados à lixeira no finally.
- */
-
-/**
- * Teste local do Apps Script — não envia e-mail e não usa dados reais.
- * No editor do Apps Script, selecione arquemTesteAnexosSemEnvio e clique Executar.
- * O teste cria/exporta arquivos temporários e os envia à lixeira.
- * Exige permissões Drive, Docs, Sheets e UrlFetch.
- *
- * Só anuncie o recurso "capabilities" depois deste teste passar e depois
- * de validar a opção attachments no fluxo real de envio com um teste autorizado.
- */
-/**
- * Executar manualmente no editor Apps Script antes de habilitar anexos.
- * Valida o modelo timbrado, gera PDF/Excel de exemplo e NAO envia e-mails.
- * O registro de aprovacao perde validade se o modelo for editado depois.
- */
 function arquemValidarPublicacaoSemEnvio() {
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
@@ -209,7 +154,7 @@ function arquemCapacidadesAnexos_() {
         checkedAt>=file.getLastUpdated().getTime();
     }catch(_){ready=false;}
   }
-  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',formats:['pdf','xlsx'],
+  return {sucesso:true,format:'html',formats:['html'],attachments:false,
     paperTemplateConfigured:ready,
     keilaQualityReady:ready &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
