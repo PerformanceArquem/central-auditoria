@@ -1,7 +1,7 @@
 // Central de Auditoria — Movidesk incremental, piloto de produção controlado.
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
-import {isScorableMovideskAction} from "../_shared/movidesk-action-validity.ts";
+import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
 const env=(name:string)=>Deno.env.get(name)?.trim()??"";
 const SUPA=env("SUPABASE_URL").replace(/\/$/,"");
 const ROLE=env("SUPABASE_SERVICE_ROLE_KEY");
@@ -118,6 +118,10 @@ async function saveTicket(t:Record<string,unknown>){
   last_update_source:iso(t.lastUpdate),
   closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now,
  }]);
+ if(!isScorableMovideskTicket(t)){
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"PATCH",{is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_ticket_deleted"});
+  return 0;
+ }
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
  return rows.length;
