@@ -453,3 +453,76 @@ test("shared distribution projection keeps production flow and activity behavior
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(runtime.arquemExecDistribution_({}).rows)), []);
 });
+
+
+test("executive email uses the same distribution, risk and action projections as PDF and Excel", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const packet = {
+    title: "Consistência multiformato",
+    from: "2026-12-01",
+    to: "2026-12-07",
+    metrics: { minutes: 600, appointments: 12, tickets: 8 },
+    customers: [{ name: "Cliente <A>", minutes: 180 }, { name: "Cliente B", minutes: 120 }],
+    riskMatrix: Array.from({ length: 7 }, (_, i) => ({
+      risk: "Risco " + (i + 1), probability: "Alta", impact: "Alto", level: "Crítico",
+      evidence: "Evidência " + (i + 1), action: "Tratar " + (i + 1),
+      owner: "Gestão", dueDate: "2026-12-20"
+    })),
+    actionPlan: Array.from({ length: 7 }, (_, i) => ({
+      action: "Ação " + (i + 1), priority: "Alta", owner: "Suporte",
+      dueDate: "2026-12-21", status: "Em andamento", evidence: "Comprovação " + (i + 1),
+      expectedResult: "Resultado " + (i + 1), notes: "Nota " + (i + 1)
+    })),
+    recommendations: Array.from({ length: 7 }, (_, i) => "Recomendação " + (i + 1))
+  };
+
+  const summary = runtime.arquemExecEmailSummary_(packet);
+  assert.equal(summary.distribution.kind, "customers");
+  assert.equal(summary.distribution.rows[1][0], "Cliente <A>");
+  assert.equal(summary.riskTotal, 7);
+  assert.equal(summary.actionTotal, 7);
+  assert.equal(summary.recommendationTotal, 7);
+  assert.equal(summary.risks.length, 5);
+  assert.equal(summary.actions.length, 5);
+  assert.equal(summary.recommendations.length, 5);
+  assert.equal(summary.risks[0][4], "Evidência 1");
+  assert.equal(summary.actions[0][5], "Comprovação 1");
+
+  const html = runtime.arquemEmailHtmlExecutivo_(packet);
+  assert.match(html, /Distribuição de horas por empresa/);
+  assert.match(html, /Cliente &lt;A&gt;/);
+  assert.match(html, /Risco 1/);
+  assert.match(html, /evidência: Evidência 1/);
+  assert.match(html, /Ação 1/);
+  assert.match(html, /Comprovação 1/);
+  assert.match(html, /Recomendação 1/);
+  assert.match(html, /Riscos: 5 de 7/);
+  assert.match(html, /Ações: 5 de 7/);
+  assert.match(html, /Recomendações: 5 de 7/);
+  assert.match(html, /detalhamento integral está nos anexos PDF e Excel/);
+  assert.doesNotMatch(html, /Risco 6/);
+  assert.doesNotMatch(html, /Ação 6/);
+  assert.doesNotMatch(html, /Recomendação 6/);
+});
+
+test("executive email summary keeps production-flow figures and omits empty distribution", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  const flow = runtime.arquemExecEmailSummary_({
+    productionFlow: { entered: 11, exited: 8 }
+  });
+  assert.equal(flow.distribution.kind, "flow");
+  assert.deepEqual(JSON.parse(JSON.stringify(flow.distribution.rows)), [
+    ["Fluxo", "Quantidade"], ["Entradas", 11], ["Saídas", 8]
+  ]);
+  const empty = runtime.arquemExecEmailSummary_({});
+  assert.equal(empty.distribution.kind, "none");
+  assert.equal(empty.riskTotal, 0);
+  assert.equal(empty.actionTotal, 0);
+  assert.equal(empty.recommendationTotal, 0);
+});
