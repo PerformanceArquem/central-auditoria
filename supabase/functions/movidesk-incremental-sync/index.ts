@@ -5,11 +5,15 @@ const env=(name:string)=>Deno.env.get(name)?.trim()??"";
 const SUPA=env("SUPABASE_URL").replace(/\/$/,"");
 const ROLE=env("SUPABASE_SERVICE_ROLE_KEY");
 const API="https://api.movidesk.com/public/v1/tickets";
-const ORIGIN="https://central-auditoria-iota.vercel.app";
+
 function headers(req:Request){
  const origin=req.headers.get("Origin")??"";
+ const configured=env("CORS_ALLOWED_ORIGINS").split(",").map(v=>v.trim()).filter(Boolean);
+ const local=/^https?:\\/\\/(localhost|127\\.0\\.0\\.1):3000$/.test(origin);
+ const pages=/^https:\\/\\/[a-z0-9-]+\\.central-auditoria-homologacao\\.pages\\.dev$/.test(origin);
+ const allowed=configured.includes(origin)||local||pages;
  return {
-  "Access-Control-Allow-Origin":origin===ORIGIN?origin:ORIGIN,
+  ...(allowed?{"Access-Control-Allow-Origin":origin}:{}),
   "Access-Control-Allow-Methods":"OPTIONS, POST",
   "Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-sync-cron-secret, x-supabase-api-version",
   "Access-Control-Max-Age":"3600",
@@ -107,15 +111,24 @@ async function list(s:State){
  if(!Array.isArray(items))throw Error("Lista Movidesk inválida");
  return items as Record<string,unknown>[];
 }
+function ticketIsDeleted(t:Record<string,unknown>):boolean{
+ const value=t.isDeleted??t.deleted??false;
+ return value===true||value===1||String(value).trim().toLowerCase()==="true";
+}
 async function saveTicket(t:Record<string,unknown>){
  const id=String(t.id??"");
- if(!/^\d+$/.test(id))throw Error("ID inválido");
+ if(!/^\\d+$/.test(id))throw Error("ID inválido");
  const now=new Date().toISOString();
  await db("audit_direct_tickets?on_conflict=ticket_id","POST",[{
   ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),
   closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now,
  }]);
+ // Chamados excluídos permanecem rastreáveis no payload, mas nunca geram apontamentos pontuáveis.
+ if(ticketIsDeleted(t)){
+  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"DELETE");
+  return 0;
+ }
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
  return rows.length;
@@ -145,18 +158,20 @@ Deno.serve(async (req:Request)=>{
   const c=claims[0] as {claimed_token:string;claimed_from:string;claimed_to:string;claimed_offset:number};
   try{
    const items=await list({window_start:c.claimed_from,window_end:c.claimed_to,next_offset:c.claimed_offset});
-   let saved=0,pointCount=0;
+   let saved=0,pointCount=0,deletedCount=0;
    for(const item of items){
     const id=String(item.id??"");if(!/^\d+$/.test(id))throw Error("ID inválido na listagem");
     const detail=await md({id});
     if(!detail||String(detail.id??"")!==id)throw Error("Detalhe inválido: "+id);
-    pointCount+=await saveTicket(detail);saved++;
+    pointCount+=await saveTicket(detail);
+    if(ticketIsDeleted(detail))deletedCount++;
+    saved++;
    }
    const completed=await rpc("audit_incremental_finish",
     {p_token:c.claimed_token,p_count:items.length,p_success:true,p_error:null});
    if(completed!==true)throw Error("Checkpoint incremental não confirmado");
    return reply(req,{ok:true,mode:"sync_next",read:items.length,saved,
-    appointments:pointCount,nextOffset:items.length<5?0:c.claimed_offset+items.length,
+    deletedTickets:deletedCount,appointments:pointCount,nextOffset:items.length<5?0:c.claimed_offset+items.length,
     windowCompleted:items.length<5,note:"Sem e-mails; histórico preservado"});
   }catch(e){
    await rpc("audit_incremental_finish",
