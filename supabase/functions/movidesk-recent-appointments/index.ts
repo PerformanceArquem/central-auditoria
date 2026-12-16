@@ -1,6 +1,7 @@
 // Conciliação independente de horas recentes Movidesk (somente leitura no Movidesk).
 // Busca pela DATA DO APONTAMENTO, não pela abertura/lastUpdate do chamado.
 // Sem e-mails, com paginação, checkpoint, lease e upsert idempotente.
+import {isScorableMovideskAction} from "../_shared/movidesk-action-validity.ts";
 const E=(k:string)=>Deno.env.get(k)?.trim()||'';
 const SUPA=E('SUPABASE_URL').replace(/\/$/,'');
 const ROLE=E('SUPABASE_SERVICE_ROLE_KEY');
@@ -50,7 +51,7 @@ async function isAdmin(req:Request){
 function extract(t:Record<string,unknown>){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<actions.length;ai++){
-  const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[],deleted=a.isDeleted===true;
+  const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[],deleted=!isScorableMovideskAction(a);
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
    if((!minutes||minutes>525600||!when)&&!deleted)return;
