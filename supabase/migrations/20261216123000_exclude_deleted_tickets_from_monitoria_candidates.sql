@@ -10,8 +10,11 @@ with input_ok as (
  and p_from is not null and p_to is not null and p_to>=p_from and p_to-p_from<=366
 ), appointments as materialized (
  select a.ticket_id,max(a.appointment_date) as appointment_date
- from public.audit_direct_appointments a cross join input_ok
- where a.sector='Suporte' and a.collaborator_name=p_name and a.appointment_date between p_from and p_to
+ from public.audit_direct_appointments a
+ join public.audit_direct_tickets t on t.ticket_id=a.ticket_id
+ cross join input_ok
+ where coalesce(t.payload->'isDeleted','false'::jsonb) <> 'true'::jsonb
+ and a.sector='Suporte' and a.collaborator_name=p_name and a.appointment_date between p_from and p_to
  and a.ticket_id ~ '^[0-9]{1,12}$'
  and not exists(select 1 from public.audit_monitoria_reviews r where r.channel='chat' and r.source_id=a.ticket_id and r.collaborator_name=p_name)
  group by a.ticket_id
