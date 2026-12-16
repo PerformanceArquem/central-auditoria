@@ -10,7 +10,6 @@ set search_path = ''
 as $$
 declare
   v_payload jsonb;
-  v_appointment_key text;
 begin
   -- Rascunhos/provisorias podem existir sem pontuacao oficial.
   -- Toda nota aprovada (inclusive revisoes) exige vinculo Movidesk elegivel.
@@ -37,21 +36,8 @@ begin
       using errcode = '23514', constraint = 'monitoria_score_requires_eligible_ticket';
   end if;
 
-  -- A trava impede que um apontamento seja invalidado antes do commit da nota.
-  select a.appointment_key
-    into v_appointment_key
-    from public.audit_direct_appointments a
-   where a.ticket_id = new.source_id
-     and a.is_valid is true
-   order by a.appointment_date desc nulls last
-   limit 1
-   for share;
-
-  if not found then
-    raise exception 'Chamado sem apontamento valido; pontuacao bloqueada'
-      using errcode = '23514', constraint = 'monitoria_score_requires_eligible_ticket';
-  end if;
-
+  -- A elegibilidade da monitoria depende do chamado, nao de apontamento de horas.
+  -- O bloqueio FOR SHARE no chamado serializa com a sincronizacao do seu payload.
   return new;
 end;
 $$;
