@@ -50,6 +50,7 @@ function appointments(ticket:Record<string,unknown>){
     collaborator_name:name(person)||name(ticket.owner)||"Não informado",
     sector:name(sector)||name(ticket.ownerTeam)||"Sem setor",
     activity:name(activity)||"Geral",appointment_date:day,duration_minutes:d,
+    source_action_id:String(action.id??""),is_valid:true,invalidated_at:null,invalidation_reason:null,
     source_synced_at:new Date().toISOString()});
   }
   if(entries.length)entries.forEach((p,pi)=>add(p.workTime??p.accountedTime,
@@ -126,6 +127,7 @@ async function saveTicket(t:Record<string,unknown>){
  }]);
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
+ await invalidateDeletedActions(t,id);
  return rows.length;
 }
 Deno.serve(async (req:Request)=>{
