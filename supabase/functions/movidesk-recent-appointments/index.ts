@@ -50,15 +50,15 @@ async function isAdmin(req:Request){
 function extract(t:Record<string,unknown>){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<actions.length;ai++){
-  const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
+  const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[],deleted=a.isDeleted===true;
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
    if(!minutes||minutes>525600||!when)return;
-   out.push({appointment_key:id+':'+key,ticket_id:id,collaborator_name:name(person)||name(t.owner)||'Não informado',
+   out.push({appointment_key:id+':'+key,ticket_id:id,source_action_id:String(a.id??ai),is_valid:!deleted,invalidated_at:deleted?new Date().toISOString():null,invalidation_reason:deleted?'movidesk_action_deleted':null,collaborator_name:name(person)||name(t.owner)||'Não informado',
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
     appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
   }
-  if(entries.length)entries.forEach((p,pi)=>push(p.workTime??p.accountedTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
+  if(entries.length)entries.forEach((p,pi)=>push(p.workTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
     p.createdByTeam,String(a.id??ai)+':'+String(p.id??pi)));
   else push(a.timeWorked,a.createdBy,a.createdDate,a.activity,t.ownerTeam,String(a.id??ai)+':action');
  }
@@ -106,7 +106,7 @@ Deno.serve(async(req:Request)=>{
    let appts=0;
    for(const row of rows){
     const id=String(row.id??'');if(!/^\d+$/.test(id))throw Error('ID de chamado invalido');
-    const full=await movidesk({id});if(!full||String(full.id??'')!==id)throw Error('Detalhe invalido '+id);
+    const full=await movidesk({id,includeDeletedItems:'true'});if(!full||String(full.id??'')!==id)throw Error('Detalhe invalido '+id);
     appts+=await save(full);
    }
    const complete=rows.length<10;
