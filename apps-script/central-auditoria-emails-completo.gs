@@ -15,7 +15,7 @@ function doPost(e) {
 
     if (dados.action === 'capabilities') {
       // Verificação apenas de leitura, protegida pelo mesmo segredo do envio.
-      return resposta(arquemCapacidadesAnexos_());
+      return resposta(Object.assign({},arquemCapacidadesAnexos_(),{ccSupported:true}));
     }
 
     const email = String(dados.email || '').trim();
@@ -24,8 +24,8 @@ function doPost(e) {
     const html = String(dados.html || '');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Destinatário inválido');
     if (!assunto || !texto) throw new Error('Relatório incompleto');
-    if (texto.length > 50000) throw new Error('Relatório muito extenso');
-    if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de envio atingido');
+    if (texto.length > 50000 || html.length > 200000) throw new Error('Relatório muito extenso');
+    if (MailApp.getRemainingDailyQuota() < 1+cc.length) throw new Error('Limite diário de envio atingido');
 
     let anexos = [];
     if (dados.reportData !== undefined) {
@@ -45,7 +45,7 @@ function doPost(e) {
     const htmlFinal = arquemPrepararHtmlEmail_(dados);
     if (htmlFinal.length > 200000) throw new Error('Relatório muito extenso');
     MailApp.sendEmail({
-      to: email, subject: assunto, body: texto, name:'Central de Auditoria',
+      to: email, ...(cc.length?{cc:cc.join(', ')}:{}), subject: assunto, body: texto, name:'Central de Auditoria',
       ...(htmlFinal ? {htmlBody: htmlFinal} : {}),
       ...(anexos.length ? {attachments: anexos} : {})
     });
