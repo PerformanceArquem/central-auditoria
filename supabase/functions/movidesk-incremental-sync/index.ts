@@ -1,3 +1,4 @@
+import {deletedActionIds, INCLUDE_DELETED_ITEMS, markAppointmentSyncVersion, validTicketActions} from "../_shared/appointment-validity.ts";
 // Central de Auditoria — Movidesk incremental, piloto de produção controlado.
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
@@ -38,7 +39,7 @@ function minutes(v:unknown):number{
 }
 function appointments(ticket:Record<string,unknown>){
  const rows:Record<string,unknown>[]=[],ticketId=String(ticket.id??"");
- const acts=Array.isArray(ticket.actions)?ticket.actions as Record<string,unknown>[]:[];
+ const acts=validTicketActions(ticket);
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
@@ -106,12 +107,20 @@ async function list(s:State){
  if(!Array.isArray(items))throw Error("Lista Movidesk inválida");
  return items as Record<string,unknown>[];
 }
+async function invalidateDeletedActions(ticket:Record<string,unknown>,id:string){
+  const now=new Date().toISOString();
+  for(const actionId of deletedActionIds(ticket)){
+   const or=encodeURIComponent(`(source_action_id.eq.${actionId},appointment_key.like.${id}:${actionId}:*)`);
+   await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&or="+or,"PATCH",
+    {is_valid:false,invalidated_at:now,invalidation_reason:"Movidesk informou actions[].isDeleted=true"});
+  }
+}
 async function saveTicket(t:Record<string,unknown>){
  const id=String(t.id??"");
  if(!/^\d+$/.test(id))throw Error("ID inválido");
  const now=new Date().toISOString();
  await db("audit_direct_tickets?on_conflict=ticket_id","POST",[{
-  ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
+  ticket_id:id,payload:markAppointmentSyncVersion(t),created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),
   closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now,
  }]);
@@ -147,7 +156,7 @@ Deno.serve(async (req:Request)=>{
    let saved=0,pointCount=0;
    for(const item of items){
     const id=String(item.id??"");if(!/^\d+$/.test(id))throw Error("ID inválido na listagem");
-    const detail=await md({id});
+    const detail=await md({id,includeDeletedItems:INCLUDE_DELETED_ITEMS});
     if(!detail||String(detail.id??"")!==id)throw Error("Detalhe inválido: "+id);
     pointCount+=await saveTicket(detail);saved++;
    }
