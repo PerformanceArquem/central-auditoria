@@ -57,6 +57,7 @@ function appointments(ticket:Record<string,unknown>){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
    if(!d||d>525600||!day)return;
    rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,
+    source_action_id:String(action.id??ai),
     is_valid:true,invalidated_at:null,invalidation_reason:null,
     collaborator_name:name(person)||name(ticket.owner)||"Não informado",
     sector:name(sector)||name(ticket.ownerTeam)||"Sem setor",
