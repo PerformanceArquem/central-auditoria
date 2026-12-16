@@ -27,7 +27,7 @@ async function pageAppointments(from:string,to:string,base:string,key:string){
  const out:any[]=[];const size=500;
  for(let offset=0;offset<=maxRecords;offset+=size){
   // Explicit date filters, never user-supplied PostgREST operators.
-  const path='audit_direct_appointments?select=ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&appointment_date=gte.'+from+'&appointment_date=lte.'+to+'&order=appointment_date.asc&limit='+size+'&offset='+offset;
+  const path='audit_direct_appointments?select=ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&is_valid=eq.true&appointment_date=gte.'+from+'&appointment_date=lte.'+to+'&order=appointment_date.asc&limit='+size+'&offset='+offset;
   const data=await rest(path,key,base);
   if(!Array.isArray(data))throw new Error('Resposta inválida dos apontamentos');
   if(out.length+data.length>maxRecords)throw new Error('Período com muitos apontamentos. Reduza o intervalo de datas.');
