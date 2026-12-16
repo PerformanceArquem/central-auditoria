@@ -29,12 +29,14 @@ function arquemReportTemplateStylesV2_(packet) {
       headingColor: color(pdf.headingColor, '#124A83'),
       bodyColor: color(pdf.bodyColor, '#26384A'),
       backgroundColor: color(pdf.backgroundColor, '#FFFFFF'),
+      alternateRowColor: color(pdf.alternateRowColor, '#F0F4FA'),
       fontFamily: font(pdf.fontFamily, 'Arial'),
       spacingUnit: number(pdf.spacingUnit, 8, 1, 32)
     },
     excel: {
       titleFill: color(excel.titleFill, '#082B55'),
       headerFill: color(excel.headerFill, '#124A83'),
+      alternateRowFill: color(excel.alternateRowFill, '#F0F4FA'),
       accentFill: color(excel.accentFill, '#08A6B8'),
       bodyFontColor: color(excel.bodyFontColor, '#26384A'),
       fontFamily: font(excel.fontFamily, 'Arial')
