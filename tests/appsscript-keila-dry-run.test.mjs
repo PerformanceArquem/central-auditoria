@@ -4,6 +4,8 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
 const script=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
+const attachments=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
+const dispatcher=await readFile(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
 
 test('Keila test packet is aggregate-only and never sends email',()=>{
  let sent=0,packet=null;
@@ -38,4 +40,13 @@ test('Keila test packet is aggregate-only and never sends email',()=>{
  assert.equal(JSON.stringify(packet).includes('101001'),false);
  assert.equal(JSON.stringify(packet).includes('Cliente demonstrativo'),false);
  assert.equal(packet.schema,'arquem-mail-v1');
+});
+
+
+test('Supabase and Apps Script agree on aggregate-only Keila generator contract',()=>{
+ assert.match(attachments,/attachmentsVersion:'arquem-6-keila-flow-only'/);
+ assert.match(attachments,/ARQUEM_KEILA_FLOW_VALIDATED_VERSION'\)===\='arquem-6-keila-flow-only'/);
+ assert.match(dispatcher,/attachmentsVersion==='arquem-6-keila-flow-only'/);
+ assert.match(dispatcher,/attachmentsVersion!=='arquem-6-keila-flow-only'/);
+ assert.doesNotMatch(dispatcher,/arquem-8-keila-movements/);
 });
