@@ -234,3 +234,45 @@ export async function listIdentityEvents(env, principal, input = {}) {
     return resultError(503, "identity_audit_lookup_failed");
   }
 }
+
+/** Admin-only inventory of identity links; no tokens or secrets are returned. */
+export async function listIdentityLinks(env, principal, input = {}) {
+  const denied = authorizedAdmin(principal);
+  if (denied) return denied;
+  const unavailable = validateEnvironment(env);
+  if (unavailable) return unavailable;
+  const targetUserId = cleanText(input.targetUserId, 255);
+  if (targetUserId === null) return resultError(400, "invalid_target_user");
+  const status = input.status == null ? "" : cleanText(input.status, 16);
+  if (status === null || (status && !["active", "suspended", "revoked"].includes(status))) {
+    return resultError(400, "invalid_identity_status");
+  }
+  const limit = Number.isInteger(input.limit) ? Math.min(Math.max(input.limit, 1), 100) : 50;
+  try {
+    let query;
+    if (targetUserId && status) {
+      query = env.DB.prepare(`SELECT id, issuer, subject, audit_user_id, status, linked_at,
+          linked_by, status_changed_at, status_changed_by, status_reason
+        FROM identity_links WHERE audit_user_id = ?1 AND status = ?2
+        ORDER BY linked_at DESC LIMIT ?3`).bind(targetUserId, status, limit);
+    } else if (targetUserId) {
+      query = env.DB.prepare(`SELECT id, issuer, subject, audit_user_id, status, linked_at,
+          linked_by, status_changed_at, status_changed_by, status_reason
+        FROM identity_links WHERE audit_user_id = ?1
+        ORDER BY linked_at DESC LIMIT ?2`).bind(targetUserId, limit);
+    } else if (status) {
+      query = env.DB.prepare(`SELECT id, issuer, subject, audit_user_id, status, linked_at,
+          linked_by, status_changed_at, status_changed_by, status_reason
+        FROM identity_links WHERE status = ?1
+        ORDER BY linked_at DESC LIMIT ?2`).bind(status, limit);
+    } else {
+      query = env.DB.prepare(`SELECT id, issuer, subject, audit_user_id, status, linked_at,
+          linked_by, status_changed_at, status_changed_by, status_reason
+        FROM identity_links ORDER BY linked_at DESC LIMIT ?1`).bind(limit);
+    }
+    const result = await query.all();
+    return { ok: true, status: 200, identities: Array.isArray(result?.results) ? result.results : [] };
+  } catch {
+    return resultError(503, "identity_list_lookup_failed");
+  }
+}
