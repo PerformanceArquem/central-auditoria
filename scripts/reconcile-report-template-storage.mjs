@@ -63,7 +63,7 @@ if (process.env.SUPABASE_URL && process.env.SUPABASE_URL.replace(/\/$/, "") !== 
   throw new Error("SUPABASE_URL não corresponde ao projeto autorizado; operação cancelada.");
 }
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-const backupRoot = resolve(ROOT, "storage-backups", timestamp);
+const backupRoot = APPLY ? resolve(ROOT, "storage-backups", timestamp) : null;
 const summary = [];
 
 for (const item of ALLOWED) {
@@ -85,7 +85,7 @@ for (const item of ALLOWED) {
   const same = currentHash === sourceHash;
   summary.push({ object: item.object, exists: !!currentBytes, currentSha256: currentHash, sourceSha256: sourceHash, identical: same });
 
-  if (!same && currentBytes) {
+  if (!same && currentBytes && APPLY) {
     const backupPath = resolve(backupRoot, item.object);
     await mkdir(dirname(backupPath), { recursive: true });
     await writeFile(backupPath, currentBytes, { flag: "wx" });
