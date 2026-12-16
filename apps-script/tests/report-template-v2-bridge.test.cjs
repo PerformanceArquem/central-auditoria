@@ -204,6 +204,7 @@ test("PDF executive overview applies v2 colors and font through mocked document 
     to: "2026-11-30",
     metrics: { minutes: 60, appointments: 1, tickets: 1 },
     templateTokensV2: {
+      brand: { colors: { background: "#FFFFFF", accent: "#00A6A6" } },
       pdf: {
         titleColor: "#17365D",
         headingColor: "#4472C4",
@@ -220,7 +221,7 @@ test("PDF executive overview applies v2 colors and font through mocked document 
   assert.ok(calls.some((x) => x[0] === "ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA" &&
     x[1] === "color" && x[2] === "#00A6A6"));
   assert.ok(calls.some((x) => x[0] === "cell" && x[1] === 0 && x[2] === 0 &&
-    x[3] === "background" && x[4] === "#17365D"));
+    x[3] === "background" && x[4] === "#00A6A6"));
 });
 
 test("Excel executive dashboard applies v2 fills and font through mocked spreadsheet services", () => {
