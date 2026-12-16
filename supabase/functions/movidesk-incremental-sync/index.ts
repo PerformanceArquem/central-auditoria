@@ -123,7 +123,7 @@ function ticketIsDeleted(t:Record<string,unknown>):boolean{
 }
 async function saveTicket(t:Record<string,unknown>){
  const id=String(t.id??"");
- if(!/^\\d+$/.test(id))throw Error("ID inválido");
+ if(!/^[0-9]+$/.test(id))throw Error("ID inválido");
  const now=new Date().toISOString();
  await db("audit_direct_tickets?on_conflict=ticket_id","POST",[{
   ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
