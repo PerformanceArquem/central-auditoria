@@ -24,16 +24,9 @@ test('Keila test packet is aggregate-only and never sends email',()=>{
  context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
  const blob=(type,name,size)=>({getContentType:()=>type,getName:()=>name,
   getBytes:()=>new Array(size).fill(0),setName(value){name=value;return this;}});
- context.arquemExecPdf_=()=>blob('application/pdf','Keila.pdf',3000);
- context.arquemExecXlsx_=()=>blob('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Keila.xlsx',2000);
- context.arquemInternalCreateReportAttachments_=(value)=>{
-  packet=value;
-  return [
-   {getContentType:()=> 'application/pdf',getName:()=> 'Keila.pdf',getBytes:()=>new Array(3000).fill(0)},
-   {getContentType:()=> 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    getName:()=> 'Keila.xlsx',getBytes:()=>new Array(2000).fill(0)}
-  ];
- };
+ context.arquemExecPdf_=(value)=>{packet=value;return blob('application/pdf','Keila.pdf',3000)};
+ context.arquemExecXlsx_=(value)=>{if(!packet)packet=value;return blob('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Keila.xlsx',2000)};
+
  const result=context.arquemTesteKeilaSemEnvio();
  assert.equal(sent,0);
  assert.equal(result.sent,false);
