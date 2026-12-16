@@ -30,10 +30,11 @@ test('one doPost and one PDF/XLSX generator',()=>{
  assert.equal((file.match(/function doPost\s*\(/g)||[]).length,1);
  assert.equal((file.match(/function arquemCreateReportAttachments_\s*\(/g)||[]).length,1);
 });
-test('capabilities cannot announce ready before actual dry run',()=>{
- const h=harness();
- assert.equal(h.post({action:'capabilities'}).paperTemplateConfigured,false);
- assert.equal(h.deliveries,0);
+test('capabilities advertise HTML-only delivery without document generation',()=>{
+ const h=harness(); const c=h.post({action:'capabilities'});
+ assert.deepEqual([...c.formats],['html']);
+ assert.equal(c.attachments,false); assert.equal(c.executiveHtmlReady,false);
+ assert.equal(h.exportRuns,0); assert.equal(h.deliveries,0);
 });
 test('unauthenticated health does not disclose readiness',()=>{
  const h=harness();
@@ -41,16 +42,13 @@ test('unauthenticated health does not disclose readiness',()=>{
  assert.equal(response.sucesso,false);
  assert.equal(h.deliveries,0);
 });
-test('dry run validates template and capabilities without sending email',()=>{
- const h=harness();
- h.context.arquemValidarPublicacaoSemEnvio();
- const report=h.post({action:'capabilities'});
- assert.equal(report.paperTemplateConfigured,true);
- assert.deepEqual([...report.formats],['pdf','xlsx']);
- assert.equal(h.exportRuns,1);
- assert.equal(h.deliveries,0);
+test('HTML-only capability check does not create PDF/XLSX artifacts or send email',()=>{
+ const h=harness(); const report=h.post({action:'capabilities'});
+ assert.deepEqual([...report.formats],['html']);
+ assert.equal(report.attachments,false);
+ assert.equal(h.exportRuns,0); assert.equal(h.deliveries,0);
 });
-test('attachment sending remains gated until validated',()=>{
+test('legacy message remains blocked without a valid structured HTML renderer',()=>{
  const h=harness();
  const p={email:'destinatario@arquem.com.br',assunto:'Teste',texto:'Corpo',
   reportData:{schema:'arquem-mail-v1'}};
