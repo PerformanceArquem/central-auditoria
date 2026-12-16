@@ -14,7 +14,7 @@ function doPost(e) {
 
     if (dados.action === 'capabilities') {
       // Verificação apenas de leitura, protegida pelo mesmo segredo do envio.
-      return resposta({sucesso:true,formato:'html',formats:['html'],attachments:false,executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function'});
+      return resposta({sucesso:true,formato:'html',formats:['html'],attachments:false,executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function',sectionPermissionsSupported:true,postCloseAdjustmentsSupported:true});
     }
 
     const email = String(dados.email || '').trim();
@@ -147,7 +147,9 @@ function arquemCapacidadesAnexos_() {
     format:'html',
     formats:['html'],
     attachments:false,
-    executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function'
+    executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function',
+    sectionPermissionsSupported:true,
+    postCloseAdjustmentsSupported:true
   };
 }
 
