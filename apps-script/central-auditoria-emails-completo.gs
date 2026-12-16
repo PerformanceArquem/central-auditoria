@@ -22,6 +22,10 @@ function doPost(e) {
     const assunto = String(dados.assunto || '').trim();
     const texto = String(dados.texto || '').trim();
     const html = String(dados.html || '');
+    const cc=Array.isArray(dados.cc)?dados.cc.map(x=>String(x).trim().toLowerCase()):[];
+    if(dados.cc!==undefined&&!Array.isArray(dados.cc))throw new Error('Formato de cópias inválido');
+    if(cc.length>10||new Set(cc).size!==cc.length||cc.some(x=>!/^[^@\s]+@arquem\.com\.br$/.test(x)||x===email.toLowerCase()))
+      throw new Error('Selecione até 10 cópias corporativas válidas, sem repetir o destinatário');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Destinatário inválido');
     if (!assunto || !texto) throw new Error('Relatório incompleto');
     if (texto.length > 50000 || html.length > 200000) throw new Error('Relatório muito extenso');
