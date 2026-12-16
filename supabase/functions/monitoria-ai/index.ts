@@ -101,10 +101,10 @@ async function admin(req:Request){
  return Array.isArray(rows)&&rows.some(x=>String(x.role).toLowerCase()==='admin'&&x.is_active===true);
 }
 async function verifyChatTicketIsScorable(ticketId:string):Promise<{ok:true}|{ok:false;status:number;error:string}>{
- if(!/^\\d{1,12}$/.test(ticketId))return {ok:false,status:400,error:'Informe um chamado Movidesk válido para avaliar o chat.'};
- const base=env('SUPABASE_URL').replace(/\\/$/,'');
+ if(!/^\d{1,12}$/.test(ticketId))return {ok:false,status:400,error:'Informe um chamado Movidesk válido para avaliar o chat.'};
+ const base=env('SUPABASE_URL').replace(/\/$/,'');
  const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY');
- if(!/^https:\\/\\//.test(base)||!serviceKey)return {ok:false,status:503,error:'Não foi possível validar a situação do chamado no sistema.'};
+ if(!/^https:\/\//.test(base)||!serviceKey)return {ok:false,status:503,error:'Não foi possível validar a situação do chamado no sistema.'};
  const url=new URL(base+'/rest/v1/audit_direct_tickets');
  url.searchParams.set('select','ticket_id,payload');
  url.searchParams.set('ticket_id','eq.'+ticketId);
@@ -150,7 +150,7 @@ async function handle(req:Request){
  if(channel==='chat'){
   const ticketId=String(input?.ticketId??input?.sourceId??'').trim();
   const eligibility=await verifyChatTicketIsScorable(ticketId);
-  if(!eligibility.ok)return response({ok:false,error:eligibility.error,code:eligibility.status===410?'MOVៀDESK_TICKET_DELETED':eligibility.status===409?'MOVៀDESK_TICKET_NOT_SYNCED':'MOVៀDESK_TICKET_VALIDATION_REQUIRED'},eligibility.status);
+  if(!eligibility.ok)return response({ok:false,error:eligibility.error,code:eligibility.status===410?'MOVIDESK_TICKET_DELETED':eligibility.status===409?'MOVIDESK_TICKET_NOT_SYNCED':'MOVIDESK_TICKET_VALIDATION_REQUIRED'},eligibility.status);
  }
  if(transcript.length<60||transcript.length>45000)return response({error:'Transcrição precisa ter de 60 a 45.000 caracteres'},400);
  const apiKey=geminiKey();
