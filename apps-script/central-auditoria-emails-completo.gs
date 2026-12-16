@@ -230,6 +230,12 @@ function arquemHomologarKeilaSemEnvio() {
  * Nao anuncia anexos como prontos so porque o ID do modelo existe.
  */
 function arquemCapacidadesAnexos_() {
+  // Compatibilidade: o endpoint legado mantém seu nome público, mas delega
+  // a resposta ao módulo executivo V2 quando ele está instalado no mesmo projeto.
+  // Sem o módulo, preserva o comportamento legado abaixo.
+  if (typeof arquemExecCapacidadesAnexos_ === 'function') {
+    return arquemExecCapacidadesAnexos_();
+  }
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   const checkedId=props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_TEMPLATE_ID');
