@@ -31,6 +31,7 @@ on:
       - 'supabase/functions/movidesk-recent-appointments/**'
       - 'supabase/functions/audit-email-dispatch/**'
       - 'supabase/functions/audit-ai-reports/**'
+      - 'supabase/functions/intelligence-triage-report/**'
       - 'supabase/functions/alert-center-report-preview/**'
       - 'supabase/functions/alert-center-report-snapshot/**'
       - 'supabase/migrations/*exclude_deleted_movidesk_actions.sql'
