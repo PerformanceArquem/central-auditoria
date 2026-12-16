@@ -13,12 +13,12 @@ export const hashReceiptToken = async (token: string) => bytesHex(await crypto.s
 export async function receiptToken(secret: string, dispatchKey: string) {
   if (!secret || !dispatchKey) throw new Error('Configuração do registro de entrega incompleta.');
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), {name:'HMAC',hash:'SHA-256'}, false, ['sign']);
-  return bytesHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('arquem-read-receipt-v1\\n'+dispatchKey)));
+  return bytesHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('arquem-read-receipt-v1\n'+dispatchKey)));
 }
 export function appendReceiptHtml(html: string, section: string) {
   if (!section) return html;
-  const marker = /<\\/body\\s*>/i;
-  return marker.test(html) ? html.replace(marker, section+'\\n</body>') : html+section;
+  const marker = /<\/body\s*>/i;
+  return marker.test(html) ? html.replace(marker, section+'\n</body>') : html+section;
 }
 export async function prepareReadReceipt(db: Db, secret: string, ctx: ReceiptContext, email: string, subject: string) {
   const token = await receiptToken(secret, ctx.dispatchKey);
