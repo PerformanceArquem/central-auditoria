@@ -39,7 +39,7 @@ const colorTokenOrHex = (value: unknown, colors: Record<string, unknown>): boole
   hexColor(value) || (typeof value === "string" && hexColor(colors[value]));
 const requireRecord = (value: unknown, label: string): Record<string, unknown> => {
   if (!isRecord(value)) fail(`${label} inválido.`);
-  return value;
+  return value as Record<string, unknown>;
 };
 const requireBoolean = (value: unknown, label: string): void => {
   if (typeof value !== "boolean") fail(`${label} inválido.`);
