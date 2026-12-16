@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
 const script=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
+const complete=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
 const template='1T7dKL5aJA6dPoAUmfmtV4_ywDNwgaAE9nGy62o59gLA';
 const modified=new Date('2026-11-10T13:00:00Z');
 function environment(){
@@ -15,7 +16,8 @@ function environment(){
    DriveApp:{getFileById:(id)=>{if(id!==template)throw Error('Not found');return file}},
    DocumentApp:{openById:(id)=>{if(id!==template)throw Error('Not found');return {getBody:()=>({})}}},
    MimeType:{GOOGLE_DOCS:'application/vnd.google-apps.document'},console,Date};
- vm.createContext(context);vm.runInContext(script,context);
+ vm.createContext(context);vm.runInContext(script,context);vm.runInContext(complete,context);
+ context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
  return {context,map,file};
 }
 test('capabilities blocked without configured or validated template',()=>{
