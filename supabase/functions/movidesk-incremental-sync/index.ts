@@ -1,4 +1,4 @@
-import {deletedActionIds, INCLUDE_DELETED_ITEMS, markAppointmentSyncVersion, validTicketActions} from "../_shared/appointment-validity.ts";
+import {deletedActionIds, INCLUDE_DELETED_ITEMS, isDeletedAction, markAppointmentSyncVersion} from "../_shared/appointment-validity.ts";
 // Central de Auditoria — Movidesk incremental, piloto de produção controlado.
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
@@ -39,9 +39,10 @@ function minutes(v:unknown):number{
 }
 function appointments(ticket:Record<string,unknown>){
  const rows:Record<string,unknown>[]=[],ticketId=String(ticket.id??"");
- const acts=validTicketActions(ticket);
+ const acts=Array.isArray(ticket.actions)?ticket.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
+  if(isDeletedAction(action))continue;
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
   function add(duration:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
