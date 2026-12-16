@@ -817,7 +817,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   });
   sh.setRowHeights(5,1,28);sh.setRowHeights(6,2,26);
   sh.getRange('A9:H9').merge().setValue('INDICADORES E DISTRIBUIÇÃO');
-  sh.getRange('A9:H9').setBackground(navy).setFontColor(white).setFontWeight('bold');
+  sh.getRange('A9:H9').setBackground(blue).setFontColor(sectionFont).setFontWeight('bold');
   const distribution=arquemExecDistribution_(p);
   const rows=distribution.rows;
   if(rows.length){
