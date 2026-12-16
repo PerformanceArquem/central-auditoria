@@ -22,6 +22,10 @@ test('Keila test packet is aggregate-only and never sends email',()=>{
  vm.runInContext(script,context);
  vm.runInContext(attachmentsScript,context);
  context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
+ const blob=(type,name,size)=>({getContentType:()=>type,getName:()=>name,
+  getBytes:()=>new Array(size).fill(0),setName(value){name=value;return this;}});
+ context.arquemExecPdf_=()=>blob('application/pdf','Keila.pdf',3000);
+ context.arquemExecXlsx_=()=>blob('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Keila.xlsx',2000);
  context.arquemInternalCreateReportAttachments_=(value)=>{
   packet=value;
   return [
