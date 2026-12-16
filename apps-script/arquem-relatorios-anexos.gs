@@ -982,8 +982,12 @@ function arquemExecSheet_(sh,headers,rows){
  */
 function arquemEmailHtmlExecutivo_(packet, links) {
   let p=arquemExecSanearPacote_(packet||{});
-  // O corpo do e-mail deve respeitar a mesma restrição do PDF/XLSX da Keila.
-  if(p.productionFlow) p=arquemPrepararPacoteKeila_(p);
+  // Aplicar as permissões por seção também no corpo HTML.
+  const permissions=p.reportSections||{};
+  if(permissions.daily_detail===false)p.daily=[];
+  if(permissions.customers===false)p.customers=[];
+  if(permissions.activities===false)p.activities=[];
+  if(p.productionFlow)p=arquemPrepararPacoteKeila_(p);
   const l={};
   const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8';
   const esc=function(v){
@@ -1033,6 +1037,24 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     highlights.map(x=>'<li style="padding:3px 0">'+x+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
   const actions=[];
+  const timing=p.timing&&typeof p.timing==='object'?p.timing:null;
+  const timingEsc=function(v){return esc(v);};
+  const timingHtml=timing?(()=>{
+    const rows=Array.isArray(timing.adjustments)?timing.adjustments.slice(0,100):[];
+    const hh=function(n){
+      const value=Number(n)||0,sign=value<0?'-':'';
+      const abs=Math.abs(value);
+      return sign+Math.floor(abs/60)+'h'+String(abs%60).padStart(2,'0');
+    };
+    const date=function(v){
+      const value=String(v||'');
+      return /^\\d{4}-\\d{2}-\\d{2}$/.test(value)?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):value;
+    };
+    const table=rows.length?'<table width="100%" cellpadding="6" style="border-collapse:collapse;font-size:12px"><tr><th>Data</th><th>Colaborador / chamado</th><th>Antes → atual</th><th>Diferença</th><th>Identificado em</th></tr>'+
+      rows.map(function(x){return '<tr><td>'+timingEsc(date(x.date))+'</td><td>'+timingEsc(x.person)+' / #'+timingEsc(x.ticketId)+'</td><td>'+hh(x.previousMinutes)+' → '+hh(x.currentMinutes)+'</td><td>'+hh(x.deltaMinutes)+'</td><td>'+timingEsc(x.observedAt)+'</td></tr>';}).join('')+'</table>':'';
+    return '<div style="margin:18px 0;padding:14px;background:'+pale+';border-left:4px solid '+teal+'"><h3 style="color:'+blue+'">Posição dos apontamentos</h3><p>'+timingEsc(timing.notice||'')+'</p>'+table+
+      (Number(timing.adjustmentCount)>100?'<p>Exibidos 100 de '+esc(timing.adjustmentCount)+' ajustes.</p>':'')+'</div>';
+  })():'';
   const caveat=(p.partial||p.historicalIncomplete)?
     '<p style="background:#FFF4D6;color:#805B00;padding:10px"><b>Atenção:</b> existem limitações de cobertura ou sincronização no período.</p>':'';
   return '<!doctype html><html><body style="margin:0;padding:20px;background:#F3F6FA">'+
@@ -1044,7 +1066,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
     '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif">'+flowHtml+
-    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+'</td></tr>'+
+    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+timingHtml+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
     '</table></body></html>';
