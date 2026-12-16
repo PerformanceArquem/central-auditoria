@@ -1048,7 +1048,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     };
     const date=function(v){
       const value=String(v||'');
-      return /^\\d{4}-\\d{2}-\\d{2}$/.test(value)?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):value;
+      return /^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):value;
     };
     const table=rows.length?'<table width="100%" cellpadding="6" style="border-collapse:collapse;font-size:12px"><tr><th>Data</th><th>Colaborador / chamado</th><th>Antes → atual</th><th>Diferença</th><th>Identificado em</th></tr>'+
       rows.map(function(x){return '<tr><td>'+timingEsc(date(x.date))+'</td><td>'+timingEsc(x.person)+' / #'+timingEsc(x.ticketId)+'</td><td>'+hh(x.previousMinutes)+' → '+hh(x.currentMinutes)+'</td><td>'+hh(x.deltaMinutes)+'</td><td>'+timingEsc(x.observedAt)+'</td></tr>';}).join('')+'</table>':'';
