@@ -537,7 +537,7 @@ function arquemExecApplyPdfFooter_(doc, packet) {
   if(!v2)return false;
   const cfg=v2.pdf.layout.footer||{};
   if(!cfg.includePeriod&&!cfg.includeConfidentiality&&!cfg.includePageNumber)return false;
-  const footer=doc.addFooter();
+  const footer=doc.getFooter()||doc.addFooter();
   const parts=[];
   if(cfg.includePeriod)parts.push('Período: '+String(packet.from||'')+' a '+String(packet.to||''));
   if(cfg.includeConfidentiality)parts.push('Uso interno • Confidencial');
@@ -722,6 +722,8 @@ function arquemAddExecutivePdfOverview_(body,p) {
   period.editAsText().setFontSize(10).setForegroundColor(v2?v2.pdf.bodyColor:'#52677D');
   const cards=arquemMetricasExecutivas_(p);
   const cardCfg=v2?v2.pdf.layout.indicatorCards:{columns:4,gap:8,accentTopBorder:true};
+  // Google Docs não oferece raio de borda em células de tabela; borderRadius é
+  // validado e preservado no contrato, com fallback visual quadrado no PDF.
   const cardRows=[cards.map(()=>''),cards.map(x=>x[0]),cards.map(x=>x[1])];
   const table=body.appendTable(cardRows);
   for(let col=0;col<cards.length;col++){
@@ -1023,7 +1025,7 @@ function arquemExecApplyV2ToWorkbook_(ss, packet) {
   const v2=arquemReportTemplateStylesV2_(packet||{});
   if(!v2||!ss)return false;
   ss.getSheets().forEach(function(sheet){
-    if(sheet.getName()==='Painel Executivo' || (v2.excel.layout.sheetNames||[]).indexOf(sheet.getName())>=0)return;
+    if(sheet.getName()===(v2.excel.layout.sheetNames||[])[0])return;
     const lastRow=sheet.getLastRow(),lastCol=sheet.getLastColumn();
     if(!lastRow||!lastCol)return;
     const layout=v2.excel.layout, table=v2.excel.layout.tables;
