@@ -1,17 +1,15 @@
 # Central de Auditoria — Worker (fundação)
 
-Este diretório inicia a implementação isolada do backend Cloudflare.
+Implementação isolada do backend Cloudflare. O Worker ainda não é operacional para a Central completa.
 
-## Estado atual
+## Estado
 
-- Worker mínimo com endpoint de saúde.
-- Respostas JSON com cabeçalhos de segurança básicos.
-- Rotas `/api/*` permanecem desabilitadas e respondem HTTP 501.
+- `GET /health` informa `operational: false`.
+- API administrativa limitada de identidades implementada, protegida por Cloudflare Access e D1.
+- Demais rotas `/api/*` continuam HTTP 501.
 - Nenhuma conexão com Supabase.
-- Nenhum binding D1 configurado.
-- Nenhuma autenticação simulada ou bypass de Cloudflare Access.
-
-**Este scaffold não é um backend operacional e não deve ser publicado.**
+- Nenhum binding D1/R2 foi provisionado nesta etapa.
+- A topologia real de Access ainda não foi validada.
 
 ## Testes
 
@@ -21,32 +19,33 @@ Na raiz do repositório:
 node --test cloudflare-worker/tests/*.test.mjs
 ```
 
-## Autenticação e identidade
+## Autenticação
 
 `src/access-auth.js` exige contexto nativo `ctx.access`, audience configurada e identidade completa com `user_uuid`. O vínculo interno usa issuer + user_uuid; e-mail é apenas metadado. Não há fallback para `sub` nem correspondência por e-mail.
 
-A autenticação depende de Access proteger diretamente a invocação do Worker. `ctx.access` não é propagado por Service Bindings e não fica disponível no Worker de usuário atrás do roteador de Static Assets. A topologia real ainda precisa ser confirmada.
+A autenticação depende de Access proteger diretamente a invocação do Worker. `ctx.access` não é propagado por Service Bindings e não fica disponível no Worker de usuário atrás do roteador de Static Assets. Até confirmar a topologia real, nenhuma rota deve ser considerada pronta para uso real.
 
-Bindings/variáveis futuros:
+Bindings/variáveis esperados:
 - `DB`: binding D1.
 - `ACCESS_TEAM_DOMAIN`: issuer/team domain.
 - `ACCESS_AUD`: audience tag.
 
-## Gestão administrativa de identidade
+## Rotas administrativas de identidade
 
-`src/identity-admin.js` contém operações de domínio ainda não conectadas a rotas HTTP:
+- `GET /api/admin/identities`: inventário, filtros opcionais `userId`, `status`, `limit`.
+- `GET /api/admin/identities/events`: histórico, filtros `userId`, `limit`.
+- `POST /api/admin/identities/:linkId/suspend`
+- `POST /api/admin/identities/:linkId/reactivate`
+- `POST /api/admin/identities/:linkId/revoke`
 
-- `linkIdentity`: vincula uma identidade a um usuário interno já existente e ativo; não cria usuário nem concede papel.
-- `suspendIdentity`, `reactivateIdentity`, `revokeIdentity`: transições condicionais de estado.
-- `replaceIdentity`: revoga o vínculo ativo anterior e cria o novo em um único D1 batch.
-- `listIdentityEvents`: consulta auditável, admin-only, limite máximo 100.
+As operações POST recebem `targetUserId` e `reason`. O responsável e papel vêm exclusivamente do principal resolvido pelo backend. O corpo tem limite de 16 KiB. Todas as rotas exigem admin ativo e recusam auto-gestão.
 
-Todas as mutações exigem principal admin obtido no backend, impedem auto-gestão, exigem justificativa para transições e registram evento de auditoria no mesmo batch. Nenhuma operação aceita papel/role do cliente. O primeiro vínculo administrativo requer bootstrap externo, formalmente autorizado e auditado; não há bootstrap automático.
+**Vínculo inicial e substituição de identidade não estão expostos por HTTP.** Embora existam operações de domínio em `identity-admin.js`, não há fluxo de prova de posse para validar a identidade nova. Expor esses endpoints com um subject arbitrário permitiria associar a conta errada. O fluxo deverá exigir prova de posse/invitação e auditoria de bootstrap.
 
-## Schema
+## Schema D1
 
-A migration `migrations/0001_identity_schema.sql` é apenas proposta para D1 local/homologação. Não foi aplicada em banco remoto nem usada para importar usuários.
+`migrations/0001_identity_schema.sql` é proposta para D1 local/homologação. Não foi aplicada em banco remoto nem usada para importar usuários.
 
 ## Limites
 
-Não publicar, provisionar D1/R2, configurar Access/secrets, importar dados, sincronizar Movidesk, enviar e-mails ou alterar produção como parte desta fundação.
+Não publicar intencionalmente, provisionar D1/R2, configurar Access/secrets, importar dados, sincronizar Movidesk, enviar e-mails, fazer merge ou alterar produção nesta etapa.
