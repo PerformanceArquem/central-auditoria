@@ -1,0 +1,51 @@
+name: Validate deleted Movidesk actions
+on:
+  push:
+    branches: [fix/exclude-deleted-actions-mainline]
+    paths:
+      - 'supabase/functions/_shared/movidesk-action-validity.ts'
+      - 'supabase/functions/_shared/movidesk-action-validity.test.ts'
+      - 'supabase/functions/movidesk-incremental-sync/**'
+      - 'supabase/functions/movidesk-recent-appointments/**'
+      - 'supabase/functions/audit-email-dispatch/**'
+      - 'supabase/functions/audit-ai-reports/**'
+      - 'supabase/functions/alert-center-report-preview/**'
+      - 'supabase/functions/alert-center-report-snapshot/**'
+      - 'supabase/migrations/*exclude_deleted_movidesk_actions.sql'
+      - '.github/workflows/validate-deleted-movidesk-actions.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/_shared/movidesk-action-validity.ts'
+      - 'supabase/functions/_shared/movidesk-action-validity.test.ts'
+      - 'supabase/functions/movidesk-incremental-sync/**'
+      - 'supabase/functions/movidesk-recent-appointments/**'
+      - 'supabase/functions/audit-email-dispatch/**'
+      - 'supabase/functions/audit-ai-reports/**'
+      - 'supabase/functions/alert-center-report-preview/**'
+      - 'supabase/functions/alert-center-report-snapshot/**'
+      - 'supabase/migrations/*exclude_deleted_movidesk_actions.sql'
+      - '.github/workflows/validate-deleted-movidesk-actions.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test exclusion rules
+        run: deno test supabase/functions/_shared/movidesk-action-validity.test.ts
+      - name: Type-check affected functions
+        run: |
+          deno check supabase/functions/movidesk-incremental-sync/index.ts
+          deno check supabase/functions/movidesk-recent-appointments/index.ts
+          deno check supabase/functions/audit-email-dispatch/index.ts
+          deno check supabase/functions/audit-ai-reports/index.ts
+          deno check supabase/functions/alert-center-report-preview/index.ts
+          deno check supabase/functions/alert-center-report-snapshot/index.ts
