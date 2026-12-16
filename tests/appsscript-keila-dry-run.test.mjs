@@ -45,7 +45,7 @@ test('Keila test packet is aggregate-only and never sends email',()=>{
 
 test('Supabase and Apps Script agree on aggregate-only Keila generator contract',()=>{
  assert.match(attachments,/attachmentsVersion:'arquem-6-keila-flow-only'/);
- assert.match(attachments,/ARQUEM_KEILA_FLOW_VALIDATED_VERSION'\)===\='arquem-6-keila-flow-only'/);
+ assert.ok(attachments.includes("ARQUEM_KEILA_FLOW_VALIDATED_VERSION')==='arquem-6-keila-flow-only'"));
  assert.match(dispatcher,/attachmentsVersion==='arquem-6-keila-flow-only'/);
  assert.match(dispatcher,/attachmentsVersion!=='arquem-6-keila-flow-only'/);
  assert.doesNotMatch(dispatcher,/arquem-8-keila-movements/);
