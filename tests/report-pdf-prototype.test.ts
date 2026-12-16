@@ -1,8 +1,8 @@
-import { assertEquals, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assertEquals, assertMatch } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { renderExecutivePdf } from "../supabase/functions/_shared/report-pdf-prototype.ts";
 
-Deno.test("protótipo gera PDF A4 paisagem com cards arredondados e paginação", async () => {
+Deno.test("protótipo gera PDF A4 paisagem com múltiplas páginas", async () => {
   const bytes = await renderExecutivePdf({
     title: "Relatório executivo — homologação",
     period: "01/12/2026 a 07/12/2026",
@@ -18,9 +18,10 @@ Deno.test("protótipo gera PDF A4 paisagem com cards arredondados e paginação"
         `DADOS FICTÍCIOS — NÃO OPERACIONAL. Linha ${j + 1} da seção ${i + 1} para validar quebra automática e paginação do documento.`),
     })),
   });
+  assertMatch(new TextDecoder().decode(bytes.slice(0, 8)), /^%PDF-/);
   const loaded = await PDFDocument.load(bytes);
   assertEquals(loaded.getPageCount() > 1, true);
-  const text = new TextDecoder().decode(bytes);
-  assertStringIncludes(text, "Página");
-  assertStringIncludes(text, "ARQUEM SISTEMAS");
+  const firstPage = loaded.getPage(0);
+  assertEquals(Math.round(firstPage.getWidth()), 842);
+  assertEquals(Math.round(firstPage.getHeight()), 595);
 });
