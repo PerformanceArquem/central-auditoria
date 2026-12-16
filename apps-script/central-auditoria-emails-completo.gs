@@ -142,25 +142,13 @@ function arquemHomologarKeilaSemEnvio() {
  * Nao anuncia anexos como prontos so porque o ID do modelo existe.
  */
 function arquemCapacidadesAnexos_() {
-  const props=PropertiesService.getScriptProperties();
-  const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
-  const checkedId=props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_TEMPLATE_ID');
-  const checkedAt=Date.parse(props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_AT')||'');
-  let ready=false;
-  if(id && checkedId===id && Number.isFinite(checkedAt)){
-    try{
-      const file=DriveApp.getFileById(id);
-      ready=file.getMimeType()===MimeType.GOOGLE_DOCS &&
-        checkedAt>=file.getLastUpdated().getTime();
-    }catch(_){ready=false;}
-  }
-  return {sucesso:true,format:'html',formats:['html'],attachments:false,
-    paperTemplateConfigured:ready,
-    keilaQualityReady:ready &&
-      props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
-      props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID')===id &&
-      Number.isFinite(Date.parse(props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_AT')||'')) &&
-      Date.parse(props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_AT')||'')>=DriveApp.getFileById(id).getLastUpdated().getTime()};
+  return {
+    sucesso:true,
+    format:'html',
+    formats:['html'],
+    attachments:false,
+    executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function'
+  };
 }
 
 /**
@@ -247,7 +235,7 @@ function arquemTesteAnexosSemEnvio() {
  * // Depois, no bloco de envio já autorizado:
  * const anexos=data.reportData?arquemCreateReportAttachments_(data.reportData):[];
  * GmailApp.sendEmail(data.email,data.assunto,data.texto,{
- *   htmlBody:data.html||undefined,attachments:anexos
+ *   htmlBody:data.html||undefined
  * });
  * return ContentService.createTextOutput(JSON.stringify({
  *   sucesso:true,anexos:anexos.length
