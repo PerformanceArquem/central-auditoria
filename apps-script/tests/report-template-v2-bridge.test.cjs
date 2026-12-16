@@ -270,7 +270,13 @@ test("Excel executive dashboard applies v2 fills and font through mocked spreads
         headerFill: "#4472C4",
         accentFill: "#00A6A6",
         bodyFontColor: "#173453",
-        fontFamily: "Arial"
+        fontFamily: "Arial",
+        title: { fill: "#17365D", fontColor: "#FFFFFF", fontSize: 16 },
+        sectionHeader: { fill: "#4472C4", fontColor: "#FFFFFF", fontSize: 11 },
+        indicatorCards: { fill: "#FFFFFF", accent: "#00A6A6", columns: 4 },
+        tables: { headerFill: "#4472C4", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true },
+        numberFormats: { percentage: "0.0%", integer: "#,##0", decimal: "#,##0.00", date: "dd/mm/yyyy" },
+        charts: { preferred: ["column", "doughnut", "line"], showLegend: true }
       }
     }
   });
@@ -400,7 +406,7 @@ test("PDF and Excel row stripes remain visible with the real white manifest back
     getName: () => "Detalhes", getLastRow: () => 3, getLastColumn: () => 1,
     getRange: (...args) => {
       const range = {};
-      for (const method of ["setFontFamily", "setFontColor", "setBackground", "setFontWeight", "setBackgrounds"]) {
+      for (const method of ["setFontFamily", "setFontColor", "setBackground", "setFontWeight", "setFontSize", "setBackgrounds"]) {
         range[method] = (v) => { if (method === "setBackgrounds") fills.push(v); return range; };
       }
       return range;
