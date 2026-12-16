@@ -19,7 +19,11 @@ function arquemReportTemplateStylesV2_(packet) {
     var n = Number(value);
     return isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
   };
+  var brand = source.brand || {}, brandColors = brand.colors || {};
   return {
+    // The workbook detail-sheet renderer uses the validated brand background
+    // for alternating rows. Keep this token in the Apps Script bridge too.
+    brand: { colors: { background: color(brandColors.background, '#FFFFFF') } },
     pdf: {
       titleColor: color(pdf.titleColor, '#082B55'),
       headingColor: color(pdf.headingColor, '#124A83'),
