@@ -27,6 +27,9 @@ Deno.test("maps one brand palette consistently to PDF, Excel and email", () => {
   const tokens = buildReportTemplateTokens(manifest);
   if (tokens.pdf.titleColor !== fixture.brand.colors.primary) throw new Error("PDF primary color mismatch");
   if (tokens.excel.titleFill !== fixture.brand.colors.primary) throw new Error("Excel primary color mismatch");
+  if (tokens.pdf.alternateRowColor !== "#F0F4FA" ||
+      tokens.excel.alternateRowFill !== "#F0F4FA")
+    throw new Error("alternating row tint should be derived from the manifest palette");
   if (tokens.email.primaryColor !== fixture.brand.colors.primary) throw new Error("Email primary color mismatch");
   if (tokens.pdf.bodyColor !== fixture.brand.colors.text ||
       tokens.excel.bodyFontColor !== fixture.brand.colors.text ||
