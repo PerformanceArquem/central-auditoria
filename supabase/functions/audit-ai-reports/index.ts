@@ -11,7 +11,7 @@ const name=(v:any)=>typeof v==='string'?v:clean(v?.businessName||v?.name||v?.ful
 const clientName=(p:any)=>name(p?.clients?.[0]?.organization)||name(p?.clients?.[0])||clean(p?.client_name)||'Não informado';
 const headers=(origin:string|null)=>{const h=new Headers({'Content-Type':'application/json;charset=utf-8','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'});if(origin&&origins.has(origin))h.set('Access-Control-Allow-Origin',origin);return h};
 const json=(status:number,value:unknown,origin:string|null)=>new Response(JSON.stringify(value),{status,headers:headers(origin)});
-async function rest(path:string,key:string,base:string,token:string|undefined,options:RequestInit={}){
+async function rest(path:string,key:string,base:string,token:string|undefined=undefined,options:RequestInit={}){
  const r=await fetch(base+'/rest/v1/'+path,{...options,headers:{apikey:key,Authorization:'Bearer '+(token||key),'Content-Type':'application/json',...(options.headers||{})},signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw new Error('Consulta interna indisponível ('+r.status+')');
  return r.json();
