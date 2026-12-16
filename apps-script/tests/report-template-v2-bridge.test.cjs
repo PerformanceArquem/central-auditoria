@@ -526,3 +526,52 @@ test("executive email summary keeps production-flow figures and omits empty dist
   assert.equal(empty.actionTotal, 0);
   assert.equal(empty.recommendationTotal, 0);
 });
+
+
+test("Keila aggregate report requires explicit valid entry and exit totals", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const prepared = runtime.arquemPrepararPacoteKeila_({
+    productionFlow: { entered: "17", exited: 9, movements: [{ id: 123 }] },
+    metrics: { tickets: 99 },
+    tickets: [{ id: 123 }],
+    riskMatrix: [{ risk: "must not leak" }],
+    actionPlan: [{ action: "must not leak" }],
+    recommendations: ["must not leak"]
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(prepared.productionFlow)), { entered: 17, exited: 9 });
+  assert.deepEqual(JSON.parse(JSON.stringify(prepared.metrics)), { entered: 17, exited: 9 });
+  for (const key of ["tickets", "riskMatrix", "actionPlan", "recommendations", "daily", "customers", "activities"]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(prepared[key])), [], key + " must be excluded from aggregate flow report");
+  }
+  assert.equal(prepared.productionFlow.movements, undefined);
+
+  for (const invalid of [
+    { entered: undefined, exited: 2 },
+    { entered: null, exited: 2 },
+    { entered: "", exited: 2 },
+    { entered: "   ", exited: 2 },
+    { entered: -1, exited: 2 },
+    { entered: 1.5, exited: 2 },
+    { entered: "not-a-number", exited: 2 },
+    { entered: 1, exited: undefined }
+  ]) {
+    assert.throws(
+      () => runtime.arquemPrepararPacoteKeila_({ productionFlow: invalid }),
+      /Totais de entradas\/saídas ausentes ou inválidos/
+    );
+  }
+});
+
+test("aggregate flow rejects absent packet and preserves real zero totals", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  assert.throws(() => runtime.arquemPrepararPacoteKeila_(null), /Fluxo da Keila ausente/);
+  const zero = runtime.arquemPrepararPacoteKeila_({
+    productionFlow: { entered: 0, exited: 0 }
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(zero.productionFlow)), { entered: 0, exited: 0 });
+});
