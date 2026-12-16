@@ -1,5 +1,5 @@
 -- Homologacao: impedir que pontuacoes oficiais sejam gravadas para
--- chamados Movidesk excluidos ou sem apontamento valido.
+-- chamados Movidesk explicitamente marcados como excluidos.
 -- Nao altera dados historicos; relatorios e alertas filtram inelegiveis.
 
 create or replace function public.audit_monitoria_enforce_eligible_ticket()
