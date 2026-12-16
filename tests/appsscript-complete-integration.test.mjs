@@ -24,7 +24,7 @@ function harness(){
  context.arquemExigirProjetoHomologacaoIsolado_=()=>({isolated:true});
  // Override artifact generation; this verifies the integrated dispatch and lifecycle.
  context.arquemTesteAnexosSemEnvio=()=>{exportRuns++;return {ok:true,sent:false,files:[{name:'sample.pdf'},{name:'sample.xlsx'}]}};
- context.arquemCreateReportAttachments_=()=>[{name:'sample.pdf'},{name:'sample.xlsx'}];
+ assert.equal((annex.match(/const arquemInternalCreateReportAttachments_\\s*=\\s*\\(function\\s*\\(/g)||[]).length,1);
  const post=data=>JSON.parse(context.doPost({postData:{contents:JSON.stringify({token:'unit-only-secret',...data})}}).getContent());
  return {context,post,props,get deliveries(){return deliveries},get exportRuns(){return exportRuns}};
 }
