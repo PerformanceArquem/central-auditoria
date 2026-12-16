@@ -1228,7 +1228,7 @@ async function adminAction(payload: R) {
       const ready=capabilities?.sucesso===true &&
         formats.includes('pdf') && formats.includes('xlsx') &&
         capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-8-keila-movements'&&capabilities?.keilaProductionReady===true;
+      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-6-keila-flow-only'&&capabilities?.keilaProductionReady===true;
       const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
       return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
         postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
