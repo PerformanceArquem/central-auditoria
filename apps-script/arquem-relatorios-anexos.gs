@@ -129,7 +129,7 @@ function arquemExecCapacidadesAnexos_() {
     props.getProperty('ARQUEM_SECTIONS_VALIDATED_TEMPLATE_ID')===id &&
     Number.isFinite(sectionsAt) &&
     sectionsAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
-  return {sucesso:true,attachmentsVersion:'arquem-6-keila-flow-only',formats:['pdf','xlsx'],
+  return {sucesso:true,format:'html',formats:['html'],attachments:false,
     postCloseAdjustmentsSupported:ready&&props.getProperty('ARQUEM_TIMING_VALIDATED_VERSION')==='arquem-post-close-v1',
     sectionPermissionsSupported,
     csatNotesReady:ready &&
@@ -296,7 +296,7 @@ function arquemHomologarAjustesSemEnvio() {
  * // Depois, no bloco de envio já autorizado:
  * const anexos=data.reportData?arquemExecCreateReportAttachments_(data.reportData):[];
  * GmailApp.sendEmail(data.email,data.assunto,data.texto,{
- *   htmlBody:data.html||undefined,attachments:anexos
+ *   htmlBody:data.html||undefined
  * });
  * return ContentService.createTextOutput(JSON.stringify({
  *   sucesso:true,anexos:anexos.length
@@ -1072,8 +1072,8 @@ function arquemTesteEmailHtmlExecutivoSemEnvio() {
     hasPeriod:html.indexOf('2026-11-02')>=0&&html.indexOf('2026-11-08')>=0,
     hasCards:html.indexOf('HORAS APONTADAS')>=0&&html.indexOf('APONTAMENTOS')>=0,
     escapesHtml:html.indexOf('Cliente &lt;teste&gt;')>=0,
-    hasPdfLink:html.indexOf('Abrir PDF')>=0,
-    blocksUnsafeLink:html.indexOf('javascript:')<0&&html.indexOf('Abrir Excel')<0,
+    hasNoDocumentLinks:html.indexOf('Abrir PDF')<0&&html.indexOf('Abrir Excel')<0&&
+      html.indexOf('relatorio.pdf')<0&&html.indexOf('javascript:')<0,
     includesRisk:html.indexOf('Fila crítica')>=0,
     includesAction:html.indexOf('Revisar fila')>=0
   };
