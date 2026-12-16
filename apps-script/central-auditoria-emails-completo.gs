@@ -220,7 +220,7 @@ function arquemHomologarKeilaSemEnvio() {
   const keila=arquemTesteKeilaSemEnvio();
   if(keila.ok!==true || keila.sent!==false || !Array.isArray(keila.files) ||
      keila.files.length!==2 || keila.hasProductionFlow!==true ||
-     keila.hasProductionQuality!==true)
+     keila.entradasSaidasOnly!==true)
     throw new Error('Relatório da Keila não passou na homologação PDF/XLSX');
   props.setProperties({
     ARQUEM_KEILA_QUALITY_VALIDATED_AT:new Date().toISOString(),
@@ -281,33 +281,37 @@ function arquemCapacidadesAnexos_() {
  */
 function arquemTesteKeilaSemEnvio() {
   arquemExigirProjetoHomologacaoIsolado_();
-  const packet={
+  // Fixtures podem conter detalhes de movimentação, mas o pacote entregue ao
+  // gerador é reconstruído com somente os dois totais agregados.
+  const fixture={
     schema:'arquem-mail-v1',
     title:'Homologação — Entradas e Saídas da Produção — Keila',
     from:'2026-11-02',to:'2026-11-08',
     partial:false,historicalIncomplete:false,
-    metrics:{tickets:2,appointments:0,minutes:0},
     productionFlow:{entered:2,exited:1,entryMovements:3,exitMovements:1},
-    productionQuality:[
-      {name:'Colaborador de teste A',hoursMinutes:3964,appointments:20,ratings:5,excellent:4,average:8.8},
-      {name:'Colaborador de teste B',hoursMinutes:480,appointments:5,ratings:0,excellent:0,average:null}
-    ],
-    collaborators:[],daily:[],customers:[],activities:[],forecastVariances:[],
     tickets:[
       {id:'100769',client:'Empresa demonstrativa',owner:'Responsável demonstrativo',
-        status:'Entrada · Suporte → Produção',ageDays:0,url:'https://arquem.movidesk.com/Ticket/Edit/100769'},
-      {id:'100769',client:'Empresa demonstrativa',owner:'Responsável demonstrativo',
-        status:'Saída · Produção → Suporte',ageDays:0,url:'https://arquem.movidesk.com/Ticket/Edit/100769'}
+       status:'Entrada · Suporte → Produção',url:'https://arquem.movidesk.com/Ticket/Edit/100769'}
     ]
   };
-  const attachments=arquemInternalCreateReportAttachments_(packet);
+  const safePacket={
+    schema:fixture.schema,title:fixture.title,from:fixture.from,to:fixture.to,
+    partial:fixture.partial,historicalIncomplete:fixture.historicalIncomplete,
+    metrics:{entered:2,exited:1},
+    productionFlow:{entered:fixture.productionFlow.entered,exited:fixture.productionFlow.exited}
+  };
+  if(Object.keys(safePacket.productionFlow).sort().join(',')!=='entered,exited' ||
+     JSON.stringify(safePacket).includes('100769') ||
+     JSON.stringify(safePacket).includes('Empresa demonstrativa'))
+    throw new Error('Keila: pacote de homologação contém dados individuais.');
+  const attachments=arquemInternalCreateReportAttachments_(safePacket);
   if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
   const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
   const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
   if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
     throw new Error('Homologação Keila: PDF ou Excel ausente/vazio.');
-  const outcome={ok:true,sent:false,report:'Keila - qualidade e movimentações',
-    hasProductionFlow:true,hasProductionQuality:true,
+  const outcome={ok:true,sent:false,report:'Keila - Entradas e Saídas da Produção',
+    hasProductionFlow:true,entradasSaidasOnly:true,individualDetailsExcluded:true,
     files:attachments.map(b=>({name:b.getName(),type:b.getContentType(),bytes:b.getBytes().length}))};
   console.log(JSON.stringify(outcome));
   return outcome;
