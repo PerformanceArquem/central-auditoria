@@ -909,7 +909,7 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
   const chartDays=new Map<string,number>();
   if(reportSectionOn(rec,'daily_detail'))for(const a of selected){const day=String(a.appointment_date);chartDays.set(day,(chartDays.get(day)||0)+Number(a.duration_minutes||0));}
   const exportData={
-    visual:{sectors:[...bySector].map(([sector,minutes])=>({sector,minutes})),daily:[...chartDays].map(([date,minutes])=>({date,minutes}))},
+    visual:{sectors:[...bySector].map(([sector,minutes])=>({sector,minutes})),daily:[...chartDays].map(([date,minutes])=>({date,minutes})),activities:[...byActivity].map(([activity,minutes])=>({activity,minutes})).sort((a,b)=>b.minutes-a.minutes).slice(0,10),collaborators:[...byPerson].map(([name,minutes])=>({name,minutes})).sort((a,b)=>b.minutes-a.minutes).slice(0,10)},
     collaborators:scopedManagement?journey.slice(0,70).map(x=>({
       name:x.name,sector:x.sector,minutes:x.minutes,minimumMinutes:x.minimumMinutes,targetMinutes:x.targetMinutes,
       minimumGap:x.minimumGap,targetGap:x.targetGap,ruleSource:'Referência do cadastro; não é controle de ponto'
