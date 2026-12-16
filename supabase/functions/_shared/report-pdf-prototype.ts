@@ -66,27 +66,29 @@ export async function renderExecutivePdf(input: ExecutivePdfInput): Promise<Uint
   const pages: PDFPage[] = [];
   let page = pdf.addPage([PAGE.width, PAGE.height]);
   pages.push(page);
-  let cursorY = PAGE.height - MARGIN;
+  let cursorY = PAGE.height - 96;
+
+  const drawHeader = (target: PDFPage) => {
+    target.drawRectangle({ x: 0, y: PAGE.height - 76, width: PAGE.width, height: 76, color: COLORS.primary });
+    target.drawText("ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA", {
+      x: MARGIN, y: PAGE.height - 30, size: 9, font: bold, color: rgb(1, 1, 1),
+    });
+    target.drawText(input.title, {
+      x: MARGIN, y: PAGE.height - 53, size: 17, font: bold, color: rgb(1, 1, 1),
+      maxWidth: PAGE.width - 2 * MARGIN,
+    });
+    target.drawText(`Período: ${input.period}`, {
+      x: PAGE.width - 240, y: PAGE.height - 30, size: 9, font: regular, color: rgb(1, 1, 1),
+    });
+  };
+  drawHeader(page);
 
   const newPage = () => {
     page = pdf.addPage([PAGE.width, PAGE.height]);
     pages.push(page);
-    cursorY = PAGE.height - MARGIN;
+    drawHeader(page);
+    cursorY = PAGE.height - 96;
   };
-
-  // Cabeçalho institucional
-  page.drawRectangle({ x: 0, y: PAGE.height - 76, width: PAGE.width, height: 76, color: COLORS.primary });
-  page.drawText("ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA", {
-    x: MARGIN, y: PAGE.height - 30, size: 9, font: bold, color: rgb(1, 1, 1),
-  });
-  page.drawText(input.title, {
-    x: MARGIN, y: PAGE.height - 53, size: 17, font: bold, color: rgb(1, 1, 1),
-    maxWidth: PAGE.width - 2 * MARGIN,
-  });
-  page.drawText(`Período: ${input.period}`, {
-    x: PAGE.width - 240, y: PAGE.height - 30, size: 9, font: regular, color: rgb(1, 1, 1),
-  });
-  cursorY = PAGE.height - 96;
 
   // Cards de indicadores com cantos arredondados
   const cards = input.indicators ?? [];
