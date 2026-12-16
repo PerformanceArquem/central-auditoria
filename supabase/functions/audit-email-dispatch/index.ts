@@ -1128,7 +1128,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
       },
     );
   }
-  const cleanHtml=corporateCopy(outgoingHtml);
+  let cleanHtml=corporateCopy(outgoingHtml);
   const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
