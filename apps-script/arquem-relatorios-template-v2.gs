@@ -41,7 +41,15 @@ function arquemReportTemplateStylesV2_(packet) {
         body: pdf.body || {size:9,color:'#26384A'},
         indicatorCards: pdf.indicatorCards || {columns:4,gap:8,borderRadius:6,accentTopBorder:true,layout:'horizontal'},
         tables: pdf.tables || {headerFill:'#124A83',headerText:'#FFFFFF',alternateRows:true,grid:'#D9E2EC'},
-        footer: pdf.footer || {includePageNumber:true,includePeriod:true,includeConfidentiality:true,actionPlanBand:true}
+        footer: pdf.footer || {includePageNumber:true,includePeriod:true,includeConfidentiality:true,actionPlanBand:true},
+        colors: {
+          title: color(pdf.title && pdf.title.color, '#082B55'),
+          heading: color(pdf.sectionHeading && pdf.sectionHeading.color, '#124A83'),
+          body: color(pdf.body && pdf.body.color, '#26384A'),
+          tableHeader: color(pdf.tables && pdf.tables.headerFill, '#124A83'),
+          tableHeaderText: color(pdf.tables && pdf.tables.headerText, '#FFFFFF'),
+          tableGrid: color(pdf.tables && pdf.tables.grid, '#D9E2EC')
+        }
       }
     },
     excel: {
@@ -49,6 +57,11 @@ function arquemReportTemplateStylesV2_(packet) {
       headerFill: color(excel.headerFill, '#124A83'),
       alternateRowFill: color(excel.alternateRowFill, '#F0F4FA'),
       accentFill: color(excel.accentFill, '#08A6B8'),
+      indicatorCards: {
+        fill: color(excel.layout && excel.layout.indicatorCards && excel.layout.indicatorCards.fill, '#FFFFFF'),
+        accent: color(excel.layout && excel.layout.indicatorCards && excel.layout.indicatorCards.accent, '#08A6B8'),
+        columns: number(excel.layout && excel.layout.indicatorCards && excel.layout.indicatorCards.columns, 4, 1, 8)
+      },
       bodyFontColor: color(excel.bodyFontColor, '#26384A'),
       fontFamily: font(excel.fontFamily, 'Arial'),
       layout: {
