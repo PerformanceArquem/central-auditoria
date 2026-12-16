@@ -13,6 +13,7 @@ const headers=(req:Request)=>({
   'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'
 });
 const reply=(req:Request,obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:headers(req)});
+const isDeletedFlag=(v:unknown)=>v===true||v===1||(typeof v==='string'&&['true','1'].includes(v.trim().toLowerCase()));
 const name=(x:unknown)=>x&&typeof x==='object'?String((x as Record<string,unknown>).businessName??(x as Record<string,unknown>).name??''):String(x??'');
 const iso=(x:unknown)=>{const d=new Date(String(x??''));return Number.isFinite(d.getTime())?d.toISOString():null};
 const time=(x:unknown)=>{
@@ -51,12 +52,13 @@ function extract(t:Record<string,unknown>,periodStart:string,periodEnd:string){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<actions.length;ai++){
   const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
+  if(isDeletedFlag(a.isDeleted)||isDeletedFlag(a.deleted))continue;
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
    // A busca identifica chamados com apontamentos no período, mas o detalhe do chamado
    // contém também apontamentos antigos/novos. Persistir somente [periodStart, periodEnd).
    if(!minutes||minutes>525600||!when||when<periodStart||when>=periodEnd)return;
-   out.push({appointment_key:id+':'+key,ticket_id:id,collaborator_name:name(person)||name(t.owner)||'Não informado',
+   out.push({appointment_key:id+':'+key,ticket_id:id,source_action_id:String(a.id??ai),is_valid:true,invalidated_at:null,invalidation_reason:null,collaborator_name:name(person)||name(t.owner)||'Não informado',
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
     appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
   }
@@ -79,6 +81,20 @@ async function save(t:Record<string,unknown>,periodStart:string,periodEnd:string
  const now=new Date().toISOString(),rows=extract(t,periodStart,periodEnd);
  await db('audit_direct_tickets?on_conflict=ticket_id','POST',[{ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now}]);
+ if(isDeletedFlag(t.isDeleted)||isDeletedFlag(t.deleted)){
+  await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id),'PATCH',{
+   is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_ticket_deleted'
+  });
+  return 0;
+ }
+ const deletedActionIds=Array.isArray(t.actions)?(t.actions as Record<string,unknown>[])
+  .filter(a=>isDeletedFlag(a.isDeleted)||isDeletedFlag(a.deleted))
+  .map(a=>String(a.id??'')).filter(x=>/^\\d{1,20}$/.test(x)):[];
+ for(const actionId of deletedActionIds){
+  await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id)+'&source_action_id=eq.'+encodeURIComponent(actionId),'PATCH',{
+   is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_action_deleted'
+  });
+ }
  if(rows.length)await db('audit_direct_appointments?on_conflict=appointment_key','POST',rows);
  return rows.length;
 }
