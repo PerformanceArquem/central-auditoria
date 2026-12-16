@@ -28,6 +28,9 @@ Deno.test("adapts the same v2 identity tokens to PDF and Excel renderer contract
   const adapters = buildReportRendererAdapters(buildReportTemplateTokens(manifest));
   if (adapters.pdf.titleColor !== "#17365D" || adapters.pdf.headingColor !== "#4472C4")
     throw new Error("PDF renderer contract did not receive v2 colors");
+  if (adapters.pdf.alternateRowColor !== "#F0F4FA" ||
+      adapters.excel.alternateRowFill !== "#F0F4FA")
+    throw new Error("alternating row tint did not reach renderer contracts");
   if (adapters.excel.titleFill !== "#17365D" || adapters.excel.headerFill !== "#4472C4" ||
       adapters.excel.accentFill !== "#00A6A6")
     throw new Error("Excel renderer contract did not receive v2 fills");
