@@ -1,7 +1,7 @@
 // Conciliação independente de horas recentes Movidesk (somente leitura no Movidesk).
 // Busca pela DATA DO APONTAMENTO, não pela abertura/lastUpdate do chamado.
 // Sem e-mails, com paginação, checkpoint, lease e upsert idempotente.
-import {isScorableMovideskAction} from "../_shared/movidesk-action-validity.ts";
+import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
 const E=(k:string)=>Deno.env.get(k)?.trim()||'';
 const SUPA=E('SUPABASE_URL').replace(/\/$/,'');
 const ROLE=E('SUPABASE_SERVICE_ROLE_KEY');
@@ -74,9 +74,14 @@ async function list(start:string,end:string,offset:number){
 }
 async function save(t:Record<string,unknown>){
  const id=String(t.id??'');if(!/^\d+$/.test(id))throw Error('ID invalido');
- const now=new Date().toISOString(),rows=extract(t);
+ const now=new Date().toISOString();
  await db('audit_direct_tickets?on_conflict=ticket_id','POST',[{ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now}]);
+ if(!isScorableMovideskTicket(t)){
+  await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id),'PATCH',{is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_ticket_deleted'});
+  return 0;
+ }
+ const rows=extract(t);
  if(rows.length)await db('audit_direct_appointments?on_conflict=appointment_key','POST',rows);
  return rows.length;
 }
