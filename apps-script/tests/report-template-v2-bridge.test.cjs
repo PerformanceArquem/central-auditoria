@@ -278,9 +278,10 @@ test("workbook v2 styling preserves the executive dashboard and styles detail ta
   const ss = { getSheets: () => [dashboard, detail, empty] };
   const packet = {
     templateTokensV2: {
-      brand: { colors: { background: "#DDEEFF" } },
-      pdf: { backgroundColor: "#FFFFFF" },
-      excel: { headerFill: "#4472C4", bodyFontColor: "#173453", fontFamily: "Arial" }
+      brand: { colors: { background: "#FFFFFF" } },
+      pdf: { backgroundColor: "#FFFFFF", alternateRowColor: "#F0F4FA" },
+      excel: { headerFill: "#4472C4", alternateRowFill: "#F0F4FA",
+        bodyFontColor: "#173453", fontFamily: "Arial" }
     }
   };
 
@@ -293,7 +294,7 @@ test("workbook v2 styling preserves the executive dashboard and styles detail ta
   const stripes = calls.find((call) => call.sheetName === "Entradas" &&
     call.method === "setBackgrounds");
   assert.ok(stripes, "detail rows should receive alternating backgrounds");
-  assert.deepEqual(stripes.values[0], [["#DDEEFF", "#DDEEFF"], ["#FFFFFF", "#FFFFFF"]]);
+  assert.deepEqual(stripes.values[0], [["#F0F4FA", "#F0F4FA"], ["#FFFFFF", "#FFFFFF"]]);
   assert.equal(calls.some((call) => ["setValues", "setFormulas", "setRichTextValues"].includes(call.method)), false,
     "style pass must not rewrite cell values, formulas or rich-text values");
 });
@@ -327,4 +328,42 @@ test("workbook legacy mode is a no-op and PDF table styling keeps legacy fallbac
   };
   runtime.arquemExecEstilizarTabelaPdf_(table, {});
   assert.deepEqual(backgrounds, ["#173b65", "#ffffff", "#f3f7fc"]);
+});
+
+
+test("PDF and Excel row stripes remain visible with the real white manifest background", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+  const packet = { templateTokensV2: {
+    pdf: { backgroundColor: "#FFFFFF", alternateRowColor: "#F0F4FA", bodyColor: "#173453" },
+    excel: { headerFill: "#4472C4", alternateRowFill: "#F0F4FA",
+      bodyFontColor: "#173453", fontFamily: "Arial" }
+  }};
+  const pdfBackgrounds = [];
+  const table = {
+    getNumRows: () => 3,
+    getRow: (r) => ({ getNumCells: () => 1, getCell: () => ({
+      setBackgroundColor: (v) => pdfBackgrounds.push(v),
+      editAsText: () => ({ setFontSize() { return this; }, setFontFamily() { return this; },
+        setForegroundColor() { return this; }, setBold() { return this; } })
+    }) })
+  };
+  runtime.arquemExecEstilizarTabelaPdf_(table, packet);
+  assert.deepEqual(pdfBackgrounds, ["#4472C4", "#FFFFFF", "#F0F4FA"]);
+
+  const fills = [];
+  const sheet = {
+    getName: () => "Detalhes", getLastRow: () => 3, getLastColumn: () => 1,
+    getRange: (...args) => {
+      const range = {};
+      for (const method of ["setFontFamily", "setFontColor", "setBackground", "setFontWeight", "setBackgrounds"]) {
+        range[method] = (v) => { if (method === "setBackgrounds") fills.push(v); return range; };
+      }
+      return range;
+    }
+  };
+  runtime.arquemExecApplyV2ToWorkbook_({ getSheets: () => [sheet] }, packet);
+  assert.deepEqual(fills[0], [["#F0F4FA"], ["#FFFFFF"]]);
 });
