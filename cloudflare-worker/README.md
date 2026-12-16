@@ -21,33 +21,32 @@ Na raiz do repositório:
 node --test cloudflare-worker/tests/*.test.mjs
 ```
 
-## Contrato de autenticação preparado
+## Autenticação e identidade
 
-O módulo `src/access-auth.js` usa o contexto nativo `ctx.access` do Worker, exige audiência configurada e resolve o `sub` do usuário em um vínculo interno.
+`src/access-auth.js` exige contexto nativo `ctx.access`, audience configurada e identidade completa com `user_uuid`. O vínculo interno usa issuer + user_uuid; e-mail é apenas metadado. Não há fallback para `sub` nem correspondência por e-mail.
 
-Bindings/variáveis esperados futuramente:
+A autenticação depende de Access proteger diretamente a invocação do Worker. `ctx.access` não é propagado por Service Bindings e não fica disponível no Worker de usuário atrás do roteador de Static Assets. A topologia real ainda precisa ser confirmada.
 
+Bindings/variáveis futuros:
 - `DB`: binding D1.
-- `ACCESS_TEAM_DOMAIN`: emissor/team domain Cloudflare Access.
-- `ACCESS_AUD`: audience tag da aplicação Access.
+- `ACCESS_TEAM_DOMAIN`: issuer/team domain.
+- `ACCESS_AUD`: audience tag.
 
-Tabelas esperadas pelo resolvedor:
+## Gestão administrativa de identidade
 
-- `identity_links(issuer, subject, audit_user_id, status)`
-- `audit_users(user_id, role, is_active)`
+`src/identity-admin.js` contém operações de domínio ainda não conectadas a rotas HTTP:
 
-O módulo falha fechado se Access, audiência, subject, D1 ou vínculo não estiverem disponíveis. Não aceita user ID, role ou actor ID fornecidos pelo navegador.
+- `linkIdentity`: vincula uma identidade a um usuário interno já existente e ativo; não cria usuário nem concede papel.
+- `suspendIdentity`, `reactivateIdentity`, `revokeIdentity`: transições condicionais de estado.
+- `replaceIdentity`: revoga o vínculo ativo anterior e cria o novo em um único D1 batch.
+- `listIdentityEvents`: consulta auditável, admin-only, limite máximo 100.
 
-**Importante:** `ctx.access` só está disponível quando Access autentica a invocação direta do Worker. Não é propagado por Service Bindings e não é disponibilizado ao Worker de usuário atrás do roteador de Static Assets. Portanto, o backend API deve ser protegido como aplicação Access direta ou será necessário validar manualmente o cabeçalho `Cf-Access-Jwt-Assertion` com JWKS. Essa escolha depende da topologia real do deploy.
+Todas as mutações exigem principal admin obtido no backend, impedem auto-gestão, exigem justificativa para transições e registram evento de auditoria no mesmo batch. Nenhuma operação aceita papel/role do cliente. O primeiro vínculo administrativo requer bootstrap externo, formalmente autorizado e auditado; não há bootstrap automático.
 
-A identidade usa `sub` combinado com o issuer/team domain. E-mail não é chave de vínculo. O subject do Access pode mudar se o usuário for removido e readicionado à organização.
+## Schema
 
-## Próximas etapas
+A migration `migrations/0001_identity_schema.sql` é apenas proposta para D1 local/homologação. Não foi aplicada em banco remoto nem usada para importar usuários.
 
-1. Confirmar a topologia de proteção do API Worker.
-2. Confirmar o formato de identidade emitido no ambiente real de Access.
-3. Fechar e testar o schema D1 de identidades.
-4. Definir política de vinculação e substituição de identidades.
-5. Só então habilitar rotas de negócio.
+## Limites
 
-Não publicar, provisionar recursos remotos nem configurar secrets automaticamente.
+Não publicar, provisionar D1/R2, configurar Access/secrets, importar dados, sincronizar Movidesk, enviar e-mails ou alterar produção como parte desta fundação.
