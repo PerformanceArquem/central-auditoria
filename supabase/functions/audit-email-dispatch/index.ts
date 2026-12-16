@@ -642,7 +642,8 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
  const identity=reportIdentity(rec);
  const person=safe(identity.title);
  const hierarchy=identity.hierarchy.length?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 8px;border-top:1px solid #dce7f2;border-bottom:1px solid #dce7f2"><tr>'+identity.hierarchy.map(label=>'<td align="center" style="padding:12px 6px;color:#315f79;font-size:12px;line-height:1.5">'+emailEsc(label)+'</td>').join('')+'</tr></table>':'';
- const sector=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors.map(safe).join(' · '):(safe(rec.sector)||(rec.scope==='management'?'Todos os setores':'')))||'Gestão';
+ const visibleSectors=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector]).filter((value:unknown)=>!isKeilaRecipient(rec)||!['producao','producao - cpo'].includes(norm(value)));
+ const sector=(visibleSectors.map(safe).filter(Boolean).join(' · ')||(safe(rec.sector)||(rec.scope==='management'?'Todos os setores':'')))||'Gestão';
  const k=REPORT_LABEL[kind];
  const badge=manual?'TESTE MANUAL':partial?'DADOS PARCIAIS':'RELATÓRIO DE APONTAMENTOS';
  const esc=emailEsc;
@@ -1371,14 +1372,13 @@ async function dispatchWeeklyPreliminary() {
 // NULL preserva os cadastros legados; uma lista explícita restringe relatórios.
 function recipientAllows(r:R, report:'general'|'production_flow'|'ticket_followup') {
  const codes=r.allowed_report_types;
- if(codes==null || (Array.isArray(codes)&&codes.includes(report)))return true;
- // Keila também recebe o relatório institucional dos demais setores vinculados.
- // Produção permanece fora do relatório geral e segue apenas no fluxo agregado próprio.
+ // A Produção da Keila é sempre tratada somente no fluxo agregado exclusivo.
  if(isKeilaRecipient(r)&&report==='general'){
   const sectors=Array.isArray(r.sectors)&&r.sectors.length?r.sectors:[r.sector];
-  return sectors.some((value:unknown)=>!['','producao','producao - cpo'].includes(norm(value)));
+  const hasOtherLinkedSector=sectors.some((value:unknown)=>!['','producao','producao - cpo'].includes(norm(value)));
+  return hasOtherLinkedSector && (codes==null || (Array.isArray(codes)&&codes.includes('general')));
  }
- return false;
+ return codes==null || (Array.isArray(codes)&&codes.includes(report));
 }
 function deliveryGroup(r:R):'management'|'individual' {
   if(r.scope==='management')return 'management';
