@@ -494,24 +494,32 @@ function arquemExecFormatarHoras_(sheet,columns,totalRows) {
   if(!totalRows)return;
   columns.forEach(col=>sheet.getRange(2,col,totalRows,1).setNumberFormat('[h]:mm:ss'));
 }
-function arquemExecAddHeading_(body, str, style) {
-  const p = body.appendParagraph(String(str));
+function arquemExecAddHeading_(body, str, style, packet) {
+  const v2=arquemReportTemplateStylesV2_(packet||{});
+  const p=body.appendParagraph(String(str));
   p.setHeading(style || DocumentApp.ParagraphHeading.HEADING2);
-  p.editAsText().setForegroundColor('#173b65');
+  const text=p.editAsText();
+  text.setForegroundColor(v2?v2.pdf.headingColor:'#173b65');
+  if(v2)text.setFontFamily(v2.pdf.fontFamily);
   return p;
 }
 // Papel timbrado: tabelas legiveis em impressao e na tela.
-function arquemExecEstilizarTabelaPdf_(table) {
+function arquemExecEstilizarTabelaPdf_(table, packet) {
+  const v2=arquemReportTemplateStylesV2_(packet||{});
+  const header=v2?v2.pdf.headingColor:'#173b65';
+  const body=v2?v2.pdf.bodyColor:'#263d59';
+  const plain=v2?v2.pdf.backgroundColor:'#ffffff';
   const rows=table.getNumRows();
   for(let i=0;i<rows;i++){
     const row=table.getRow(i);
     for(let j=0;j<row.getNumCells();j++){
       const cell=row.getCell(j);
-      cell.setBackgroundColor(i===0?'#173b65':(i%2===0?'#f3f7fc':'#ffffff'));
+      cell.setBackgroundColor(i===0?header:(i%2===0?'#f3f7fc':plain));
       const text=cell.editAsText();
       text.setFontSize(9);
+      if(v2)text.setFontFamily(v2.pdf.fontFamily);
       if(i===0)text.setForegroundColor('#ffffff').setBold(true);
-      else text.setForegroundColor('#263d59');
+      else text.setForegroundColor(body);
     }
   }
   return table;
@@ -604,22 +612,22 @@ function arquemAddExecutivePdfOverview_(body,p) {
     body.appendImage(builder.build().getAs('image/png'));
   }
   if(Array.isArray(p.riskMatrix)&&p.riskMatrix.length){
-    arquemExecAddHeading_(body,'Matriz de riscos');
+    arquemExecAddHeading_(body,'Matriz de riscos',p);
     const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
       ...p.riskMatrix.slice(0,30).map(x=>[String(x.risk||''),String(x.probability||''),
         String(x.impact||''),String(x.level||''),String(x.evidence||''),String(x.action||''),
         String(x.owner||''),String(x.dueDate||'')])];
-    arquemExecEstilizarTabelaPdf_(body.appendTable(riskRows));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(riskRows),p);
   }
   if(Array.isArray(p.actionPlan)&&p.actionPlan.length){
-    arquemExecAddHeading_(body,'Plano de ação');
+    arquemExecAddHeading_(body,'Plano de ação',p);
     const actionRows=[['Ação','Prioridade','Responsável','Prazo','Status','Resultado esperado'],
       ...p.actionPlan.slice(0,50).map(x=>[String(x.action||''),String(x.priority||''),
         String(x.owner||''),String(x.dueDate||''),String(x.status||''),String(x.expectedResult||'')])];
-    arquemExecEstilizarTabelaPdf_(body.appendTable(actionRows));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(actionRows),p);
   }
   if(Array.isArray(p.recommendations)&&p.recommendations.length){
-    arquemExecAddHeading_(body,'Análise e recomendações');
+    arquemExecAddHeading_(body,'Análise e recomendações',p);
     p.recommendations.slice(0,12).forEach(x=>body.appendListItem(String(x.text||x)));
   }
   body.appendHorizontalRule();
@@ -731,14 +739,14 @@ function arquemExecPdf_(p, keep) {
   }
   arquemAddExecutivePdfOverview_(body,p);
   const m=p.metrics||{};
-  arquemExecAddHeading_(body,'Resumo executivo');
+  arquemExecAddHeading_(body,'Resumo executivo',p);
   if(p.productionFlow){
     const flow=p.productionFlow;
     // Uma única tabela, com os dois totais, evita duplicidade visual no resumo.
     arquemExecEstilizarTabelaPdf_(body.appendTable([
       ['ENTRADAS','SAÍDAS'],
       [String(Number(flow.entered)||0),String(Number(flow.exited)||0)]
-    ]));
+    ]),p);
     const chartData=Charts.newDataTable()
       .addColumn(Charts.ColumnType.STRING,'Fluxo')
       .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
@@ -756,13 +764,13 @@ function arquemExecPdf_(p, keep) {
     warning.editAsText().setForegroundColor('#a36618').setBold(true);
   }
   if(p.productionFlow && Array.isArray(p.productionWorkload)){
-    arquemExecAddHeading_(body,'Equipe · horas e apontamentos');
+    arquemExecAddHeading_(body,'Equipe · horas e apontamentos',p);
     const lines=[['Colaborador','Horas','Apontamentos']];
     p.productionWorkload.slice(0,100).forEach(x=>lines.push([
       String(x.name||''),arquemExecH_(x.hoursMinutes),String(x.appointments||0)]));
-    arquemExecEstilizarTabelaPdf_(body.appendTable(lines));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(lines),p);
   } else if(p.productionQuality){
-    arquemExecAddHeading_(body,'Qualidade dos colaboradores');
+    arquemExecAddHeading_(body,'Qualidade dos colaboradores',p);
     const qs=p.productionQuality;
     const ratings=qs.reduce((sum,x)=>sum+Number(x.ratings||0),0);
     const excellent=qs.reduce((sum,x)=>sum+Number(x.excellent||0),0);
@@ -775,17 +783,17 @@ function arquemExecPdf_(p, keep) {
       String(x.ratings||0),String(x.excellent||0),
       x.average==null?'Sem avaliações':Number(x.average).toFixed(2)
     ]));
-    arquemExecEstilizarTabelaPdf_(body.appendTable(lines));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(lines),p);
   } else if ((p.collaborators||[]).length) {
-    arquemExecAddHeading_(body,'Colaboradores · horas e jornada');
+    arquemExecAddHeading_(body,'Colaboradores · horas e jornada',p);
     const lines=[['Colaborador','Setor','Horas','Meta mínima','Jornada','Falta mínimo','Falta jornada']];
     p.collaborators.slice(0,70).forEach(x=>lines.push([
       String(x.name||''),String(x.sector||''),arquemExecH_(x.minutes),arquemExecH_(x.minimumMinutes),
       arquemExecH_(x.targetMinutes),arquemExecH_(x.minimumGap),arquemExecH_(x.targetGap)]));
-    arquemExecEstilizarTabelaPdf_(body.appendTable(lines));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(lines),p);
   }
   if ((p.csatRatings||[]).length) {
-    arquemExecAddHeading_(body,'CSAT do Suporte · notas por atendimento');
+    arquemExecAddHeading_(body,'CSAT do Suporte · notas por atendimento',p);
     const items=p.csatRatings,stat=p.csat||{};
     body.appendParagraph('Notas positivas: 8 a 10. Avaliações detalhadas: '+items.length+
       ' | Positivas: '+(stat.excelente||0)+
@@ -794,29 +802,29 @@ function arquemExecPdf_(p, keep) {
     items.forEach(x=>rows.push([String(x.date||''),'#'+String(x.ticketId||''),
       String(x.collaborator||''),String(x.channel||''),String(x.score??''),String(x.source||'')]));
     const table=body.appendTable(rows);
-    arquemExecEstilizarTabelaPdf_(table);
+    arquemExecEstilizarTabelaPdf_(table,p);
     items.forEach((x,i)=>{
       const id=String(x.ticketId||'');
       if(/^\d+$/.test(id))table.getCell(i+1,1).editAsText().setLinkUrl('https://arquem.movidesk.com/Ticket/Edit/'+id);
     });
   }
   if ((p.daily||[]).length) {
-    arquemExecAddHeading_(body,'Horas por colaborador · dia a dia');
+    arquemExecAddHeading_(body,'Horas por colaborador · dia a dia',p);
     const rows=[['Data','Colaborador','Setor','Horas','Jornada ref.','Meta mínima ref.']];
     p.daily.slice(0,90).forEach(x=>rows.push([
       String(x.date||''),String(x.person||''),String(x.sector||''),
       arquemExecH_(x.minutes),arquemExecH_(x.referenceMinutes),arquemExecH_(x.minimumMinutes)
     ]));
-    arquemExecEstilizarTabelaPdf_(body.appendTable(rows));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(rows),p);
     if(p.daily.length>90)body.appendParagraph('Exibindo os primeiros 90 de '+p.daily.length+' registros diários agrupados.');
   }
   if ((p.customers||[]).length){
-    arquemExecAddHeading_(body,'Empresas que mais consomem tempo');
+    arquemExecAddHeading_(body,'Empresas que mais consomem tempo',p);
     arquemExecEstilizarTabelaPdf_(body.appendTable([['Empresa','Horas','Chamados']].concat(
-      p.customers.slice(0,30).map(x=>[String(x.name||''),arquemExecH_(x.minutes),String(x.tickets||0)]))));
+      p.customers.slice(0,30).map(x=>[String(x.name||''),arquemExecH_(x.minutes),String(x.tickets||0)]))),p);
   }
   if ((p.tickets||[]).length){
-    arquemExecAddHeading_(body,p.productionFlow?'Chamados movimentados na Produção':'Chamados que exigem atenção');
+    arquemExecAddHeading_(body,p.productionFlow?'Chamados movimentados na Produção':'Chamados que exigem atenção',p);
     const ticketRows=p.tickets.slice(0,65);
     if(p.productionFlow && p.tickets.length>65)body.appendParagraph('PDF: os primeiros 65 eventos aparecem abaixo. O Excel contém até 450 movimentações; os totais consolidados consideram todo o período.');
     const ticketTable=body.appendTable([['Chamado','Cliente','Responsável','Status','Tempo']].concat(
@@ -824,7 +832,7 @@ function arquemExecPdf_(p, keep) {
         '#'+String(x.id||''),String(x.client||''),String(x.owner||''),
         String(x.status||''),String(x.ageDays==null?'—':x.ageDays+' dias')
       ])));
-    arquemExecEstilizarTabelaPdf_(ticketTable);
+    arquemExecEstilizarTabelaPdf_(ticketTable,p);
     ticketRows.forEach((x,i)=>{
       const id=String(x.id||'');
       if(/^\d+$/.test(id)){
@@ -836,7 +844,7 @@ function arquemExecPdf_(p, keep) {
     body.appendParagraph('Clique no número do chamado no PDF para abrir o Movidesk.');
   }
   if(p.timing){
-    arquemExecAddHeading_(body,'Posição dos apontamentos e ajustes posteriores');
+    arquemExecAddHeading_(body,'Posição dos apontamentos e ajustes posteriores',p);
     body.appendParagraph(String(p.timing.notice||''));
     const adjustments=p.timing.adjustments||[];
     if(adjustments.length){
@@ -847,17 +855,37 @@ function arquemExecPdf_(p, keep) {
         (x.deltaMinutes<0?'-':'+')+arquemExecH_(Math.abs(x.deltaMinutes)),
         Utilities.formatDate(new Date(x.observedAt),'America/Sao_Paulo','dd/MM/yyyy HH:mm')
       ]));
-      arquemExecEstilizarTabelaPdf_(body.appendTable(rows));
+      arquemExecEstilizarTabelaPdf_(body.appendTable(rows),p);
       body.appendParagraph('Identificado na atualização dos dados; a data exata do lançamento não é fornecida. As horas permanecem na data original do trabalho e não são somadas novamente ao dia atual.');
       if(adjustments.length>100)body.appendParagraph('Exibidos 100 de '+adjustments.length+' ajustes.');
     }
   }
-  arquemExecAddHeading_(body,'Observações metodológicas');
+  arquemExecAddHeading_(body,'Observações metodológicas',p);
   body.appendParagraph(p.productionFlow?
     'Contagens de chamados distintos por direção; um chamado pode entrar e sair no mesmo período. Finalizações não são transferências. Verifique a cobertura da sincronização.':
     'Dados da Central de Auditoria/Movidesk sincronizados. Horas apontadas não são controle de ponto. A ausência de registros não comprova ausência de trabalho. Categorias de risco podem se sobrepor.');
   doc.saveAndClose();
   return DriveApp.getFileById(file.getId()).getAs(MimeType.PDF);
+}
+function arquemExecApplyV2ToWorkbook_(ss, packet) {
+  const v2=arquemReportTemplateStylesV2_(packet||{});
+  if(!v2||!ss)return false;
+  ss.getSheets().forEach(function(sheet){
+    if(sheet.getName()==='Painel Executivo')return;
+    const lastRow=sheet.getLastRow(),lastCol=sheet.getLastColumn();
+    if(!lastRow||!lastCol)return;
+    sheet.getRange(1,1,lastRow,lastCol).setFontFamily(v2.excel.fontFamily)
+      .setFontColor(v2.excel.bodyFontColor);
+    sheet.getRange(1,1,1,lastCol).setBackground(v2.excel.headerFill)
+      .setFontColor('#FFFFFF').setFontWeight('bold').setFontFamily(v2.excel.fontFamily);
+    if(lastRow>1){
+      const fills=[];
+      for(let row=2;row<=lastRow;row++)fills.push(Array(lastCol).fill(row%2===0?'#F3F7FC':v2.pdf.backgroundColor));
+      sheet.getRange(2,1,lastRow-1,lastCol).setBackgrounds(fills)
+        .setFontFamily(v2.excel.fontFamily);
+    }
+  });
+  return true;
 }
 function arquemExecXlsx_(p, keep) {
   const ss=SpreadsheetApp.create('ARQUEM_planilha_temporaria_'+Date.now());
@@ -1044,6 +1072,8 @@ function arquemExecXlsx_(p, keep) {
       if(sh.getLastRow()!==changes.length+1)throw new Error('Ajustes posteriores: planilha incompleta');
     }
   }
+  // Sem tokens V2, o helper não altera o tema legado.
+  arquemExecApplyV2ToWorkbook_(ss,p);
   SpreadsheetApp.flush();
   const url='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(ss.getId())+
     '/export?mimeType='+encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
