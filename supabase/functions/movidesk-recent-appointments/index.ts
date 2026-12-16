@@ -53,7 +53,7 @@ function extract(t:Record<string,unknown>){
   const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[],deleted=a.isDeleted===true;
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
-   if(!minutes||minutes>525600||!when)return;
+   if((!minutes||minutes>525600||!when)&&!deleted)return;
    out.push({appointment_key:id+':'+key,ticket_id:id,source_action_id:String(a.id??ai),is_valid:!deleted,invalidated_at:deleted?new Date().toISOString():null,invalidation_reason:deleted?'movidesk_action_deleted':null,collaborator_name:name(person)||name(t.owner)||'Não informado',
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
     appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
