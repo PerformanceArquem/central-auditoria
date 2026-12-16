@@ -13,7 +13,9 @@ function headers(req:Request){
  let pages=false;
  try{
   const parsed=new URL(origin);
-  pages=parsed.protocol==="https:"&&/^[a-z0-9-]+\\.central-auditoria-homologacao\\.pages\\.dev$/.test(parsed.hostname);
+  const suffix=".central-auditoria-homologacao.pages.dev";
+  const host=parsed.hostname;
+  pages=parsed.protocol==="https:"&&(host===suffix.slice(1)||(host.endsWith(suffix)&&/^[a-z0-9-]+$/.test(host.slice(0,-suffix.length))));
  }catch{}
  const allowed=configured.includes(origin)||local||pages;
  return {
