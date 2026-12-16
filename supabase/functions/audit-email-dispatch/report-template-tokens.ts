@@ -79,7 +79,9 @@ export function buildReportTemplateTokens(manifest: ReportTemplateManifest): Rep
     indicatorCards: { columns: num(pdfCards.columns, 4), gap: num(pdfCards.gap, 8), borderRadius: num(pdfCards.borderRadius, 6), accentTopBorder: bool(pdfCards.accentTopBorder, true), layout: str(pdfCards.layout, "horizontal") },
     tables: { headerFill: resolveColor(pdfTables.headerFillToken, colors, colors.secondary), headerText: resolveColor(pdfTables.headerText, colors, "#FFFFFF"), alternateRows: bool(pdfTables.alternateRows, true), grid: resolveColor(pdfTables.grid, colors, "#D9E2EC") },
     footer: { includePageNumber: bool(pdfFooter.includePageNumber, true), includePeriod: bool(pdfFooter.includePeriod, true), includeConfidentiality: bool(pdfFooter.includeConfidentiality, true), actionPlanBand: bool(pdfFooter.actionPlanBand, true) },
-    titleColor: colors.primary, headingColor: colors.secondary, bodyColor: colors.text,
+    titleColor: resolveColor(pdfTitle.colorToken, colors, colors.primary),
+    headingColor: resolveColor(pdfHeading.colorToken, colors, colors.secondary),
+    bodyColor: resolveColor(pdfBody.colorToken, colors, colors.text),
     backgroundColor: colors.background, alternateRowColor, fontFamily, spacingUnit,
   };
   const excelTokens: ExcelLayout = {
