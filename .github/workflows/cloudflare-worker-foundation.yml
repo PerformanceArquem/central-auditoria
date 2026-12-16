@@ -1,0 +1,29 @@
+name: Cloudflare Worker foundation tests
+
+on:
+  push:
+    branches: ['feat/cloudflare-worker-foundation']
+    paths:
+      - 'cloudflare-worker/**'
+      - '.github/workflows/cloudflare-worker-foundation.yml'
+  pull_request:
+    branches: ['homologacao/movidesk-sync-window-fix']
+    paths:
+      - 'cloudflare-worker/**'
+      - '.github/workflows/cloudflare-worker-foundation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  worker-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Testar fundação do Worker
+        run: node --test cloudflare-worker/tests/*.test.mjs
