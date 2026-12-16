@@ -68,7 +68,7 @@ function extract(t:Record<string,unknown>){
 async function list(start:string,end:string,offset:number){
  // Documentação Movidesk: OData actions/any + timeAppointments/any.
  const f='actions/any(a: a/timeAppointments/any(p: p/date ge '+start+'T00:00:00.00z and p/date lt '+end+'T00:00:00.00z))';
- const items=await movidesk({'$select':'id,lastUpdate','$filter':f,'$orderby':'id asc','$top':'10','$skip':String(offset)});
+ const items=await movidesk({'$select':'id,lastUpdate','$filter':f,'$orderby':'id asc','$top':'10','$skip':String(offset),includeDeletedItems:'true'});
  if(!Array.isArray(items))throw Error('Resposta inesperada da pesquisa Movidesk');
  return items as Record<string,unknown>[];
 }
