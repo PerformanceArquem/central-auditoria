@@ -423,16 +423,16 @@ test("PDF and Excel consume the same distribution rows and limits", () => {
   const pdfStart = rendererSource.indexOf("function arquemAddExecutivePdfOverview_(");
   const excelStart = rendererSource.indexOf("function arquemAddExecutiveExcelDashboard_(");
   const pdfBody = rendererSource.slice(pdfStart, excelStart);
-  const excelEnd = rendererSource.indexOf("\\nfunction arquemExecPdf_(", excelStart);
+  const excelEnd = rendererSource.indexOf("\nfunction arquemExecPdf_(", excelStart);
   const excelBody = rendererSource.slice(excelStart, excelEnd);
-  assert.match(pdfBody, /arquemExecDistribution_\\(p\\)/);
-  assert.match(excelBody, /arquemExecDistribution_\\(p\\)/);
-  assert.match(pdfBody, /arquemExecRiskRows_\\(p\\)/);
-  assert.match(excelBody, /arquemExecRiskRows_\\(p\\)/);
-  assert.match(pdfBody, /arquemExecActionRows_\\(p\\)/);
-  assert.match(excelBody, /arquemExecActionRows_\\(p\\)/);
-  assert.match(pdfBody, /arquemMetricasExecutivas_\\(p\\)/);
-  assert.match(excelBody, /arquemMetricasExecutivas_\\(p\\)/);
+  assert.match(pdfBody, /arquemExecDistribution_\(p\)/);
+  assert.match(excelBody, /arquemExecDistribution_\(p\)/);
+  assert.match(pdfBody, /arquemExecRiskRows_\(p\)/);
+  assert.match(excelBody, /arquemExecRiskRows_\(p\)/);
+  assert.match(pdfBody, /arquemExecActionRows_\(p\)/);
+  assert.match(excelBody, /arquemExecActionRows_\(p\)/);
+  assert.match(pdfBody, /arquemMetricasExecutivas_\(p\)/);
+  assert.match(excelBody, /arquemMetricasExecutivas_\(p\)/);
 });
 
 test("shared distribution projection keeps production flow and activity behavior", () => {
