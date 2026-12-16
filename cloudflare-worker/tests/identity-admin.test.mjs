@@ -46,7 +46,7 @@ test("link cria vínculo apenas para usuário interno existente e registra event
   });
   assert.equal(result.ok, true);
   assert.equal(result.status, 201);
-  assert.equal(db.calls[0].batch.length, 2);
+  assert.equal(db.calls[0].batch.length, 3);
   assert.match(db.calls[0].batch[0].sql, /FROM audit_users/);
   assert.match(db.calls[0].batch[1].sql, /identity_audit_events/);
 });
@@ -64,7 +64,7 @@ test("suspensão e reativação são condicionais e auditadas", async () => {
     const result = await fn(env(db), admin, { targetUserId: target, linkId, reason: "Solicitação validada" });
     assert.equal(result.ok, true);
     assert.equal(result.lifecycle, lifecycle);
-    assert.equal(db.calls[0].batch.length, 2);
+    assert.equal(db.calls[0].batch.length, 3);
     assert.match(db.calls[0].batch[0].sql, /WHERE id =/);
   }
 });
@@ -84,9 +84,10 @@ test("substituição revoga vínculo anterior e cria novo em um único batch", a
     subject: "uuid-new", reason: "Conta Access substituída",
   });
   assert.equal(result.ok, true);
-  assert.equal(db.calls[0].batch.length, 3);
+  assert.equal(db.calls[0].batch.length, 4);
   assert.match(db.calls[0].batch[0].sql, /status = 'revoked'/);
   assert.match(db.calls[0].batch[1].sql, /changes\(\) = 1/);
+  assert.match(db.calls[0].batch[3].sql, /changes\(\) <> 1/);
 });
 
 test("substituição falha fechada se vínculo antigo não puder ser revogado", async () => {
