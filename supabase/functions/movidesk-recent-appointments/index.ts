@@ -13,7 +13,7 @@ const headers=(req:Request)=>({
   'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'
 });
 const reply=(req:Request,obj:unknown,status=200)=>new Response(JSON.stringify(obj),{status,headers:headers(req)});
-const isDeletedFlag=(v:unknown)=>v===true||v===1||(typeof v==='string'&&['true','1'].includes(v.trim().toLowerCase()));
+const isDeletedFlag=(v:unknown)=>{if(!v||typeof v!=='object')return v===true||v===1||(typeof v==='string'&&['true','1'].includes(v.trim().toLowerCase()));const r=v as Record<string,unknown>;return [r.isDeleted,r.deleted].some(x=>x===true||x===1||(typeof x==='string'&&['true','1'].includes(x.trim().toLowerCase())));};
 const name=(x:unknown)=>x&&typeof x==='object'?String((x as Record<string,unknown>).businessName??(x as Record<string,unknown>).name??''):String(x??'');
 const iso=(x:unknown)=>{const d=new Date(String(x??''));return Number.isFinite(d.getTime())?d.toISOString():null};
 const time=(x:unknown)=>{
@@ -89,7 +89,7 @@ async function save(t:Record<string,unknown>,periodStart:string,periodEnd:string
  }
  const deletedActionIds=Array.isArray(t.actions)?(t.actions as Record<string,unknown>[])
   .filter(a=>isDeletedFlag(a.isDeleted)||isDeletedFlag(a.deleted))
-  .map(a=>String(a.id??'')).filter(x=>/^\\d{1,20}$/.test(x)):[];
+  .map(a=>String(a.id??'')).filter(x=>/^\d{1,20}$/.test(x)):[];
  for(const actionId of deletedActionIds){
   await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id)+'&source_action_id=eq.'+encodeURIComponent(actionId),'PATCH',{
    is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_action_deleted'
