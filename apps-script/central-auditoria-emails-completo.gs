@@ -212,27 +212,18 @@ function arquemValidarPublicacaoSemEnvio() {
  * Não chama qualquer serviço de envio de e-mail.
  * Só grava confirmação após PDF e XLSX reais terem sido gerados.
  */
+
+/**
+ * Compatibilidade: delega a homologação da Keila ao módulo executivo
+ * canônico, que valida o pacote agregado e grava a versão v6 esperada
+ * pelo Supabase. Não cria uma validação paralela/legada.
+ */
 function arquemHomologarKeilaSemEnvio() {
   arquemExigirProjetoHomologacaoIsolado_();
-  const props=PropertiesService.getScriptProperties();
-  const base=arquemValidarPublicacaoSemEnvio();
-  if(base.ok!==true || base.sent!==false)throw new Error('Validação corporativa não confirmada');
-  const keila=arquemTesteKeilaSemEnvio();
-  if(keila.ok!==true || keila.sent!==false || !Array.isArray(keila.files) ||
-     keila.files.length!==2 || keila.hasProductionFlow!==true ||
-     keila.entradasSaidasOnly!==true)
-    throw new Error('Relatório da Keila não passou na homologação PDF/XLSX');
-  props.setProperties({
-    ARQUEM_KEILA_QUALITY_VALIDATED_AT:new Date().toISOString(),
-    ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID:props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID') || '',
-    ARQUEM_KEILA_QUALITY_VALIDATED_VERSION:'arquem-3-keila-quality'
-  },false);
-  return {ok:true,sent:false,qualityReady:true,files:keila.files};
+  if(typeof arquemExecHomologarKeilaSemEnvio!=='function')
+    throw new Error('Módulo executivo de anexos não instalado; homologação Keila bloqueada.');
+  return arquemExecHomologarKeilaSemEnvio();
 }
-/**
- * Retornado pelo doPost apos a validacao do segredo existente.
- * Nao anuncia anexos como prontos so porque o ID do modelo existe.
- */
 function arquemCapacidadesAnexos_() {
   // Compatibilidade: o endpoint legado mantém seu nome público, mas delega
   // a resposta ao módulo executivo V2 quando ele está instalado no mesmo projeto.
@@ -279,44 +270,17 @@ function arquemCapacidadesAnexos_() {
  * Usa dados fictícios e nunca chama doPost, MailApp ou GmailApp.
  * Gera PDF e XLSX temporários, confere os arquivos e os descarta.
  */
+
+/**
+ * Compatibilidade: usa exclusivamente o teste sem envio do módulo executivo.
+ * Impede que a implementação legada seja confundida com a validação v6.
+ */
 function arquemTesteKeilaSemEnvio() {
   arquemExigirProjetoHomologacaoIsolado_();
-  // Fixtures podem conter detalhes de movimentação, mas o pacote entregue ao
-  // gerador é reconstruído com somente os dois totais agregados.
-  const fixture={
-    schema:'arquem-mail-v1',
-    title:'Homologação — Entradas e Saídas da Produção — Keila',
-    from:'2026-11-02',to:'2026-11-08',
-    partial:false,historicalIncomplete:false,
-    productionFlow:{entered:2,exited:1,entryMovements:3,exitMovements:1},
-    tickets:[
-      {id:'100769',client:'Empresa demonstrativa',owner:'Responsável demonstrativo',
-       status:'Entrada · Suporte → Produção',url:'https://arquem.movidesk.com/Ticket/Edit/100769'}
-    ]
-  };
-  const safePacket={
-    schema:fixture.schema,title:fixture.title,from:fixture.from,to:fixture.to,
-    partial:fixture.partial,historicalIncomplete:fixture.historicalIncomplete,
-    metrics:{entered:2,exited:1},
-    productionFlow:{entered:fixture.productionFlow.entered,exited:fixture.productionFlow.exited}
-  };
-  if(Object.keys(safePacket.productionFlow).sort().join(',')!=='entered,exited' ||
-     JSON.stringify(safePacket).includes('100769') ||
-     JSON.stringify(safePacket).includes('Empresa demonstrativa'))
-    throw new Error('Keila: pacote de homologação contém dados individuais.');
-  const attachments=arquemInternalCreateReportAttachments_(safePacket);
-  if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
-  const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
-  const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
-  if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
-    throw new Error('Homologação Keila: PDF ou Excel ausente/vazio.');
-  const outcome={ok:true,sent:false,report:'Keila - Entradas e Saídas da Produção',
-    hasProductionFlow:true,entradasSaidasOnly:true,individualDetailsExcluded:true,
-    files:attachments.map(b=>({name:b.getName(),type:b.getContentType(),bytes:b.getBytes().length}))};
-  console.log(JSON.stringify(outcome));
-  return outcome;
+  if(typeof arquemExecTesteKeilaSemEnvio!=='function')
+    throw new Error('Módulo executivo de anexos não instalado; teste Keila bloqueado.');
+  return arquemExecTesteKeilaSemEnvio();
 }
-
 function arquemTesteAnexosSemEnvio() {
   arquemExigirProjetoHomologacaoIsolado_();
   const packet={
