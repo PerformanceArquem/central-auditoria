@@ -1084,7 +1084,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   // Quando ligado, manifesto e shell privados são validados antes de qualquer envio.
   let resolvedRequest: { enabled: boolean; context?: import("./report-template-provider.ts").ReportTemplateContext } | undefined;
   if (templateEnabled && reportData) {
-    const storageBaseUrl = E('SUPABASE_URL').replace(/\\/$/, '');
+    const storageBaseUrl = E('SUPABASE_URL').replace(/\/$/, '');
     const storageKey = E('SUPABASE_SERVICE_ROLE_KEY');
     if (!storageBaseUrl || !storageKey) {
       throw new Error('Templates V2 bloqueados: configuração server-side do Storage incompleta.');
