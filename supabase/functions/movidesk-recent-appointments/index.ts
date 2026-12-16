@@ -68,7 +68,9 @@ async function isAdmin(req:Request){
 function extract(t:Record<string,unknown>){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<actions.length;ai++){
-  const a=actions[ai];\n  if(isDeletedAction(a))continue;\n  const entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
+  const a=actions[ai];
+  if(isDeletedAction(a))continue;
+  const entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
    if(!minutes||minutes>525600||!when)return;
