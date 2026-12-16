@@ -58,9 +58,9 @@ function arquemReportTemplateStylesV2_(packet) {
       alternateRowFill: color(excel.alternateRowFill, '#F0F4FA'),
       accentFill: color(excel.accentFill, '#08A6B8'),
       indicatorCards: {
-        fill: color(excel.layout && excel.layout.indicatorCards && excel.layout.indicatorCards.fill, '#FFFFFF'),
-        accent: color(excel.layout && excel.layout.indicatorCards && excel.layout.indicatorCards.accent, '#08A6B8'),
-        columns: number(excel.layout && excel.layout.indicatorCards && excel.layout.indicatorCards.columns, 4, 1, 8)
+        fill: color(excel.indicatorCards && excel.indicatorCards.fill, '#FFFFFF'),
+        accent: color(excel.indicatorCards && excel.indicatorCards.accent, '#08A6B8'),
+        columns: number(excel.indicatorCards && excel.indicatorCards.columns, 4, 1, 8)
       },
       bodyFontColor: color(excel.bodyFontColor, '#26384A'),
       fontFamily: font(excel.fontFamily, 'Arial'),
