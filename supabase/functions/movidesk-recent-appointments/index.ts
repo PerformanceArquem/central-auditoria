@@ -88,8 +88,9 @@ async function save(t:Record<string,unknown>,periodStart:string,periodEnd:string
   return 0;
  }
  const deletedActionIds=Array.isArray(t.actions)?(t.actions as Record<string,unknown>[])
-  .filter(a=>isDeletedFlag(a.isDeleted)||isDeletedFlag(a.deleted))
-  .map(a=>String(a.id??'')).filter(x=>/^\d{1,20}$/.test(x)):[];
+  .map((a,index)=>({action:a,id:String(a.id??index)}))
+  .filter(x=>isDeletedFlag(x.action.isDeleted)||isDeletedFlag(x.action.deleted))
+  .map(x=>x.id).filter(x=>x.length>0&&x.length<=80&&!/[\x00-\x1f\x7f]/.test(x)):[];
  for(const actionId of deletedActionIds){
   await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id)+'&source_action_id=eq.'+encodeURIComponent(actionId),'PATCH',{
    is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_action_deleted'
