@@ -42,10 +42,11 @@ function appointments(ticket:Record<string,unknown>){
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
+  const deleted=action.isDeleted===true;
   function add(duration:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
    if(!d||d>525600||!day)return;
-   rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,
+   rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,source_action_id:String(action.id??ai),is_valid:!deleted,invalidated_at:deleted?new Date().toISOString():null,invalidation_reason:deleted?"movidesk_action_deleted":null,
     collaborator_name:name(person)||name(ticket.owner)||"Não informado",
     sector:name(sector)||name(ticket.ownerTeam)||"Sem setor",
     activity:name(activity)||"Geral",appointment_date:day,duration_minutes:d,
@@ -148,7 +149,7 @@ Deno.serve(async (req:Request)=>{
    let saved=0,pointCount=0;
    for(const item of items){
     const id=String(item.id??"");if(!/^\d+$/.test(id))throw Error("ID inválido na listagem");
-    const detail=await md({id});
+    const detail=await md({id,includeDeletedItems:"true"});
     if(!detail||String(detail.id??"")!==id)throw Error("Detalhe inválido: "+id);
     pointCount+=await saveTicket(detail);saved++;
    }
