@@ -106,7 +106,7 @@ export function validateReportTemplateManifest(
 
   const sheetNames = excel.sheetNames;
   if (!Array.isArray(sheetNames) || sheetNames.length !== 3 ||
-      sheetNames.some((x) => typeof x !== "string" || !x.trim() || x.length > 31 || /[\\\\/?*:[\\]]/.test(x)) ||
+      sheetNames.some((x) => typeof x !== "string" || !x.trim() || x.length > 31 || x.includes("\\\\") || /[/?*:\\[\\]]/.test(x)) ||
       new Set(sheetNames).size !== sheetNames.length)
     fail("nomes das abas Excel inválidos.");
   const excelTitle = requireRecord(excel.title, "título Excel");
