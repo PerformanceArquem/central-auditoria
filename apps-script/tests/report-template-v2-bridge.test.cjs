@@ -176,10 +176,10 @@ test("PDF executive overview applies v2 colors and font through mocked document 
     appendTable: (rows) => ({
       getCell: (row, col) => ({
         setBackgroundColor: (v) => calls.push(["cell", row, col, "background", v]),
-        setPaddingTop: (v) => { calls.push(["cell", row, col, "paddingTop", v]); return this; },
-        setPaddingBottom: (v) => { calls.push(["cell", row, col, "paddingBottom", v]); return this; },
-        setPaddingLeft: (v) => { calls.push(["cell", row, col, "paddingLeft", v]); return this; },
-        setPaddingRight: (v) => { calls.push(["cell", row, col, "paddingRight", v]); return this; },
+        setPaddingTop(v) { calls.push(["cell", row, col, "paddingTop", v]); return this; },
+        setPaddingBottom(v) { calls.push(["cell", row, col, "paddingBottom", v]); return this; },
+        setPaddingLeft(v) { calls.push(["cell", row, col, "paddingLeft", v]); return this; },
+        setPaddingRight(v) { calls.push(["cell", row, col, "paddingRight", v]); return this; },
         setAttributes: (v) => calls.push(["cell", row, col, "attributes", v]),
         editAsText: () => chain("cell-" + row + "-" + col),
         setVerticalAlignment: (v) => calls.push(["cell", row, col, "vertical", v])
@@ -275,9 +275,9 @@ test("Excel executive dashboard applies v2 fills and font through mocked spreads
   });
 
   assert.ok(calls.some((x) => x[0] === "A1:H1" && x[1] === "setBackground" && x[2] === "#17365D"));
-  assert.ok(calls.some((x) => x[0] === "A2:H2" && x[1] === "setBackground" && x[2] === "#4472C4"));
+  assert.ok(calls.some((x) => x[0] === "A2:H2" && x[1] === "setBackground" && x[2] === "#17365D"));
   assert.ok(calls.some((x) => x[0] === "A1:H40" && x[1] === "setFontFamily" && x[2] === "Arial"));
-  assert.ok(calls.some((x) => x[0] === "A9:H9" && x[1] === "setBackground" && x[2] === "#17365D"));
+  assert.ok(calls.some((x) => x[0] === "A9:H9" && x[1] === "setBackground" && x[2] === "#4472C4"));
 });
 
 
@@ -314,7 +314,8 @@ test("workbook v2 styling preserves the executive dashboard and styles detail ta
       brand: { colors: { background: "#FFFFFF" } },
       pdf: { backgroundColor: "#FFFFFF", alternateRowColor: "#F0F4FA" },
       excel: { headerFill: "#4472C4", alternateRowFill: "#F0F4FA",
-        bodyFontColor: "#173453", fontFamily: "Arial" }
+        bodyFontColor: "#173453", fontFamily: "Arial",
+        tables: { headerFill: "#4472C4", headerFontColor: "#FFFFFF", alternatingRows: true, freezeHeader: true, autoFilter: true } }
     }
   };
 
@@ -373,7 +374,8 @@ test("PDF and Excel row stripes remain visible with the real white manifest back
   vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
   vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
   const packet = { templateTokensV2: {
-    pdf: { backgroundColor: "#FFFFFF", headingColor: "#4472C4", alternateRowColor: "#F0F4FA", bodyColor: "#173453" },
+    pdf: { backgroundColor: "#FFFFFF", headingColor: "#4472C4", alternateRowColor: "#F0F4FA", bodyColor: "#173453",
+      tables: { headerFill: "#4472C4", headerText: "#FFFFFF", alternateRows: true, grid: "#D9E2EC" } },
     excel: { headerFill: "#4472C4", alternateRowFill: "#F0F4FA",
       bodyFontColor: "#173453", fontFamily: "Arial" }
   }};
