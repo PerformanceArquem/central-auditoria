@@ -33,7 +33,7 @@ async function snapshot(){
  const queue=[...ids];for(let off=0;off<queue.length;off+=3){
   const details=await Promise.all(queue.slice(off,off+3).map(async id=>{const t=await md({id:String(id),includeDeletedItems:'true'});if(String(t.id)!==id)throw Error('Detalhe Movidesk inconsistente');return t;}));all.push(...details);
  }
- const scorable=all.filter(isScorableMovideskTicket);const classified=scorable.map(t=>classify(t,reference.getTime()));const items=classified.filter((item):item is NonNullable<typeof item>=>item!==null).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
+ const scorable=all.filter(isScorableMovideskTicket);const classified=scorable.map(t=>classify(t,reference.getTime()));const items=classified.filter((item):item is NonNullable<typeof item>=>item!=null).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:config.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(reference);
  const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API — estado e históricos consultados nesta execução',candidates:scorable.length,excludedDeleted:all.length-scorable.length,metrics:summarize(items),items};
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(report))))].map(x=>x.toString(16).padStart(2,'0')).join('');
