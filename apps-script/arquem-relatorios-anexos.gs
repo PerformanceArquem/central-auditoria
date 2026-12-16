@@ -333,9 +333,14 @@ function arquemExecSanearPacote_(value) {
 }
 function arquemPrepararPacoteKeila_(packet) {
   if(!packet || !packet.productionFlow) throw new Error('Fluxo da Keila ausente');
-  const entered=Number(packet.productionFlow.entered), exited=Number(packet.productionFlow.exited);
-  if(!Number.isSafeInteger(entered)||entered<0||!Number.isSafeInteger(exited)||exited<0)
-    throw new Error('Totais de entradas/saídas inválidos');
+  const count=function(value){
+    if(value===null||value===undefined||String(value).trim()==='')return null;
+    const n=Number(value);
+    return Number.isSafeInteger(n)&&n>=0?n:null;
+  };
+  const entered=count(packet.productionFlow.entered), exited=count(packet.productionFlow.exited);
+  if(entered===null||exited===null)
+    throw new Error('Totais de entradas/saídas ausentes ou inválidos');
   const safe=Object.assign({},packet);
   safe.productionFlow={entered,exited};
   safe.metrics={entered,exited};
