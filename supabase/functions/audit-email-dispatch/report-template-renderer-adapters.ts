@@ -6,12 +6,14 @@ export type ReportRendererAdapters = {
     headingColor: string;
     bodyColor: string;
     backgroundColor: string;
+    alternateRowColor: string;
     fontFamily: string;
     spacingUnit: number;
   };
   excel: {
     titleFill: string;
     headerFill: string;
+    alternateRowFill: string;
     accentFill: string;
     bodyFontColor: string;
     fontFamily: string;
