@@ -724,20 +724,29 @@ function arquemAddExecutivePdfOverview_(body,p) {
   const cardCfg=v2?v2.pdf.layout.indicatorCards:{columns:4,gap:8,accentTopBorder:true};
   // Google Docs não oferece raio de borda em células de tabela; borderRadius é
   // validado e preservado no contrato, com fallback visual quadrado no PDF.
-  const cardRows=[cards.map(()=>''),cards.map(x=>x[0]),cards.map(x=>x[1])];
+  const cardColumns=String(cardCfg.layout||'horizontal')==='vertical'?1:
+    Math.max(1,Math.min(cards.length,Number(cardCfg.columns)||4));
+  const cardRows=[];
+  for(let start=0;start<cards.length;start+=cardColumns){
+    const group=cards.slice(start,start+cardColumns);
+    cardRows.push(group.map(()=>''),group.map(x=>x[0]),group.map(x=>x[1]));
+  }
   const table=body.appendTable(cardRows);
-  for(let col=0;col<cards.length;col++){
-    const accent=table.getCell(0,col),label=table.getCell(1,col),value=table.getCell(2,col);
-    accent.setBackgroundColor(cardCfg.accentTopBorder?(v2?v2.brand.colors.accent:teal):navy);
-    accent.setPaddingTop(2).setPaddingBottom(2);
-    label.setBackgroundColor(navy);value.setBackgroundColor(pale);
-    [label,value].forEach(cell=>cell.setPaddingTop(cardCfg.gap).setPaddingBottom(cardCfg.gap)
-      .setPaddingLeft(Math.max(2,cardCfg.gap/2)).setPaddingRight(Math.max(2,cardCfg.gap/2))
-      .setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER));
-    label.editAsText().setFontSize(8).setBold(true)
-      .setForegroundColor(v2?v2.pdf.layout.tables.headerText:'#FFFFFF');
-    value.editAsText().setFontSize(15).setBold(true).setForegroundColor(blue);
-    if(v2){label.editAsText().setFontFamily(v2.pdf.fontFamily);value.editAsText().setFontFamily(v2.pdf.fontFamily);}
+  for(let start=0;start<cards.length;start+=cardColumns){
+    const group=cards.slice(start,start+cardColumns),baseRow=(start/cardColumns)*3;
+    for(let col=0;col<group.length;col++){
+      const accent=table.getCell(baseRow,col),label=table.getCell(baseRow+1,col),value=table.getCell(baseRow+2,col);
+      accent.setBackgroundColor(cardCfg.accentTopBorder?(v2?v2.brand.colors.accent:teal):navy);
+      accent.setPaddingTop(2).setPaddingBottom(2);
+      label.setBackgroundColor(navy);value.setBackgroundColor(pale);
+      [label,value].forEach(cell=>cell.setPaddingTop(cardCfg.gap).setPaddingBottom(cardCfg.gap)
+        .setPaddingLeft(Math.max(2,cardCfg.gap/2)).setPaddingRight(Math.max(2,cardCfg.gap/2))
+        .setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER));
+      label.editAsText().setFontSize(8).setBold(true)
+        .setForegroundColor(v2?v2.pdf.layout.tables.headerText:'#FFFFFF');
+      value.editAsText().setFontSize(15).setBold(true).setForegroundColor(blue);
+      if(v2){label.editAsText().setFontFamily(v2.pdf.fontFamily);value.editAsText().setFontFamily(v2.pdf.fontFamily);}
+    }
   }
   body.appendParagraph('');
   if(p.partial||p.historicalIncomplete){
@@ -806,24 +815,29 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   sh.getRange('A3:H3').setBackground(pale).setFontColor(blue).setFontSize(10)
     .setHorizontalAlignment('center');
   const cards=arquemMetricasExecutivas_(p);
+  const configuredColumns=v2?Number(v2.excel.indicatorCards.columns)||4:4;
+  const cardColumns=Math.max(1,Math.min(4,configuredColumns));
+  const cardSpan=Math.max(1,Math.floor(8/cardColumns));
   cards.forEach((card,i)=>{
-    const col=1+i*2;
-    sh.getRange(5,col,1,2).merge().setValue(card[0]);
-    sh.getRange(6,col,2,2).merge().setValue(card[1]);
-    sh.getRange(5,col,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold')
+    const group=Math.floor(i/cardColumns),slot=i%cardColumns;
+    const col=1+slot*cardSpan,rowBase=5+group*3;
+    sh.getRange(rowBase,col,1,cardSpan).merge().setValue(card[0]);
+    sh.getRange(rowBase+1,col,2,cardSpan).merge().setValue(card[1]);
+    sh.getRange(rowBase,col,1,cardSpan).setBackground(teal).setFontColor(white).setFontWeight('bold')
       .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-    sh.getRange(6,col,2,2).setBackground(pale).setFontColor(blue).setFontWeight('bold')
+    sh.getRange(rowBase+1,col,2,cardSpan).setBackground(pale).setFontColor(blue).setFontWeight('bold')
       .setFontSize(18).setHorizontalAlignment('center').setVerticalAlignment('middle');
   });
-  sh.setRowHeights(5,1,28);sh.setRowHeights(6,2,26);
-  sh.getRange('A9:H9').merge().setValue('INDICADORES E DISTRIBUIÇÃO');
-  sh.getRange('A9:H9').setBackground(blue).setFontColor(sectionFont).setFontWeight('bold');
+  const cardBottom=5+Math.ceil(cards.length/cardColumns)*3-1;
+  const distributionHeaderRow=cardBottom+2,distributionTableStart=distributionHeaderRow+2;
+  sh.getRange(distributionHeaderRow,1,1,8).merge().setValue('INDICADORES E DISTRIBUIÇÃO');
+  sh.getRange(distributionHeaderRow,1,1,8).setBackground(blue).setFontColor(sectionFont).setFontWeight('bold');
   const distribution=arquemExecDistribution_(p);
   const rows=distribution.rows;
   if(rows.length){
-    sh.getRange(11,1,rows.length,2).setValues(rows);
-    if(v2 && rows.length>1) sh.getRange(12,1,rows.length-1,2).setFontColor(v2.excel.bodyFontColor);
-    sh.getRange(11,1,1,2).setBackground(v2?v2.excel.layout.tables.headerFill:teal)
+    sh.getRange(distributionTableStart,1,rows.length,2).setValues(rows);
+    if(v2 && rows.length>1) sh.getRange(distributionTableStart+1,1,rows.length-1,2).setFontColor(v2.excel.bodyFontColor);
+    sh.getRange(distributionTableStart,1,1,2).setBackground(v2?v2.excel.layout.tables.headerFill:teal)
       .setFontColor(v2?v2.excel.layout.tables.headerFontColor:white).setFontWeight('bold');
     if(rows.length>1){
       const isFlow=distribution.kind==='flow';
@@ -833,7 +847,8 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
         (preferred==='column'?Charts.ChartType.COLUMN:Charts.ChartType.PIE));
       const showLegend=!!(v2&&v2.excel.layout.charts.showLegend);
       const chart=sh.newChart().setChartType(chartType)
-        .addRange(sh.getRange(11,1,rows.length,2)).setPosition(11,4,0,0)
+        .addRange(sh.getRange(distributionTableStart,1,rows.length,2))
+        .setPosition(distributionTableStart,4,0,0)
         .setOption('title',distribution.title)
         .setOption('legend',showLegend?{position:'right'}:{position:'none'})
         .setOption('height',300).setOption('width',620)
@@ -844,7 +859,9 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     }
   }
   // Reserva espaço abaixo do gráfico do painel antes das seções de risco/ação.
-  let row=rows.length>1?27:15;
+  let row=rows.length>1?
+    Math.max(distributionTableStart+rows.length+13,distributionHeaderRow+6):
+    distributionHeaderRow+6;
   if(p.riskMatrix && Array.isArray(p.riskMatrix) && p.riskMatrix.length){
     sh.getRange(row,1,1,8).merge().setValue('MATRIZ DE RISCOS');
     sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
@@ -863,11 +880,11 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   }
   if(v2) {
     sh.getRange('A1:H40').setFontFamily(v2.excel.fontFamily);
-    const cardColumns=Math.max(1,Math.min(4,Number(v2.excel.indicatorCards.columns)||4));
     for(let i=0;i<cards.length;i++){
-      const col=1+i*2;
-      sh.getRange(5,col,1,2).setBackground(v2.excel.indicatorCards.accent);
-      sh.getRange(6,col,2,2).setBackground(v2.excel.indicatorCards.fill);
+      const group=Math.floor(i/cardColumns),slot=i%cardColumns;
+      const col=1+slot*cardSpan,rowBase=5+group*3;
+      sh.getRange(rowBase,col,1,cardSpan).setBackground(v2.excel.indicatorCards.accent);
+      sh.getRange(rowBase+1,col,2,cardSpan).setBackground(v2.excel.indicatorCards.fill);
     }
   }
   sh.getRange('A1:H40').setVerticalAlignment('middle').setWrap(true);
@@ -1072,12 +1089,24 @@ function arquemExecXlsx_(p, keep) {
   if(!p.productionFlow)first.getRange('B4').setNumberFormat('[h]:mm:ss');
   const dataName=v2&&v2.excel.layout.sheetNames[2]?v2.excel.layout.sheetNames[2]:'Dados';
   if(!ss.getSheetByName(dataName)){
-    const dataSheet=arquemExecCreateSheet_(ss,dataName,['Informação','Descrição'],[
+    const m=p.metrics||{};
+    const dataRows=[
       ['Relatório',String(p.title||'Relatório Executivo')],
       ['Período',String(p.from||'')+' a '+String(p.to||'')],
       ['Escopo',p.productionFlow?'Entradas e saídas agregadas da Produção':'Indicadores e detalhamento conforme permissões do relatório'],
       ['Origem','Dados fornecidos pela Central de Auditoria']
-    ]);
+    ];
+    if(p.productionFlow){
+      dataRows.push(['Entradas',Number(p.productionFlow.entered)||0]);
+      dataRows.push(['Saídas',Number(p.productionFlow.exited)||0]);
+      dataRows.push(['Saldo', (Number(p.productionFlow.entered)||0)-(Number(p.productionFlow.exited)||0)]);
+    }else{
+      dataRows.push(['Minutos apontados',Number(m.minutes)||0]);
+      dataRows.push(['Apontamentos',Number(m.appointments)||0]);
+      dataRows.push(['Chamados trabalhados',Number(m.tickets)||0]);
+      dataRows.push(['Colaboradores',Array.isArray(p.collaborators)?p.collaborators.length:0]);
+    }
+    const dataSheet=arquemExecCreateSheet_(ss,dataName,['Informação','Descrição'],dataRows);
     dataSheet.setTabColor(v2?v2.excel.accentFill:'#08A6B8');
   }
   if(p.productionFlow){
