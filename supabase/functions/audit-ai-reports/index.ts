@@ -62,12 +62,13 @@ async function report(input:any,base:string,key:string){
  const tickets=await ticketMap(ticketIds,base,key);
  const holidays=await rest('audit_email_holidays?select=holiday_date&holiday_date=gte.'+from+'&holiday_date=lte.'+to+'&affects_delivery=eq.true',key,base);
  const holidaySet=new Set((holidays||[]).map((x:any)=>x.holiday_date));
- const rows=appointments.map(a=>({...a,ticket_id:String(a.ticket_id||''),client:clientName(tickets.get(String(a.ticket_id))),duration_minutes:Math.max(0,Number(a.duration_minutes)||0)}))
+ const notDeleted=appointments.filter(a=>tickets.get(String(a.ticket_id||''))?.isDeleted!==true);
+ const rows=notDeleted.map(a=>({...a,ticket_id:String(a.ticket_id||''),client:clientName(tickets.get(String(a.ticket_id))),duration_minutes:Math.max(0,Number(a.duration_minutes)||0)}))
   .filter(x=>x.duration_minutes>0&&(!filters.sector||fold(x.sector).includes(fold(filters.sector)))&&(!filters.collaborator||fold(x.collaborator_name).includes(fold(filters.collaborator)))&&(!filters.client||fold(x.client).includes(fold(filters.client))));
  const working=(d:string)=>{const w=new Date(d+'T12:00:00Z').getUTCDay();return w!==0&&w!==6&&!holidaySet.has(d)};
  const outside=rows.filter(x=>!working(x.appointment_date));
  const sum=(a:any[])=>a.reduce((n,x)=>n+x.duration_minutes,0);
- const summary={metric:'Horas Apontadas (workTime do Movidesk)',periodFrom:from,periodTo:to,filters,records:rows.length,tickets:new Set(rows.map(x=>x.ticket_id)).size,totalHours:Number((sum(rows)/60).toFixed(2)),hoursOutsideBusinessDays:Number((sum(outside)/60).toFixed(2)),entriesOutsideBusinessDays:outside.length,holidayDates:[...holidaySet].sort(),source:'audit_direct_appointments + audit_direct_tickets',coverage:appointments.length,generatedAt:new Date().toISOString()};
+ const summary={metric:'Horas Apontadas (workTime do Movidesk)',periodFrom:from,periodTo:to,filters,records:rows.length,tickets:new Set(rows.map(x=>x.ticket_id)).size,totalHours:Number((sum(rows)/60).toFixed(2)),hoursOutsideBusinessDays:Number((sum(outside)/60).toFixed(2)),entriesOutsideBusinessDays:outside.length,holidayDates:[...holidaySet].sort(),source:'audit_direct_appointments + audit_direct_tickets',coverage:notDeleted.length,excludedDeleted:appointments.length-notDeleted.length,generatedAt:new Date().toISOString()};
  const bySector=rank(rows,'sector'),byCollaborator=rank(rows,'collaborator_name'),byClient=rank(rows,'client'),byActivity=rank(rows,'activity');
  return {summary,bySector,byCollaborator,byClient,byActivity};
 }
