@@ -494,10 +494,10 @@ function arquemExecFormatarHoras_(sheet,columns,totalRows) {
   if(!totalRows)return;
   columns.forEach(col=>sheet.getRange(2,col,totalRows,1).setNumberFormat('[h]:mm:ss'));
 }
-function arquemExecAddHeading_(body, str, style, packet) {
+function arquemExecAddHeading_(body, str, packet) {
   const v2=arquemReportTemplateStylesV2_(packet||{});
   const p=body.appendParagraph(String(str));
-  p.setHeading(style || DocumentApp.ParagraphHeading.HEADING2);
+  p.setHeading(DocumentApp.ParagraphHeading.HEADING2);
   const text=p.editAsText();
   text.setForegroundColor(v2?v2.pdf.headingColor:'#173b65');
   if(v2)text.setFontFamily(v2.pdf.fontFamily);
