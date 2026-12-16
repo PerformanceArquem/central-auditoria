@@ -1,32 +1,9 @@
 import type { ReportTemplateTokens } from "./report-template-tokens.ts";
 
 export type ReportRendererAdapters = {
-  pdf: {
-    titleColor: string;
-    headingColor: string;
-    bodyColor: string;
-    backgroundColor: string;
-    alternateRowColor: string;
-    fontFamily: string;
-    spacingUnit: number;
-  };
-  excel: {
-    titleFill: string;
-    headerFill: string;
-    alternateRowFill: string;
-    accentFill: string;
-    bodyFontColor: string;
-    fontFamily: string;
-  };
-  email: {
-    maxWidth: number;
-    fontFamily: string;
-    textColor: string;
-    backgroundColor: string;
-    primaryColor: string;
-    accentColor: string;
-    spacingUnit: number;
-  };
+  pdf: ReportTemplateTokens["pdf"];
+  excel: ReportTemplateTokens["excel"];
+  email: ReportTemplateTokens["email"];
 };
 
 /**
