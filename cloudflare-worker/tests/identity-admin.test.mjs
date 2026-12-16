@@ -110,6 +110,6 @@ test("histórico é restrito a admin e limita a consulta", async () => {
   const result = await listIdentityEvents(env(db), admin, { limit: 999 });
   assert.equal(result.ok, true);
   assert.equal(result.events.length, 1);
-  assert.match(db.calls[0].sql, /LIMIT \?1/);
+  assert.match(db.prepared[0].sql, /LIMIT \?1/);
   assert.equal(db.prepared[0].args.at(-1), 100);
 });
