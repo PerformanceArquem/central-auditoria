@@ -797,7 +797,7 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   if(v2) sh.getRange('A1:H1').setFontFamily(v2.excel.fontFamily).setFontSize(v2.excel.layout.sectionHeader.fontSize);
   sh.setRowHeight(1,30);
   sh.getRange('A2:H2').merge().setValue(String(p.title||'Relatório Executivo de Auditoria'));
-  sh.getRange('A2:H2').setBackground(blue).setFontColor(titleFont).setFontWeight('bold').setFontSize(18)
+  sh.getRange('A2:H2').setBackground(navy).setFontColor(titleFont).setFontWeight('bold').setFontSize(18)
     .setHorizontalAlignment('center').setVerticalAlignment('middle');
   if(v2) sh.getRange('A2:H2').setFontFamily(v2.excel.fontFamily).setFontSize(v2.excel.layout.title.fontSize);
   sh.setRowHeight(2,42);
@@ -810,9 +810,9 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
     const col=1+i*2;
     sh.getRange(5,col,1,2).merge().setValue(card[0]);
     sh.getRange(6,col,2,2).merge().setValue(card[1]);
-    sh.getRange(5,col,1,2).setBackground(navy).setFontColor(sectionFont).setFontWeight('bold')
+    sh.getRange(5,col,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold')
       .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
-    sh.getRange(6,col,2,2).setBackground(i%2?teal:blue).setFontColor(white).setFontWeight('bold')
+    sh.getRange(6,col,2,2).setBackground(pale).setFontColor(blue).setFontWeight('bold')
       .setFontSize(18).setHorizontalAlignment('center').setVerticalAlignment('middle');
   });
   sh.setRowHeights(5,1,28);sh.setRowHeights(6,2,26);
@@ -823,7 +823,8 @@ function arquemAddExecutiveExcelDashboard_(ss,p) {
   if(rows.length){
     sh.getRange(11,1,rows.length,2).setValues(rows);
     if(v2 && rows.length>1) sh.getRange(12,1,rows.length-1,2).setFontColor(v2.excel.bodyFontColor);
-    sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
+    sh.getRange(11,1,1,2).setBackground(v2?v2.excel.layout.tables.headerFill:teal)
+      .setFontColor(v2?v2.excel.layout.tables.headerFontColor:white).setFontWeight('bold');
     if(rows.length>1){
       const isFlow=distribution.kind==='flow';
       const preferred=arquemExecPreferredChartType_(p,isFlow?'doughnut':'column',isFlow);
