@@ -185,7 +185,7 @@ function arquemExecTesteKeilaSemEnvio() {
   if(Object.keys(safePacket.productionFlow).sort().join(',')!=='entered,exited' ||
      JSON.stringify(safePacket).includes('101001') || JSON.stringify(safePacket).includes('Cliente demonstrativo'))
     throw new Error('Keila: pacote ainda contém dados individuais de movimentação.');
-  const attachments=arquemInternalCreateReportAttachments_(packet);
+  const attachments=arquemInternalCreateReportAttachments_(safePacket);
   if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
   const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
   const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
