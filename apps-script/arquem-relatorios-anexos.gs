@@ -509,7 +509,7 @@ function arquemExecEstilizarTabelaPdf_(table, packet) {
   const header=v2?v2.pdf.headingColor:'#173b65';
   const body=v2?v2.pdf.bodyColor:'#263d59';
   const plain=v2?v2.pdf.backgroundColor:'#ffffff';
-  const alternate=v2?v2.brand.colors.background:'#f3f7fc';
+  const alternate=v2?'#FFFFFF':'#f3f7fc';
   const rows=table.getNumRows();
   for(let i=0;i<rows;i++){
     const row=table.getRow(i);
