@@ -978,14 +978,13 @@ function arquemExecSheet_(sh,headers,rows){
 
 /**
  * Monta o resumo executivo HTML para o corpo do e-mail.
- * Recebe o mesmo pacote real usado na geração de PDF/XLSX.
- * Links dos anexos são opcionais; os arquivos continuam anexados ao e-mail.
+ * Recebe o pacote estruturado real. O corpo não inclui links ou anexos.
  */
 function arquemEmailHtmlExecutivo_(packet, links) {
   let p=arquemExecSanearPacote_(packet||{});
   // O corpo do e-mail deve respeitar a mesma restrição do PDF/XLSX da Keila.
   if(p.productionFlow) p=arquemPrepararPacoteKeila_(p);
-  const l=links||{};
+  const l={};
   const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8';
   const esc=function(v){
     return String(v===null||v===undefined?'':v).replace(/&/g,'&amp;')
@@ -1033,16 +1032,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
     highlights.map(x=>'<li style="padding:3px 0">'+x+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
-  const safeUrl=function(value){
-    const raw=String(value||'').trim();
-    return /^https:\/\/[^\s"'<>]+$/i.test(raw)?esc(raw):'';
-  };
   const actions=[];
-  const pdfUrl=safeUrl(l.pdfUrl),xlsxUrl=safeUrl(l.xlsxUrl);
-  if(pdfUrl)actions.push('<a href="'+pdfUrl+'" style="display:inline-block;background:'+blue+
-    ';color:#fff;text-decoration:none;padding:11px 16px;border-radius:4px;margin:4px">Abrir PDF</a>');
-  if(xlsxUrl)actions.push('<a href="'+xlsxUrl+'" style="display:inline-block;background:'+teal+
-    ';color:#fff;text-decoration:none;padding:11px 16px;border-radius:4px;margin:4px">Abrir Excel</a>');
   const caveat=(p.partial||p.historicalIncomplete)?
     '<p style="background:#FFF4D6;color:#805B00;padding:10px"><b>Atenção:</b> existem limitações de cobertura ou sincronização no período.</p>':'';
   return '<!doctype html><html><body style="margin:0;padding:20px;background:#F3F6FA">'+
