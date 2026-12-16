@@ -1044,7 +1044,9 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   await assertEmailDeliveryEnabled(db);
   if (!isEmail(email)) throw new Error('Endereco de e-mail invalido');
   if (!E('GMAIL_MAIL_SECRET')) throw new Error('GMAIL_MAIL_SECRET nao configurado');
-  if(reportData){
+  // Keila's Production flow is strictly aggregate: do not append the generic
+  // sector/month/week comparisons to its two-metric email or attachment packet.
+  if(reportData && !reportData.productionFlow){
     const current=(await recipientList()).find(r=>String(r.id)===String(reportData!.recipientId||''));
     if(!current)throw Error('Destinatário atual indisponível para os comparativos.');
     const comparisonRecipient=reportData.productionFlow&&Array.isArray(current.production_flow_collaborators)&&current.production_flow_collaborators.length
