@@ -7,8 +7,14 @@ export function canReceiveCsat(rec:R){
  };
  return targets[String(rec.id)]!==undefined&&targets[String(rec.id)]===String(rec.email||'').trim().toLowerCase();
 }
-export function reportIdentity(rec:R){
+const KEILA_REPORT_RECIPIENT_ID='a5329710-dd63-4bfd-bbd3-dc23e0efc8f0';
+const isProductionSector=(value:unknown)=>['producao','producao - cpo'].includes(String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase());
+const reportSectors=(rec:R,includeProduction=false)=>{
  const sectors=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector]).map((v:unknown)=>String(v||'').trim()).filter(Boolean);
+ return String(rec.id||'')===KEILA_REPORT_RECIPIENT_ID&&!includeProduction?sectors.filter((s:string)=>!isProductionSector(s)):sectors;
+};
+export function reportIdentity(rec:R){
+ const sectors=reportSectors(rec);
  const people=Array.isArray(rec.collaborator_names)&&rec.collaborator_names.length?rec.collaborator_names:rec.collaborator_name?[rec.collaborator_name]:[];
  const individual=rec.scope!=='management'&&people.length===1;
  if(individual)return {title:String(rec.collaborator_name||people[0]),hierarchy:[] as string[],kind:'Relatório individual'};
@@ -20,7 +26,7 @@ export function reportIdentity(rec:R){
 }
 export function reportSubject(rec:R,kind:string,from:string,to:string,options:{prefix?:string;sector?:string;detail?:string}={}){
  const director=String(rec.id)==='1b8168c6-bec0-4f6d-a3f9-feaec63ed147'&&String(rec.email||'').trim().toLowerCase()==='canestraro@arquem.com.br';
- const sectors=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector]).map((v:unknown)=>String(v||'').replace(/[\r\n\t]/g,' ').trim()).filter(Boolean);
+ const sectors=reportSectors(rec,Boolean(options.sector)).map((v:string)=>v.replace(/[\r\n\t]/g,' ').trim()).filter(Boolean);
  const sector=options.sector||(director?'ARQUEM':sectors.join(' / ')||'Gestão');
  const labels:Record<string,string>={daily:'Diário',weekly:'Semanal',monthly:'Mensal',annual:'Anual'};
  const date=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):String(s).replace(/[\r\n]/g,'');
