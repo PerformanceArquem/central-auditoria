@@ -69,26 +69,27 @@ test("the existing PDF, Excel and email renderers consume optional v2 style adap
 test("existing doPost preserves authentication and delegates capabilities and attachments to the V2 module", () => {
   const doPostStart = mainSource.indexOf("function doPost(e)");
   const capabilitiesStart = mainSource.indexOf("function arquemCapacidadesAnexos_()");
-  const capabilitiesEnd = mainSource.indexOf("\\n}", capabilitiesStart);
+  const capabilitiesEnd = mainSource.indexOf("\n}", capabilitiesStart);
   assert.ok(doPostStart >= 0 && capabilitiesStart > doPostStart);
-  const doPost = mainSource.slice(doPostStart, mainSource.indexOf("\\nfunction ", doPostStart + 10));
+  const doPostEnd = mainSource.indexOf("\nfunction ", doPostStart + 10);
+  const doPost = mainSource.slice(doPostStart, doPostEnd < 0 ? mainSource.length : doPostEnd);
   const capabilities = mainSource.slice(capabilitiesStart, capabilitiesEnd);
   const factoryStart = rendererSource.indexOf("const arquemInternalCreateReportAttachments_");
-  const factoryEnd = rendererSource.indexOf("\\n\\n/**", factoryStart);
-  const factory = rendererSource.slice(factoryStart, factoryEnd);
+  const factoryEnd = rendererSource.indexOf("\n\n/**", factoryStart);
+  const factory = rendererSource.slice(factoryStart, factoryEnd < 0 ? rendererSource.length : factoryEnd);
 
-  assert.match(doPost, /getProperty\\('MAIL_SECRET'\\)/);
-  assert.match(doPost, /dados\\.token !== segredo/);
-  assert.match(doPost, /dados\\.action === 'capabilities'/);
-  assert.match(doPost, /arquemCapacidadesAnexos_\\(\\)/);
-  assert.match(doPost, /arquemInternalCreateReportAttachments_\\(dados\\.reportData\\)/);
-  assert.match(doPost, /anexos\\.length !== 2/);
+  assert.match(doPost, /getProperty\('MAIL_SECRET'\)/);
+  assert.match(doPost, /dados\.token !== segredo/);
+  assert.match(doPost, /dados\.action === 'capabilities'/);
+  assert.match(doPost, /arquemCapacidadesAnexos_\(\)/);
+  assert.match(doPost, /arquemInternalCreateReportAttachments_\(dados\.reportData\)/);
+  assert.match(doPost, /anexos\.length !== 2/);
   assert.match(capabilities, /typeof arquemExecCapacidadesAnexos_ === 'function'/);
-  assert.match(capabilities, /return arquemExecCapacidadesAnexos_\\(\\)/);
-  assert.match(factory, /arquemExecPdf_\\(packet, keep\\)/);
-  assert.match(factory, /arquemExecXlsx_\\(packet, keep\\)/);
-  assert.match(factory, /finally\\s*\\{[\\s\\S]*setTrashed\\(true\\)/);
-  assert.doesNotMatch(doPost, /MailApp\\.sendEmail[\\s\\S]*before/);
+  assert.match(capabilities, /return arquemExecCapacidadesAnexos_\(\)/);
+  assert.match(factory, /arquemExecPdf_\(packet, keep\)/);
+  assert.match(factory, /arquemExecXlsx_\(packet, keep\)/);
+  assert.match(factory, /finally\s*\{[\s\S]*setTrashed\(true\)/);
+  assert.doesNotMatch(doPost, /MailApp\.sendEmail[\s\S]*before/);
 });
 
 test("Apps Script renderer source parses as valid JavaScript without executing Google APIs", () => {
