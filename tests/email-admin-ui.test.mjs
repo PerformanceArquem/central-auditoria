@@ -120,3 +120,13 @@ test('monitoramento de e-mails tem acesso visível, datas e somente status de ab
  assert.doesNotMatch(html,/<th>Confirmado em<\/th>/);
  assert.match(source,/x\.first_opened_at\?'Abertura detectada':'Sem abertura detectada'/);
 });
+
+test('prévia oficial exibe o HTML executivo completo em iframe isolado',()=>{
+ const source=extract('emailAdminIntegratedScript');
+ assert.doesNotThrow(()=>new Function(source));
+ assert.match(source,/typeof data\.html!=='string'/);
+ assert.match(source,/frame\.setAttribute\('sandbox','allow-popups allow-popups-to-escape-sandbox'\)/);
+ assert.match(source,/frame\.srcdoc=data\.html/);
+ assert.match(source,/area\.replaceChildren\(frame\)/);
+ assert.match(source,/Prévia completa do relatório executivo HTML/);
+});
