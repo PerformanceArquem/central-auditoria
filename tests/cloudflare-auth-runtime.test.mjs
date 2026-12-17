@@ -109,9 +109,10 @@ test("token expirado é tratado como sessão expirada", async () => {
   } finally { mock.restoreAll(); }
 });
 
-test("rota ainda não portada não cai nos assets", async () => {
+test("rota Ticket Manager portada valida ação obrigatória", async () => {
   const response = await routeApi(new Request("https://hml.test/api/ticket-manager"), env, "/api/ticket-manager");
-  assert.equal(response.status, 501);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Ação não reconhecida/);
 });
 
 test("valida formato de URL e chave pública", () => {
