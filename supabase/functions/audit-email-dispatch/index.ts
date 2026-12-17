@@ -907,6 +907,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
  const data=report.exportData as R;
  const clientNames=new Map(clients.map(x=>[String(x.ticket_id),String(x.client_name||'')]));
  const today=dateBR();
+ const ticketMetrics=(tickets.metrics&&typeof tickets.metrics==='object'?tickets.metrics:{}) as R;
  const rankedTickets=(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]).slice()
    .sort((a,b)=>{
      const aOverdue=!!a.sla&&!a.slaPaused&&String(a.sla)<today;
@@ -933,9 +934,9 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
      risk:x.sla&&!x.slaPaused&&x.sla<today?'SLA vencido':(Number(x.ageDays)>=7?'Sem ação há 7+ dias':'Em acompanhamento')
    })),
    riskMatrix:[
-     ...(Number(tickets.metrics?.overdue)>0?[{risk:'Chamados com SLA vencido',level:'Crítico',count:Number(tickets.metrics.overdue),basis:'SLA de solução vencido e não pausado'}]:[]),
-     ...(Number(tickets.metrics?.stalled)>0?[{risk:'Chamados sem ação há 7 dias ou mais',level:'Alto',count:Number(tickets.metrics.stalled),basis:'Última ação registrada há pelo menos 7 dias'}]:[]),
-     ...(Number(tickets.metrics?.withoutSla)>0?[{risk:'Chamados sem SLA informado',level:'Moderado',count:Number(tickets.metrics.withoutSla),basis:'Data de SLA ausente na fonte importada'}]:[])
+     ...(Number(ticketMetrics.overdue)>0?[{risk:'Chamados com SLA vencido',level:'Crítico',count:Number(ticketMetrics.overdue),basis:'SLA de solução vencido e não pausado'}]:[]),
+     ...(Number(ticketMetrics.stalled)>0?[{risk:'Chamados sem ação há 7 dias ou mais',level:'Alto',count:Number(ticketMetrics.stalled),basis:'Última ação registrada há pelo menos 7 dias'}]:[]),
+     ...(Number(ticketMetrics.withoutSla)>0?[{risk:'Chamados sem SLA informado',level:'Moderado',count:Number(ticketMetrics.withoutSla),basis:'Data de SLA ausente na fonte importada'}]:[])
    ],
    actionPlan:[
      ...(Number(tickets.metrics?.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',priority:'Crítica',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.overdue)}]:[]),
@@ -1696,7 +1697,7 @@ async function dispatch(payload:R = {}) {
     try {
       const exists = await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}&select=dispatch_key,status&limit=1`);
       if (exists.length) { results.push({ recipientId: id, kind: t.kind, skipped: 'Ja registrado; revisar status antes de retentar' }); continue; }
-      // Conteudo pronto evita recalcular HTML e dados dos anexos as 9h.
+      // Conteúdo preparado evita recalcular o HTML executivo às 9h.
       // O snapshot so pode ser usado se a conciliacao ainda estiver valida.
       if(handled>=MAX_DISPATCH_BATCH)break;
       const prepared=await cachedReport(t);
