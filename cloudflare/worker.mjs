@@ -700,7 +700,7 @@ async function auditProductionMetrics(request, env) {
       const all = [];
       for (let offset=0; offset<20000; offset+=1000) {
         const url = new URL(config.url + "/rest/v1/" + table);
-        url.search = new URLSearchParams({ select: columns, order: table === "audit_direct_tickets" ? "ticket_id.asc" : "appointment_key.asc", limit:"1000", offset:String(offset), ...filters });
+        url.search = new URLSearchParams({ select: columns, order: table === "audit_direct_tickets" ? "ticket_id.asc" : table === "audit_direct_appointments" ? "appointment_key.asc" : "job_name.asc", limit:"1000", offset:String(offset), ...filters });
         const response = await fetch(url,{headers,signal,redirect:"error"});
         if (!response.ok) {
           console.warn("[audit-production-metrics]",JSON.stringify({table,status:response.status}));
