@@ -501,6 +501,30 @@ async function auditProductionTriage(request, env) {
       if (!Array.isArray(batch)) return json(502, { ok: false, error: "Resposta inválida da triagem" });
       rows.push(...batch);
       if (batch.length < 500) {
+        // Exclusões explícitas são uma regra de negócio independente do sinal payload.isDeleted.
+        // Consultar em blocos pequenos evita URLs extensas e falha fechada se a lista não puder ser validada.
+        const candidateIds = [...new Set(rows.map(ticket => String(ticket?.ticket_id || ticket?.payload?.id || "").trim()).filter(id => /^\\d{1,12}$/.test(id)))];
+        const explicitlyExcludedIds = new Set();
+        for (let index = 0; index < candidateIds.length; index += 150) {
+          const chunk = candidateIds.slice(index, index + 150);
+          const exclusionsUrl = new URL(config.url + "/rest/v1/audit_reporting_excluded_ticket_ids");
+          exclusionsUrl.search = new URLSearchParams({
+            select: "ticket_id",
+            ticket_id: "in.(" + chunk.join(",") + ")",
+            limit: String(chunk.length)
+          });
+          const exclusionsResponse = await fetch(exclusionsUrl, { headers, signal, redirect: "error" });
+          if (!exclusionsResponse.ok) {
+            console.warn("[audit-production-triage]", JSON.stringify({ stage: "explicit_exclusions_query", upstreamStatus: exclusionsResponse.status }));
+            return json(503, { ok: false, error: "Não foi possível validar as exclusões explícitas da triagem" });
+          }
+          const exclusions = await exclusionsResponse.json();
+          if (!Array.isArray(exclusions)) return json(502, { ok: false, error: "Resposta inválida na lista de exclusões da triagem" });
+          for (const exclusion of exclusions) {
+            const id = String(exclusion?.ticket_id || "").trim();
+            if (id) explicitlyExcludedIds.add(id);
+          }
+        }
         const items = [];
         for (const ticket of rows) {
           const payload = ticket.payload || {};
@@ -509,7 +533,8 @@ async function auditProductionTriage(request, env) {
           if (!type || norm(payload.ownerTeam) !== "inteligencia" || norm(payload.serviceFirstLevel) !== "triagem") continue;
           const status = norm(payload.status);
           const baseStatus = norm(payload.baseStatus);
-          if (ticket.closed_at_source || payload.isDeleted === true ||
+          const ticketId = String(ticket.ticket_id || payload.id || "").trim();
+          if (ticket.closed_at_source || payload.isDeleted === true || explicitlyExcludedIds.has(ticketId) ||
               /^(closed|resolved|canceled|cancelled)$/.test(baseStatus) ||
               /fechad|cancelad|concluid|resolvid|encerrad|finalizad/.test(status)) continue;
           const histories = Array.isArray(payload.ownerHistories) ? payload.ownerHistories : [];
