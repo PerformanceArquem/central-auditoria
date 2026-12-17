@@ -16,9 +16,11 @@ test('painel de destinatários compila e registra o evento de clique',()=>{
  assert.match(html,/id="emailAdminOpen"/);
  assert.match(html,/id="emailAdminPanel"/);
 });
-test('a prévia administrativa mantém seção de auditoria fora da alternativa condicional',()=>{
+test('a prévia administrativa usa o HTML executivo completo retornado pelo servidor',()=>{
  const source=extract('emailAdminIntegratedScript');
- assert.match(source,/\)\+forecastSection;/);
+ assert.match(source,/typeof data\.html!=='string'/);
+ assert.match(source,/frame\.srcdoc=data\.html/);
+ assert.match(source,/area\.replaceChildren\(frame\)/);
 });
 test('os scripts essenciais de interface compilam',()=>{
  for(const id of ['reportPreviewScript','executiveReportScript','productionAuditScript']){
