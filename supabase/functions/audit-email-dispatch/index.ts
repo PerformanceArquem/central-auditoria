@@ -1245,7 +1245,14 @@ async function manualOfficial(payload: R) {
   }
   // Teste manual autorizado: nao depende da conclusao da conciliacao historica/recente.
   // Chave exclusiva por tentativa para permitir repetir testes no mesmo periodo.
-  const checkpoint = await state();
+  // A prévia pode ser gerada como parcial quando o checkpoint histórico ainda não existe.
+  // O envio manual real continua exigindo o checkpoint completo e válido.
+  let checkpoint:R;
+  try { checkpoint=await state(); }
+  catch(ex) {
+    if(!previewOnly) throw ex;
+    checkpoint={completed:false,last_error:err(ex)};
+  }
   const coverage = await recentCoverage(from,to);
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
   const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
