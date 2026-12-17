@@ -906,6 +906,13 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
 function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:ReportKind,partial:boolean,historicalIncomplete:boolean,clients:R[],forecastRows:unknown[]=[],quality:R|null=null):R {
  const data=report.exportData as R;
  const clientNames=new Map(clients.map(x=>[String(x.ticket_id),String(x.client_name||'')]));
+ const today=dateBR();
+ const rankedTickets=(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]).slice()
+   .sort((a,b)=>{
+     const aOverdue=!!a.sla&&!a.slaPaused&&String(a.sla)<today;
+     const bOverdue=!!b.sla&&!b.slaPaused&&String(b.sla)<today;
+     return Number(bOverdue)-Number(aOverdue)||Number(b.ageDays||0)-Number(a.ageDays||0);
+   });
  return {
    schema:'arquem-mail-v1',
    visualVersion:'arquem-visual-v1',
@@ -920,7 +927,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
    customers:reportSectionOn(rec,'customers')?(data.customers||[]):[],
    tickets:(Array.isArray(tickets.attachmentTickets)?tickets.attachmentTickets:[])
      .map(x=>({...x,client:clientNames.get(String(x.id))||'Não identificado'})),
-   mainTickets:(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]).slice(0,12).map(x=>({
+   mainTickets:rankedTickets.slice(0,12).map(x=>({
      id:x.id,subject:x.subject,owner:x.owner,sector:x.sector,status:x.status,sla:x.sla,
      lastAction:x.lastAction,ageDays:x.ageDays,url:x.url,
      risk:x.sla&&x.sla<dateBR()?'SLA vencido':(Number(x.ageDays)>=7?'Sem ação há 7+ dias':'Em acompanhamento')
@@ -931,9 +938,9 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
      ...(Number(tickets.metrics?.withoutSla)>0?[{risk:'Chamados sem SLA informado',level:'Moderado',count:Number(tickets.metrics.withoutSla),basis:'Data de SLA ausente na fonte importada'}]:[])
    ],
    actionPlan:[
-     ...(Number(tickets.metrics?.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',owner:'Gestão responsável',dueDate:'Prioridade imediata',count:Number(tickets.metrics.overdue)}]:[]),
-     ...(Number(tickets.metrics?.stalled)>0?[{action:'Validar andamento e próximo passo dos chamados sem ação há 7 dias ou mais',owner:'Gestão responsável',dueDate:'A definir pela gestão',count:Number(tickets.metrics.stalled)}]:[]),
-     ...(Number(tickets.metrics?.withoutSla)>0?[{action:'Completar ou validar a previsão de SLA dos chamados sem data informada',owner:'Gestão responsável',dueDate:'A definir pela gestão',count:Number(tickets.metrics.withoutSla)}]:[])
+     ...(Number(tickets.metrics?.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',priority:'Crítica',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.overdue)}]:[]),
+     ...(Number(tickets.metrics?.stalled)>0?[{action:'Validar andamento e próximo passo dos chamados sem ação há 7 dias ou mais',priority:'Alta',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.stalled)}]:[]),
+     ...(Number(tickets.metrics?.withoutSla)>0?[{action:'Completar ou validar a previsão de SLA dos chamados sem data informada',priority:'Moderada',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.withoutSla)}]:[])
    ],
    recommendations:[
      ...(Number(tickets.metrics?.overdue)>0?['Priorizar a regularização dos chamados com SLA vencido.']:[]),
