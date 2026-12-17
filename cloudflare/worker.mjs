@@ -412,11 +412,39 @@ async function auditForecastVariances(request, env) {
     }
     const records = await response.json();
     if (!Array.isArray(records)) return json(502, { ok: false, error: "Resposta inesperada" });
-    return json(200, {
-      ok: true,
-      source: "supabase-automatic",
-      generatedAt: records[0]?.updated_at || null,
-      items: records.map(row => ({
+    const ids = [...new Set(records.map(row => String(row.ticket_id || "").trim()).filter(id => /^\\d{1,12}$/.test(id)))];
+    const sourceById = new Map();
+    for (let offset = 0; offset < ids.length; offset += 150) {
+      const chunk = ids.slice(offset, offset + 150);
+      const sourceQuery = new URL(config.url + "/rest/v1/audit_direct_tickets");
+      sourceQuery.search = new URLSearchParams({
+        select: "ticket_id,source_synced_at,last_update_source",
+        ticket_id: "in.(" + chunk.join(",") + ")",
+        limit: String(chunk.length)
+      });
+      const sourceResponse = await fetch(sourceQuery, { headers: serviceHeaders, signal, redirect: "error" });
+      if (!sourceResponse.ok) {
+        console.warn("[audit-forecast-variances]", JSON.stringify({ stage: "source_freshness_query", upstreamStatus: sourceResponse.status }));
+        return json(502, { ok: false, error: "Não foi possível validar a atualidade dos dados de origem" });
+      }
+      const sourceRows = await sourceResponse.json();
+      if (!Array.isArray(sourceRows)) return json(502, { ok: false, error: "Resposta inválida na validação de atualidade" });
+      for (const sourceRow of sourceRows) sourceById.set(String(sourceRow.ticket_id), sourceRow);
+    }
+    const now = Date.now();
+    const items = records.map(row => {
+      const sourceRow = sourceById.get(String(row.ticket_id)) || {};
+      const syncedAt = sourceRow.source_synced_at || null;
+      const sourceUpdatedAt = sourceRow.last_update_source || null;
+      const syncedMs = syncedAt ? Date.parse(syncedAt) : NaN;
+      const updatedMs = sourceUpdatedAt ? Date.parse(sourceUpdatedAt) : NaN;
+      const reasons = [];
+      if (!Number.isFinite(syncedMs)) reasons.push("Sincronização de origem não identificada");
+      else if (now - syncedMs > 7 * 86400000) reasons.push("Última sincronização há mais de 7 dias");
+      if (!Number.isFinite(updatedMs)) reasons.push("Atualização na origem não identificada");
+      else if (now - updatedMs > 30 * 86400000) reasons.push("Última atualização na origem há mais de 30 dias");
+      const freshness = reasons.some(reason => reason.includes("não identificada")) ? "indeterminada" : reasons.length ? "defasado" : "recente";
+      return {
         id: String(row.ticket_id),
         subject: String(row.subject || ""),
         client: String(row.client_name || ""),
@@ -427,8 +455,24 @@ async function auditForecastVariances(request, env) {
         percentage: Number(row.variance_percent),
         src: "Histórico Movidesk: " + String(row.evidence || ""),
         confidence: String(row.confidence || "baixa"),
-        evidence: String(row.evidence || "")
-      }))
+        evidence: String(row.evidence || ""),
+        sourceSyncedAt: syncedAt,
+        sourceUpdatedAt,
+        freshness,
+        freshnessReasons: reasons
+      };
+    });
+    return json(200, {
+      ok: true,
+      source: "supabase-automatic",
+      generatedAt: records[0]?.updated_at || null,
+      freshnessPolicy: { recentSyncDays: 7, recentSourceUpdateDays: 30 },
+      freshnessSummary: {
+        recent: items.filter(item => item.freshness === "recente").length,
+        stale: items.filter(item => item.freshness === "defasado").length,
+        indeterminate: items.filter(item => item.freshness === "indeterminada").length
+      },
+      items
     });
   } catch (error) {
     console.warn("[audit-forecast-variances]", JSON.stringify({
