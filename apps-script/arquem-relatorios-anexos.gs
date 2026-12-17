@@ -1060,12 +1060,13 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   const plans=Array.isArray(p.actionPlan)?p.actionPlan.slice(0,10):[];
   const planRows=plans.map(function(x){
     return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.action)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.priority)+'</td>'+
       '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.owner)+'</td>'+
       '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.dueDate)+'</td>'+
       '<td style="padding:8px;border-bottom:1px solid #e8edf5;text-align:center">'+esc(x.count)+'</td></tr>';
   }).join('');
   const actionHtml='<h3 style="color:'+blue+'">Plano de ação</h3>'+
-    (planRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Ação</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Prazo</th><th style="padding:8px">Qtde.</th></tr>'+planRows+'</table>':'<p style="color:#52677D">Não há ações pendentes derivadas dos indicadores disponíveis.</p>');
+    (planRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Ação</th><th align="left" style="padding:8px">Prioridade sugerida</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Prazo</th><th style="padding:8px">Qtde.</th></tr>'+planRows+'</table><p style="font-size:11px;color:#60748c">Plano sugerido a partir dos indicadores; responsável e prazo dependem de validação da gestão.</p>':'<p style="color:#52677D">Não há ações pendentes derivadas dos indicadores disponíveis.</p>');
   const recs=Array.isArray(p.recommendations)?p.recommendations.slice(0,10):[];
   const recommendationHtml='<h3 style="color:'+blue+'">Análise e recomendações</h3>'+
     (recs.length?'<ul style="padding-left:20px">'+recs.map(function(x){return '<li style="padding:3px 0">'+esc(x.text||x)+'</li>';}).join('')+'</ul>':'<p style="color:#52677D">Sem recomendações adicionais geradas pelos indicadores disponíveis.</p>');
