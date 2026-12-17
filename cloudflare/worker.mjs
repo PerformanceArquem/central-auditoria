@@ -131,7 +131,80 @@ async function ticketLookup(request, env) {
   }
 }
 
+async function monitoriaAlerts(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const bearer = /^Bearer ([A-Za-z0-9._-]{1,16000})$/.exec(request.headers.get("Authorization") || "");
+  if (!bearer) return json(401, { ok: false, error: "Autenticação obrigatória" });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!serviceKey) return json(503, { ok: false, error: "Serviço de monitoria não configurado" });
+  const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  const signal = AbortSignal.timeout(12000);
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: serviceKey, Authorization: "Bearer " + bearer[1] },
+      signal, redirect: "follow"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sessão inválida" });
+    const user = await auth.json();
+    if (!user?.id || !/^[0-9a-f-]{36}$/i.test(String(user.id))) return json(401, { ok: false, error: "Usuário inválido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+    if (!acl.ok) return json(503, { ok: false, error: "Falha ao validar permissão" });
+    const profiles = await acl.json();
+    const active = Array.isArray(profiles) ? profiles.filter(row => row.is_active === true) : [];
+    if (!active.length) return json(403, { ok: false, error: "Acesso não autorizado" });
+    const admin = active.some(row => String(row.role).toLowerCase() === "admin");
+    const alertsUrl = new URL(config.url + "/rest/v1/audit_monitoria_alerts");
+    const params = {
+      select: "id,review_id,created_at,manager_user_id,sector,status,acknowledged_at,manager_feedback,audit_monitoria_reviews(channel,source_id,collaborator_name,score_suggested,critical_findings)",
+      order: "created_at.desc",
+      limit: "150"
+    };
+    if (!admin) params.manager_user_id = "eq." + user.id;
+    alertsUrl.search = new URLSearchParams(params);
+    const alertsResponse = await fetch(alertsUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+    if (!alertsResponse.ok) return json(503, { ok: false, error: "Não foi possível carregar os alertas de monitoria" });
+    const alerts = await alertsResponse.json();
+    if (!Array.isArray(alerts)) return json(502, { ok: false, error: "Resposta inválida do serviço de monitoria" });
+    const chatIds = [...new Set(alerts.map(alert => {
+      const review = Array.isArray(alert.audit_monitoria_reviews) ? alert.audit_monitoria_reviews[0] : alert.audit_monitoria_reviews;
+      return review?.channel === "chat" && /^\d{1,12}$/.test(String(review.source_id || "")) ? String(review.source_id) : null;
+    }).filter(Boolean))];
+    let deletedIds = new Set();
+    if (chatIds.length) {
+      const ticketsUrl = new URL(config.url + "/rest/v1/audit_direct_tickets");
+      ticketsUrl.search = new URLSearchParams({
+        select: "ticket_id,payload",
+        ticket_id: "in.(" + chatIds.join(",") + ")",
+        limit: String(Math.min(chatIds.length, 150))
+      });
+      const ticketsResponse = await fetch(ticketsUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+      if (!ticketsResponse.ok) return json(503, { ok: false, error: "Não foi possível validar chamados excluídos" });
+      const tickets = await ticketsResponse.json();
+      if (!Array.isArray(tickets)) return json(502, { ok: false, error: "Resposta inválida na validação de chamados" });
+      deletedIds = new Set(tickets.filter(ticket => ticket?.payload?.isDeleted === true).map(ticket => String(ticket.ticket_id)));
+    }
+    const activeAlerts = alerts.filter(alert => {
+      const review = Array.isArray(alert.audit_monitoria_reviews) ? alert.audit_monitoria_reviews[0] : alert.audit_monitoria_reviews;
+      return !(review?.channel === "chat" && deletedIds.has(String(review.source_id)));
+    });
+    return json(200, { ok: true, alerts: activeAlerts, excludedDeleted: alerts.length - activeAlerts.length, mode: "polling", intervalSeconds: 15 });
+  } catch {
+    return json(503, { ok: false, error: "Não foi possível obter os alertas de monitoria" });
+  }
+}
+
 async function routeApi(request, env, pathname) {
+  if (pathname === "/api/ticket-manager") {
+    const url = new URL(request.url);
+    if (url.searchParams.get("monitoria") === "reviews" && url.searchParams.get("kind") === "alerts") {
+      return monitoriaAlerts(request, env);
+    }
+  }
+
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
