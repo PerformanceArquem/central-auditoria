@@ -9,7 +9,13 @@ audit-direct-report-preview
 cloudflare/
 config/
 docs/
-lib/
+lib/*
+!lib/
+!lib/ticket-manager-insights.mjs
+!lib/ticket-inspection.mjs
+!lib/preventive-risk-radar.mjs
+!lib/sector-traceability.mjs
+!lib/live-management-dashboard.mjs
 ops/
 scripts/
 server/
