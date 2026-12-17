@@ -412,7 +412,7 @@ async function auditForecastVariances(request, env) {
     }
     const records = await response.json();
     if (!Array.isArray(records)) return json(502, { ok: false, error: "Resposta inesperada" });
-    const ids = [...new Set(records.map(row => String(row.ticket_id || "").trim()).filter(id => /^\\d{1,12}$/.test(id)))];
+    const ids = [...new Set(records.map(row => String(row.ticket_id || "").trim()).filter(id => /^\d{1,12}$/.test(id)))];
     const sourceById = new Map();
     for (let offset = 0; offset < ids.length; offset += 150) {
       const chunk = ids.slice(offset, offset + 150);
