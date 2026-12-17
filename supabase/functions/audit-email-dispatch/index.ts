@@ -1445,7 +1445,7 @@ async function manualOfficial(payload: R) {
   if (!inserted?.length) return json({ ok: true, skipped: 'Relatorio ja reservado para envio' });
   try {
     await sendMail(String(rec.email),subject,body,reportEmailHtml(rec,report,from,to,kind,partial,true,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets),
-      reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows),false,receiptContext(key,rec,from,to));
+      reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows),false);
     await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`,{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -1501,7 +1501,7 @@ async function dispatchWeeklyPreliminary() {
       if(!inserted?.length){results.push({recipientId:id,status:'skipped',reason:'Outra execução reservou o envio'});continue;}
       try{
         await sendMail(String(r.email),subject,disclaimer+report.text+overview.text+quality.text+'\n\n'+alerts.text,html,
-          reportPacket(r,report,alerts,from,to,'weekly',true,true,clients),false,receiptContext(key,r,from,to));
+          reportPacket(r,report,alerts,from,to,'weekly',true,true,clients),false);
         await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
           method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
         });
@@ -1689,7 +1689,7 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
    if(!inserted?.length){results.push({recipient:'Keila',kind:task.kind,skipped:'Reserva já existente'});continue;}
    try{
     await sendMail(String(rec.email),reportSubject(rec,task.kind,task.from,task.to,{sector:'Produção',detail:'Rastreabilidade · '+REPORT_LABEL[task.kind]}),
-      content.text,content.html,{...content.packet,recipientId:rec.id} as R,false,receiptContext(key,rec,task.from,task.to));
+      content.text,content.html,{...content.packet,recipientId:rec.id} as R,false);
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
      method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -1753,7 +1753,7 @@ async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,clientsAndT
     await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{prefix:'[PRELIMINAR - DADOS PARCIAIS]'}),
       notice+report.text+overview.text+quality.text+'\\n\\n'+alerts.text,
       reportEmailHtml(t.r,report,t.from,t.to,t.kind,true,true,alerts.html,report.detailsHtml+quality.html,overview.html,'',alerts),
-      reportPacket(t.r,report,alerts,t.from,t.to,t.kind,true,true,clients,[],quality),false,receiptContext(key,t.r,t.from,t.to));
+      reportPacket(t.r,report,alerts,t.from,t.to,t.kind,true,true,clients,[],quality),false);
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -1912,7 +1912,7 @@ async function dispatch(payload:R = {}) {
         handled++;
         try{
           await sendMail(String(t.r.email),String(prepared.subject),String(prepared.body_text),
-            String(prepared.body_html),{...(prepared.report_data as R),recipientId:t.r.id,reportKind:t.kind},false,receiptContext(key,t.r,t.from,t.to));
+            String(prepared.body_html),{...(prepared.report_data as R),recipientId:t.r.id,reportKind:t.kind},false);
           await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
             method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),
               provider_id:'gmail-apps-script'})
@@ -1963,7 +1963,7 @@ async function dispatch(payload:R = {}) {
         const label = t.includeDecember?'Anual e fechamento de dezembro':REPORT_LABEL[t.kind];
         await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{detail:label}), report.text+annual.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
           reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html,tickets),
-          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to));
+          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false);
         await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`, {
           method: 'PATCH', body: JSON.stringify({ status: 'sent', sent_at: new Date().toISOString(), provider_id: 'gmail-apps-script' }) });
         results.push({ recipientId: id, kind: t.kind, status: 'sent', ...report.metrics });
@@ -2564,7 +2564,7 @@ async function dispatchNoonPartial() {
    results.push({report:spec.code,status:'skipped',reason:'Reserva existente'});continue;
   }
   try{
-    await sendMail(String(rec.email),subject,textBody,html,packet,false,receiptContext(key,rec,today,today));
+    await sendMail(String(rec.email),subject,textBody,html,packet,false);
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -2638,7 +2638,7 @@ async function failedReportAction(payload:R) {
  const claimed=await db(path+'&status=eq.failed&sent_at=is.null&error_message=eq.'+encodeURIComponent(String(row.error_message)),{
   method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'processing',last_attempt_at:new Date().toISOString(),attempt_count:Number(row.attempt_count||1)+1,error_message:'Reenvio administrativo em andamento; conferir provedor antes de repetir.'})});
  if(claimed.length!==1)return json({ok:false,error:'Registro já reservado por outra execução.'},409);
- try{await sendMail(String(rec.email),subject,textBody,html,packet,false,receiptContext(key,rec,from,to));}
+ try{await sendMail(String(rec.email),subject,textBody,html,packet,false);}
  catch(ex){
   await db(path+'&status=eq.processing',{method:'PATCH',body:JSON.stringify({status:'failed',error_message:err(ex).slice(0,300)})}).catch(()=>{});
   throw ex;
