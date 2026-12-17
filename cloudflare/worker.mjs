@@ -184,7 +184,7 @@ async function monitoriaAlerts(request, env) {
       const review = Array.isArray(alert.audit_monitoria_reviews) ? alert.audit_monitoria_reviews[0] : alert.audit_monitoria_reviews;
       return review?.channel === "chat" && /^\d{1,12}$/.test(String(review.source_id || "")) ? String(review.source_id) : null;
     }).filter(Boolean))];
-    let deletedIds = new Set();
+    let excludedTicketIds = new Set();
     if (chatIds.length) {
       diagnosticStage = "audit_direct_tickets_deleted_check";
       const ticketsUrl = new URL(config.url + "/rest/v1/audit_direct_tickets");
@@ -197,11 +197,27 @@ async function monitoriaAlerts(request, env) {
       if (!ticketsResponse.ok) return json(503, { ok: false, error: "Não foi possível validar chamados excluídos" });
       const tickets = await ticketsResponse.json();
       if (!Array.isArray(tickets)) return json(502, { ok: false, error: "Resposta inválida na validação de chamados" });
-      deletedIds = new Set(tickets.filter(ticket => ticket?.payload?.isDeleted === true).map(ticket => String(ticket.ticket_id)));
+      excludedTicketIds = new Set(tickets.filter(ticket => ticket?.payload?.isDeleted === true).map(ticket => String(ticket.ticket_id)));
+
+      diagnosticStage = "audit_reporting_excluded_ticket_ids_check";
+      const exclusionsUrl = new URL(config.url + "/rest/v1/audit_reporting_excluded_ticket_ids");
+      exclusionsUrl.search = new URLSearchParams({
+        select: "ticket_id",
+        ticket_id: "in.(" + chatIds.join(",") + ")",
+        limit: String(Math.min(chatIds.length, 150))
+      });
+      const exclusionsResponse = await fetch(exclusionsUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+      if (!exclusionsResponse.ok) return json(503, { ok: false, error: "Não foi possível validar a lista de exclusões" });
+      const exclusions = await exclusionsResponse.json();
+      if (!Array.isArray(exclusions)) return json(502, { ok: false, error: "Resposta inválida na lista de exclusões" });
+      for (const item of exclusions) {
+        const id = String(item?.ticket_id || "").trim();
+        if (id) excludedTicketIds.add(id);
+      }
     }
     const activeAlerts = alerts.filter(alert => {
       const review = Array.isArray(alert.audit_monitoria_reviews) ? alert.audit_monitoria_reviews[0] : alert.audit_monitoria_reviews;
-      return !(review?.channel === "chat" && deletedIds.has(String(review.source_id)));
+      return !(review?.channel === "chat" && excludedTicketIds.has(String(review.source_id)));
     });
     return json(200, { ok: true, alerts: activeAlerts, excludedDeleted: alerts.length - activeAlerts.length, mode: "polling", intervalSeconds: 15 });
   } catch (error) {
