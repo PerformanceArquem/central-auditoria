@@ -199,9 +199,19 @@ test('structured report data takes precedence over legacy HTML so the executive 
   const html=context.arquemPrepararHtmlEmail_({
     html:'<p>HTML legado</p>',
     reportData:{schema:'arquem-mail-v1',title:'Relatório executivo novo',from:'2026-12-01',to:'2026-12-07',
-      metrics:{minutes:60,appointments:2,tickets:1}}
+      metrics:{minutes:60,appointments:2,tickets:1},
+      mainTickets:[{id:'12345',subject:'Chamado de homologação',owner:'Equipe teste',status:'Em andamento',risk:'SLA vencido',url:'https://arquem.movidesk.com/Ticket/Edit/12345'}],
+      riskMatrix:[{risk:'SLA vencido',level:'Crítico',count:1,basis:'Data de SLA vencida'}],
+      recommendations:['Priorizar análise do chamado'],
+      actionPlan:[{action:'Revisar chamado',priority:'Crítica',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:1}]}
   });
   assert.match(html,/ARQUEM SISTEMAS/);
   assert.match(html,/Relatório executivo novo/);
+  assert.match(html,/Principais chamados em aberto/);
+  assert.match(html,/Chamado de homologação/);
+  assert.match(html,/Matriz de riscos/);
+  assert.match(html,/Análise e recomendações/);
+  assert.match(html,/Plano de ação/);
+  assert.match(html,/A definir pela gestão/);
   assert.doesNotMatch(html,/HTML legado/);
 });
