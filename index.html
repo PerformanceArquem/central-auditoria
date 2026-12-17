@@ -5430,6 +5430,8 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
             if (launched) return;
             launched = true;
             document.body.classList.remove('tm-locked');
+            // Exibe o painel somente depois da validação da sessão autenticada.
+            document.getElementById('app')?.classList.remove('hide');
             form.hidden = true;
             const script = document.createElement('script');
             script.textContent = document.getElementById('tm-application-source').textContent;
