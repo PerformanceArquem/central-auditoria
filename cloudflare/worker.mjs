@@ -94,7 +94,9 @@ async function ticketLookup(request, env) {
   const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "");
   if (!serviceKey) return json(503, { error: "Consulta administrativa ainda não configurada nesta homologação." });
   const signal = AbortSignal.timeout(12000);
-  const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  const serviceHeaders = /^sb_secret_/.test(serviceKey)
+    ? { apikey: serviceKey }
+    : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
   try {
     const auth = await fetch(config.url + "/auth/v1/user", {
       headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
