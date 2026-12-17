@@ -709,7 +709,7 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
  const k=REPORT_LABEL[kind];
  const badge=manual?'TESTE MANUAL':partial?'DADOS PARCIAIS':'RELATÓRIO DE APONTAMENTOS';
  const esc=emailEsc;
- const tile=(label:string,value:string)=>'<td width="50%" valign="top" style="padding:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6fc;border:1px solid #e0e7f2;border-radius:10px"><tr><td style="padding:15px 16px"><div style="color:#65748b;font-size:12px;font-weight:600">'+esc(label)+'</div><div style="color:#102b51;font-size:23px;font-weight:750;margin-top:6px">'+esc(value)+'</div></td></tr></table></td>';
+ const tile=(label:string,value:string)=>'<td width="50%" valign="top" style="padding:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f9fc;border:1px solid #e2eaf2;border-radius:12px"><tr><td style="padding:18px 18px"><div style="color:#65748b;font-size:12px;font-weight:600">'+esc(label)+'</div><div style="color:#12345a;font-size:25px;font-weight:750;margin-top:8px">'+esc(value)+'</div></td></tr></table></td>';
  const detail=report.text.split('\n').filter(x=>x.startsWith('- ')).slice(0,12);
  const lines=detail.length?detail.map((s,i)=>'<tr><td style="padding:10px 12px;background:'+(i%2?'#f5f8fc':'#ffffff')+';border-bottom:1px solid #e7edf6;color:#293b54;font-size:12px">'+esc(s.slice(2))+'</td></tr>').join(''):
    '<tr><td style="padding:15px 12px;color:#65748b;font-size:13px">Não há apontamentos importados para este período.</td></tr>';
@@ -725,15 +725,15 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
  const test=manual?'<div style="background:#eaf3ff;color:#174c99;border:1px solid #c8ddff;padding:14px 16px;border-radius:8px;margin:0 0 18px;font-size:13px"><strong>ENVIO DE TESTE</strong> — Mensagem para verificar o recebimento. Não substitui um relatório definitivo.</div>':'';
  const warning=(partial||missing)?'<div style="background:#fff8e9;color:#86520f;border-left:4px solid #e4ad38;padding:14px 16px;border-radius:7px;font-size:13px;margin:18px 0">'+esc(completeness)+'<div style="margin-top:7px">'+esc(note)+'</div></div>':
    '<p style="color:#65748b;font-size:12px;line-height:1.5">'+esc(note)+'</p>';
- return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'+
- '<body style="margin:0;padding:0;background:#edf2f9;font-family:Arial,Helvetica,sans-serif;color:#1e304a">'+
- '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#edf2f9"><tr><td align="center" style="padding:32px 12px">'+
- '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:650px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe5f2">'+
- '<tr><td align="center" style="background:#102c4f;padding:28px 30px;color:#fff;text-align:center">'+
+ return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{ -webkit-text-size-adjust:100%; } h1,h2,h3{letter-spacing:-.2px} h2{padding-top:8px;border-top:1px solid #e7edf4} table{max-width:100%} p{margin-top:8px;margin-bottom:10px} @media only screen and (max-width:600px){td{max-width:100%!important} h1{font-size:21px!important}}</style></head>'+
+ '<body style="margin:0;padding:0;background:#f3f6fa;font-family:Arial,Helvetica,sans-serif;color:#23344d">'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6fa"><tr><td align="center" style="padding:36px 14px">'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:700px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #dce5ef;box-shadow:0 8px 28px rgba(20,45,75,.08)">'+
+ '<tr><td align="center" style="background:#12345a;padding:34px 30px;color:#fff;text-align:center;border-bottom:4px solid #35a6a0">'+
  '<div style="font-size:13px;letter-spacing:2px;font-weight:750;color:#8fd5e7">ARQUEM SISTEMAS</div>'+
  '<div style="font-size:26px;font-weight:750;margin-top:12px">Central de Auditoria</div>'+
  '<div style="font-size:13px;color:#bed1e8;margin-top:8px">'+esc(kind==='monthly'||kind==='annual'?'Balancete '+k.toLowerCase():'Relatório '+k.toLowerCase()+' de apontamentos')+'</div>'+
- '</td></tr><tr><td style="padding:26px 26px 12px">'+test+
+ '</td></tr><tr><td style="padding:30px 30px 16px">'+test+
  '<div style="font-size:11px;color:#3873ae;letter-spacing:1px;font-weight:700;text-align:center">'+esc(badge)+'</div>'+
  '<h1 style="font-size:23px;line-height:1.3;margin:10px 0 8px;color:#102b51;text-align:center">'+esc(person)+'</h1>'+
  '<div style="color:#5e718b;font-size:13px;text-align:center;line-height:1.6">'+esc(identity.kind)+' · '+esc(sector)+'<br>'+esc(displayDate(from))+' a '+esc(displayDate(to))+'</div>'+hierarchy+
@@ -749,7 +749,7 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5edf7;border-radius:8px;overflow:hidden">'+lines+'</table>')+
  detailsHtml+alertsHtml+(ticketData?ticketExecutiveHtml(ticketData):'')+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
  '<p style="font-size:11px;line-height:1.6;color:#64748b;margin:22px 0">Fonte: API Movidesk / Central de Auditoria. Registros importados; não substitui o ponto eletrônico e não comprova produtividade ou presença.</p>'+
- '</td></tr><tr><td style="background:#f4f7fb;border-top:1px solid #dce5f0;padding:20px 26px;color:#718096;font-size:11px">'+
+ '</td></tr><tr><td style="background:#f6f8fb;border-top:1px solid #e1e8f0;padding:22px 30px;color:#718096;font-size:11px">'+
  'ARQUEM SISTEMAS &nbsp;|&nbsp; Central de Auditoria &nbsp;|&nbsp; Mensagem automática, não responda</td></tr>'+
  '</table></td></tr></table></body></html>';
 }
