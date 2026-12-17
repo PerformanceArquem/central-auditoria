@@ -203,7 +203,11 @@ test("alertas de monitoria são servidos no Worker e excluem chats com chamados 
   mock.method(globalThis, "fetch", async (input) => {
     const url = new URL(String(input));
     calls.push(url.pathname);
-    if (url.pathname.endsWith("/auth/v1/user")) return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
+    if (url.pathname.endsWith("/auth/v1/user")) {
+      assert.equal(input.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
+      assert.equal(input.headers.Authorization, "Bearer valid.test.token");
+      return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
+    }
     if (url.pathname.endsWith("/rest/v1/audit_users")) return Response.json([{ role: "admin", is_active: true }]);
     if (url.pathname.endsWith("/rest/v1/audit_monitoria_alerts")) return Response.json([
       { id: "a1", audit_monitoria_reviews: { channel: "chat", source_id: "1001" } },
