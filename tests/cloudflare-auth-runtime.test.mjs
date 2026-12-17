@@ -159,3 +159,40 @@ test("consulta individual exige sessão e bloqueia não administradores", async 
     assert.equal(denied.status, 403);
   } finally { mock.restoreAll(); }
 });
+
+
+test("falha HTTP upstream registra somente etapa e status, sem credenciais", async () => {
+  const logs = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => logs.push(args.join(" "));
+  mock.method(globalThis, "fetch", async () => new Response("sensitive-body", { status: 429 }));
+  try {
+    const response = await routeApi(authRequest("unique-secret-token"), env, "/api/auth");
+    assert.equal(response.status, 503);
+    const output = logs.join("\\n");
+    assert.match(output, /supabase_auth_fetch/);
+    assert.match(output, /429/);
+    assert.doesNotMatch(output, /unique-secret-token|performance@arquem|sensitive-body|sb_publishable/);
+  } finally {
+    console.warn = originalWarn;
+    mock.restoreAll();
+  }
+});
+
+test("falha de rede registra categoria sanitizada e mantém resposta genérica", async () => {
+  const logs = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => logs.push(args.join(" "));
+  mock.method(globalThis, "fetch", async () => { throw new TypeError("private network detail"); });
+  try {
+    const response = await routeApi(authRequest("unique-secret-token"), env, "/api/auth");
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /verificar a sessão/);
+    const output = logs.join("\\n");
+    assert.match(output, /network_or_parse/);
+    assert.doesNotMatch(output, /unique-secret-token|private network detail|performance@arquem|sb_publishable/);
+  } finally {
+    console.warn = originalWarn;
+    mock.restoreAll();
+  }
+});
