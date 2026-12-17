@@ -1017,13 +1017,13 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   }
   const highlights=[];
   if(p.productionFlow){
-    highlights.push('Entradas no período: '+esc(p.productionFlow.entered));
-    highlights.push('Saídas no período: '+esc(p.productionFlow.exited));
+    highlights.push('Entradas no período: '+p.productionFlow.entered);
+    highlights.push('Saídas no período: '+p.productionFlow.exited);
   }
   (Array.isArray(p.riskMatrix)?p.riskMatrix:[]).slice(0,5).forEach(function(x){
     const label=String(x.risk||'Risco registrado');
     const level=x.level?' (nível: '+String(x.level)+')':'';
-    highlights.push('Risco identificado: '+esc(label+level));
+    highlights.push('Risco identificado: '+label+level);
   });
   (Array.isArray(p.actionPlan)?p.actionPlan:[]).slice(0,5).forEach(function(x){
     const details=[x.owner?'responsável: '+x.owner:'',x.dueDate?'prazo: '+x.dueDate:'']
@@ -1031,10 +1031,10 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     highlights.push('Ação: '+esc(String(x.action||'Ação registrada')+(details?' — '+details:'')));
   });
   (Array.isArray(p.recommendations)?p.recommendations:[]).slice(0,5).forEach(function(x){
-    highlights.push('Recomendação: '+esc(x.text||x));
+    highlights.push('Recomendação: '+String(x.text||x));
   });
   const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
-    highlights.map(x=>'<li style="padding:3px 0">'+x+'</li>').join('')+'</ul>':
+    highlights.map(x=>'<li style="padding:3px 0">'+esc(x)+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
   const actions=[];
   const timing=p.timing&&typeof p.timing==='object'?p.timing:null;
