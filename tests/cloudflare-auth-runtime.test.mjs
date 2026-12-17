@@ -16,10 +16,11 @@ function authRequest(token = "valid.test.token") {
 }
 
 function mockSupabaseUser(user, status = 200) {
-  mock.method(globalThis, "fetch", async (url, options) => {
+  mock.method(globalThis, "fetch", async (url, options = {}) => {
+    const headers = new Headers(options.headers || {});
     assert.equal(String(url), env.SUPABASE_URL + "/auth/v1/user");
-    assert.equal(options.headers.get("apikey"), env.SUPABASE_PUBLISHABLE_KEY);
-    assert.equal(options.headers.get("authorization"), "Bearer valid.test.token");
+    assert.equal(headers.get("apikey"), env.SUPABASE_PUBLISHABLE_KEY);
+    assert.equal(headers.get("authorization"), "Bearer valid.test.token");
     return Response.json(user, { status });
   });
 }
