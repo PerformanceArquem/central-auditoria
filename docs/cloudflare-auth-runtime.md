@@ -24,3 +24,9 @@ Cobertura: contratos JSON existentes, configuração ausente/inválida, método 
 
 ## Limites
 Esta etapa não migra APIs administrativas, monitoria, Movidesk, Zenvia, relatórios ou sincronização. Não altera banco, políticas, usuários, cron ou envio de e-mail. Não implanta nem promove Worker.
+
+## Conteúdo estático e proteção do repositório
+A pasta raiz permanece como diretório de assets por preservar os caminhos relativos usados pela interface. O arquivo `.assetsignore` aplica uma lista de exclusão explícita para diretórios operacionais e de backend: `.github`, `api`, `alert-center`, `apps-script`, `cloudflare`, `config`, `docs`, `lib`, `ops`, `scripts`, `server`, `supabase` e `tests`, além de arquivos de configuração, SQL e documentação. Um teste de contrato verifica a presença dessas exclusões.
+
+## Limitação funcional conhecida
+A interface também chama APIs além de autenticação, incluindo `/api/movidesk`, `/api/audit-ticket-lookup`, `/api/audit-forecast-variances`, `/api/audit-direct-comparisons`, `/api/ticket-manager`, `/api/audit-production-metrics` e `/api/voice-reconciliation`. Neste runtime, essas rotas respondem HTTP 501 intencionalmente. Portanto, o deploy desta etapa serve para validar a entrega segura dos assets e o fluxo de login; não representa homologação funcional completa do Ticket Manager.
