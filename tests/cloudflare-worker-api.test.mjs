@@ -97,3 +97,52 @@ test("Movidesk: falha fechada quando o segredo do servidor não está configurad
   assert.equal(requested.length, 1);
   assert.equal(requested[0].pathname, "/auth/v1/user");
 });
+
+test("triagem: remove chamados com exclusão explícita antes de calcular indicadores", async t => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  const now = new Date();
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  };
+  const ticket = (id) => ({
+    ticket_id: id,
+    payload: {
+      id, subject: "T1 - teste de triagem", ownerTeam: "Inteligência",
+      serviceFirstLevel: "Triagem", status: "Em andamento", baseStatus: "InProgress",
+      ownerHistories: [{ ownerTeam: "Inteligência", changedDate: new Date(now.getTime() - 86400000).toISOString() }]
+    },
+    created_at_source: new Date(now.getTime() - 2 * 86400000).toISOString(),
+    closed_at_source: null,
+    source_synced_at: now.toISOString()
+  });
+  globalThis.fetch = async input => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    requested.push(url);
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/audit_users") return Response.json([{ role: "admin", is_active: true }]);
+    if (url.pathname === "/rest/v1/audit_direct_tickets") return Response.json([ticket("123"), ticket("124")]);
+    if (url.pathname === "/rest/v1/audit_reporting_excluded_ticket_ids") {
+      assert.equal(url.searchParams.get("select"), "ticket_id");
+      return Response.json([{ ticket_id: "123" }]);
+    }
+    throw new Error("Rota inesperada no teste: " + url.pathname);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const request = new Request("https://hml.test/api/audit-production-metrics?mode=triage", {
+    headers: { Authorization: "Bearer test.access.token" }
+  });
+  const response = await routeApi(request, env, "/api/audit-production-metrics");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.total, 1);
+  assert.deepEqual(body.items.map(item => item.id), ["124"]);
+  assert.ok(requested.some(url => url.pathname === "/rest/v1/audit_reporting_excluded_ticket_ids"));
+});
