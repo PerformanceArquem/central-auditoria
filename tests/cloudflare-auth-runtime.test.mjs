@@ -218,8 +218,8 @@ test("alertas de monitoria são servidos no Worker e excluem chats com chamados 
     const headers = new Headers(options.headers || input.headers || {});
     calls.push(url.pathname);
     if (url.pathname.endsWith("/auth/v1/user")) {
-      assert.equal(headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
-      assert.equal(headers.Authorization, "Bearer valid.test.token");
+      assert.equal(headers.get("apikey"), env.SUPABASE_PUBLISHABLE_KEY);
+      assert.equal(headers.get("authorization"), "Bearer valid.test.token");
       return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
     }
     if (url.pathname.endsWith("/rest/v1/audit_users")) {
