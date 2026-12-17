@@ -344,7 +344,7 @@ async function ticketSource() {
 }
 type TicketAlert = {
   id:string;subject:string;status:string;owner:string;sector:string;
-  sla:string|null;lastAction:string|null;ageDays:number;url:string;
+  sla:string|null;lastAction:string|null;ageDays:number;url:string;slaPaused:boolean;
 };
 function ticketAlerts(rec:R,records:R[]) {
   const scope=String(rec.scope||'sector');
@@ -388,7 +388,7 @@ function ticketAlerts(rec:R,records:R[]) {
     const lastDate=/^\d{4}-\d{2}-\d{2}/.test(lastRaw)?lastRaw.slice(0,10):null;
     const ageDays=lastDate?Math.max(0,Math.floor((todayMs-Date.parse(lastDate+'T12:00:00Z'))/86400000)):0;
     const alert:TicketAlert={id,subject:safe(t.subject)||'Sem assunto',
-      owner,sector,status,sla,lastAction:lastDate,ageDays,
+      owner,sector,status,sla,lastAction:lastDate,ageDays,slaPaused:paused,
       url:'https://arquem.movidesk.com/Ticket/Edit/'+id};
     active.push(alert);
     const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
@@ -463,6 +463,56 @@ function ticketAlerts(rec:R,records:R[]) {
     preview:{overdue:overdue.slice(0,5).map(a=>({id:a.id,subject:a.subject,owner:a.owner,sector:a.sector,sla:a.sla,url:a.url})),
       stalled:stalled.slice(0,5).map(a=>({id:a.id,subject:a.subject,owner:a.owner,sector:a.sector,days:a.ageDays,url:a.url}))}
   };
+}
+
+
+function ticketExecutiveHtml(tickets:R):string {
+ const metrics=(tickets.metrics&&typeof tickets.metrics==='object'?tickets.metrics:{}) as R;
+ const rows=(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]) as TicketAlert[];
+ const today=dateBR();
+ const isOverdue=(t:TicketAlert)=>!!t.sla&&!t.slaPaused&&t.sla<today;
+ const isStalled=(t:TicketAlert)=>t.ageDays>=7;
+ const prioritized=[...rows].sort((a,b)=>{
+   const score=(t:TicketAlert)=>isOverdue(t)?3:isStalled(t)?2:!t.sla?1:0;
+   return score(b)-score(a)||(b.ageDays-a.ageDays)||String(a.id).localeCompare(String(b.id));
+ }).slice(0,10);
+ const count=(v:unknown)=>Math.max(0,Number(v)||0);
+ const open=count(metrics.open),overdue=count(metrics.overdue),stalled=count(metrics.stalled),withoutSla=count(metrics.withoutSla);
+ const card=(label:string,value:number,detail:string)=>'<td width="25%" valign="top" style="padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5fb;border:1px solid #dce6f2;border-radius:8px"><tr><td style="padding:11px"><div style="font-size:11px;color:#64748b">'+emailEsc(label)+'</div><div style="font-size:22px;font-weight:700;color:#102b51;margin:4px 0">'+value+'</div><div style="font-size:10px;color:#718096">'+emailEsc(detail)+'</div></td></tr></table></td>';
+ const risk=(label:string,value:number,level:string,detail:string)=>'<tr><td style="padding:9px;border-bottom:1px solid #e5ebf3;font-size:12px">'+emailEsc(label)+'</td><td style="padding:9px;border-bottom:1px solid #e5ebf3;text-align:center;font-weight:700">'+value+'</td><td style="padding:9px;border-bottom:1px solid #e5ebf3;font-size:12px">'+emailEsc(level)+'</td><td style="padding:9px;border-bottom:1px solid #e5ebf3;font-size:11px;color:#64748b">'+emailEsc(detail)+'</td></tr>';
+ const ticketRows=prioritized.map(t=>{
+   const riskLabel=isOverdue(t)?'SLA vencido':isStalled(t)?'Sem ação 7+ dias':!t.sla?'Sem SLA':'Acompanhar';
+   return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px"><a href="'+emailEsc(t.url)+'" style="color:#1c5dcc;font-weight:700">#'+emailEsc(t.id)+'</a></td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+emailEsc(t.subject)+'</td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:11px">'+emailEsc(t.owner)+'</td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:11px">'+emailEsc(t.status)+'</td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:11px">'+emailEsc(riskLabel)+'</td></tr>';
+ }).join('');
+ const recommendations:string[]=[];
+ if(overdue)recommendations.push('Priorizar os chamados com SLA vencido e registrar responsável e previsão de regularização.');
+ if(stalled)recommendations.push('Solicitar atualização dos chamados sem ação registrada há 7 dias ou mais e documentar o próximo andamento.');
+ if(withoutSla)recommendations.push('Revisar os chamados sem data de SLA e regularizar a previsão conforme a regra operacional.');
+ if(!recommendations.length)recommendations.push('Manter o acompanhamento periódico e revisar alterações de status e SLA.');
+ const actions=[
+   ...(overdue?[{finding:'SLA vencido',action:'Validar causa do atraso, definir prioridade e registrar nova previsão.',count:overdue}]:[]),
+   ...(stalled?[{finding:'Sem ação registrada há 7+ dias',action:'Cobrar atualização do responsável e registrar próximo passo.',count:stalled}]:[]),
+   ...(withoutSla?[{finding:'Sem data de SLA',action:'Avaliar e cadastrar previsão válida no chamado.',count:withoutSla}]:[])
+ ];
+ if(!actions.length)actions.push({finding:'Monitoramento preventivo',action:'Manter revisão periódica da fila e da qualidade dos registros.',count:open});
+ return '<section style="margin-top:28px;border-top:2px solid #dce6f4;padding-top:18px">'+
+ '<h2 style="font-size:19px;color:#102c4f;margin:0 0 10px">Resumo executivo de riscos dos chamados</h2>'+
+ '<p style="font-size:11px;color:#64748b">Fotografia atual dos chamados abertos no escopo do destinatário; não representa somente o período de apontamentos. As categorias podem se sobrepor e não devem ser somadas.</p>'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
+ card('Em aberto',open,'base atual')+card('SLA vencido',overdue,'SLA não pausado')+card('Sem ação 7+ dias',stalled,'última ação registrada')+card('Sem SLA',withoutSla,'data não informada')+
+ '</tr></table>'+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Matriz de riscos</h3>'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e9f2;border-collapse:collapse"><tr style="background:#f1f5fb"><th align="left" style="padding:9px;font-size:11px">Critério</th><th style="padding:9px;font-size:11px">Qtde.</th><th align="left" style="padding:9px;font-size:11px">Nível</th><th align="left" style="padding:9px;font-size:11px">Leitura</th></tr>'+
+ risk('SLA vencido',overdue,'Alto','Prazo de solução vencido, excluindo SLA pausado.')+
+ risk('Sem ação há 7+ dias',stalled,'Atenção','Necessita validação humana; ausência de registro não prova ausência de trabalho.')+
+ risk('Sem data de SLA',withoutSla,'Atenção','Previsão não cadastrada no snapshot atual.')+'</table>'+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Principais chamados para acompanhamento</h3>'+
+ (ticketRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e9f2"><tr style="background:#f1f5fb"><th align="left" style="padding:8px;font-size:10px">ID</th><th align="left" style="padding:8px;font-size:10px">Assunto</th><th align="left" style="padding:8px;font-size:10px">Responsável</th><th align="left" style="padding:8px;font-size:10px">Status</th><th align="left" style="padding:8px;font-size:10px">Risco</th></tr>'+ticketRows+'</table>':'<p style="font-size:12px;color:#64748b">Nenhum chamado aberto encontrado no escopo.</p>')+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Análise e recomendações</h3><ul style="padding-left:20px;font-size:12px;line-height:1.7;color:#334155">'+recommendations.map(x=>'<li>'+emailEsc(x)+'</li>').join('')+'</ul>'+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Plano de ação</h3>'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e9f2"><tr style="background:#f1f5fb"><th align="left" style="padding:8px;font-size:10px">Achado</th><th align="left" style="padding:8px;font-size:10px">Ação recomendada</th><th align="left" style="padding:8px;font-size:10px">Responsável</th><th align="left" style="padding:8px;font-size:10px">Prazo</th></tr>'+
+ actions.map(a=>'<tr><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">'+emailEsc(a.finding)+' ('+a.count+')</td><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">'+emailEsc(a.action)+'</td><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">Gestão responsável</td><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">A definir pela gestão</td></tr>').join('')+'</table>'+
+ '<p style="font-size:10px;color:#718096;margin-top:12px">Critérios baseados nos registros disponíveis no snapshot. Responsáveis e prazos não são presumidos; devem ser definidos pela gestão.</p></section>';
 }
 
 function directionOverviewCache() {
@@ -641,7 +691,7 @@ function workdays(from: string, to: string, ignored: Set<string>) {
 
 const emailEsc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));
 const displayDate=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):d;
-function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;exportData?:R;metrics:{appointments:number;tickets:number;minutes:number;days:number;people?:number;referenceTargetMinutes?:number;referenceMinimumMinutes?:number;targetGapMinutes?:number;minimumGapMinutes?:number}},from:string,to:string,kind:ReportKind,partial:boolean,manual:boolean,alertsHtml='',detailsHtml='',executiveHtml='',forecastHtml=''){
+function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;exportData?:R;metrics:{appointments:number;tickets:number;minutes:number;days:number;people?:number;referenceTargetMinutes?:number;referenceMinimumMinutes?:number;targetGapMinutes?:number;minimumGapMinutes?:number}},from:string,to:string,kind:ReportKind,partial:boolean,manual:boolean,alertsHtml='',detailsHtml='',executiveHtml='',forecastHtml='',ticketData?:R){
  const m=report.metrics;
  const targetPerDay=Number(rec.daily_target_minutes??480);
  const minPercent=Number(rec.minimum_percent??80);
@@ -696,7 +746,7 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
  (report.teamJourneyHtml?'':'<div style="font-size:15px;color:#18385e;font-weight:700;margin:24px 0 12px">'+
    esc(rec.collaborator_name?'Destaques dos apontamentos':'Resumo por colaborador')+'</div>'+
    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5edf7;border-radius:8px;overflow:hidden">'+lines+'</table>')+
- detailsHtml+alertsHtml+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
+ detailsHtml+alertsHtml+(ticketData?ticketExecutiveHtml(ticketData):'')+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
  '<p style="font-size:11px;line-height:1.6;color:#64748b;margin:22px 0">Fonte: API Movidesk / Central de Auditoria. Registros importados; não substitui o ponto eletrônico e não comprova produtividade ou presença.</p>'+
  '</td></tr><tr><td style="background:#f4f7fb;border-top:1px solid #dce5f0;padding:20px 26px;color:#718096;font-size:11px">'+
  'ARQUEM SISTEMAS &nbsp;|&nbsp; Central de Auditoria &nbsp;|&nbsp; Mensagem automática, não responda</td></tr>'+
@@ -1377,7 +1427,7 @@ async function manualOfficial(payload: R) {
     reportSections:reportSectionFlags(rec),
     metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
     directionOverview:overview.metrics,forecastPreview:forecast.rows,
-    html:reportEmailHtml(rec,report,from,to,kind,partial,false,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html),
+    html:reportEmailHtml(rec,report,from,to,kind,partial,false,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets),
     text:report.text+overview.text+quality.text+'\\n\\n'+tickets.text+forecast.text,
     // Até cinco exemplos por categoria para conferência sem expor todos os dados.
     ticketPreview:tickets.preview
@@ -1394,7 +1444,7 @@ async function manualOfficial(payload: R) {
   });
   if (!inserted?.length) return json({ ok: true, skipped: 'Relatorio ja reservado para envio' });
   try {
-    await sendMail(String(rec.email),subject,body,reportEmailHtml(rec,report,from,to,kind,partial,true,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html),
+    await sendMail(String(rec.email),subject,body,reportEmailHtml(rec,report,from,to,kind,partial,true,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets),
       reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows),false,receiptContext(key,rec,from,to));
     await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`,{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
@@ -1442,7 +1492,7 @@ async function dispatchWeeklyPreliminary() {
         '02/11: FINADOS (FERIADO). DIAS ÚTEIS: 03, 04, 05 E 06/11.\n'+
         'HORAS E DIFERENÇAS PARA METAS PODEM MUDAR APÓS A CONCILIAÇÃO.\n'+
         'NÃO USAR ESTE DOCUMENTO PARA AVALIAÇÃO DEFINITIVA DE JORNADA OU PRODUTIVIDADE.\n\n';
-      const html=reportEmailHtml(r,report,from,to,'weekly',true,true,alerts.html,report.detailsHtml+quality.html,overview.html);
+      const html=reportEmailHtml(r,report,from,to,'weekly',true,true,alerts.html,report.detailsHtml+quality.html,overview.html,'',alerts);
       const inserted=await db('audit_email_sector_dispatches?on_conflict=dispatch_key',{
         method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},
         body:JSON.stringify({dispatch_key:key,recipient_id:id,report_kind:'weekly',
@@ -1912,7 +1962,7 @@ async function dispatch(payload:R = {}) {
       try {
         const label = t.includeDecember?'Anual e fechamento de dezembro':REPORT_LABEL[t.kind];
         await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{detail:label}), report.text+annual.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
-          reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html),
+          reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html,tickets),
           reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to));
         await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`, {
           method: 'PATCH', body: JSON.stringify({ status: 'sent', sent_at: new Date().toISOString(), provider_id: 'gmail-apps-script' }) });
@@ -2544,7 +2594,7 @@ async function comparisonPreview(payload:R){
  const [comparisons,appts,hol,tickets,clients]=await Promise.all([comparisonData(rec,from,to),source(from,to,100000),holidays(),ticketSource(),clientSource()]);
  const report=buildReport(rec,appts,from,to,'weekly',hol,false,clients),alerts=ticketAlerts(rec,tickets);
  const section=renderComparisons(comparisons);
- const html=appendReportSection(reportEmailHtml(rec,report,from,to,'weekly',false,false,alerts.html,report.detailsHtml,'',''),section.html);
+ const html=appendReportSection(reportEmailHtml(rec,report,from,to,'weekly',false,false,alerts.html,report.detailsHtml,'','',alerts),section.html);
  const packet={...reportPacket(rec,report,alerts,from,to,'weekly',false,false,clients),comparisons};
  let files=[];
  if(payload.createFiles===true){
