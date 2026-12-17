@@ -120,7 +120,8 @@ async function ticketLookup(request, env) {
   }
 }
 
-async function routeApi(request, env, pathname) {\n  if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
+async function routeApi(request, env, pathname) {
+  if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
     try {
