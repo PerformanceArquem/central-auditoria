@@ -48,7 +48,9 @@ async function verifyAccess(request, env) {
   try {
     const response = await fetch(config.url + "/auth/v1/user", {
       headers: { apikey: config.key, Authorization: "Bearer " + match[1] },
-      redirect: "error",
+      // Allow the trusted Supabase endpoint to complete canonical redirects.
+      // SUPABASE_URL is validated against the project's HTTPS hostname above.
+      redirect: "follow",
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) {
