@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
 import { routeApi } from "../cloudflare/worker.mjs";
 
 const env = {
@@ -187,4 +189,18 @@ test("previsões: sinaliza atualidade da origem separadamente da geração do sn
   assert.equal(body.items.find(item => item.id === "1001").freshness, "recente");
   assert.equal(body.items.find(item => item.id === "1002").freshness, "defasado");
   assert.equal(body.items.find(item => item.id === "1002").freshnessReasons.length, 2);
+});
+
+
+test("interface: exibe atualidade da origem e exporta evidências de defasagem", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const inlineScripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1]);
+  const appScript = inlineScripts.find(script => script.includes("function renderForecastAudit()"));
+  assert.ok(appScript, "script principal da auditoria de previsões encontrado");
+  assert.doesNotThrow(() => new Script(appScript), "script principal deve manter sintaxe JavaScript válida");
+  assert.match(html, /<th>Atualidade da origem<\\/th>/);
+  assert.match(appScript, /forecastSnapshotFreshnessSummary/);
+  assert.match(appScript, /p\\.freshness==='defasado'\\?'Defasado'/);
+  assert.match(appScript, /Última sincronização/);
+  assert.match(appScript, /Motivo da defasagem/);
 });
