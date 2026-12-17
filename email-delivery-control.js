@@ -21,8 +21,11 @@
   async function api(body){
     const client=window.tmEmailAdminClient;
     if(!client)throw Error('Faça login como administrador para usar a chave de e-mails.');
-    const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'email_delivery_control',...body}});
-    if(error||data?.ok!==true||typeof data.paused!=='boolean')throw Error(data?.error||error?.message||'Não foi possível confirmar o estado dos e-mails.');
+    const {data:{session},error:sessionError}=await client.auth.getSession();
+    if(sessionError||!session?.access_token)throw Error('Sessão expirada. Entre novamente.');
+    const response=await fetch('/api/email-delivery-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'email_delivery_control',...body})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||data?.ok!==true||typeof data.paused!=='boolean')throw Error(data?.error||'Não foi possível confirmar o estado dos e-mails.');
     return data;
   }
   async function load(){
