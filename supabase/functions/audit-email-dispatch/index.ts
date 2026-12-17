@@ -1408,7 +1408,14 @@ async function manualOfficial(payload: R) {
     if(!previewOnly) throw ex;
     checkpoint={completed:false,last_error:err(ex)};
   }
-  const coverage = await recentCoverage(from,to);
+  let coverage:R;
+  try { coverage=await recentCoverage(from,to); }
+  catch(ex) {
+    // A prévia também deve sobreviver à ausência do checkpoint de conciliação recente.
+    // O envio manual permanece bloqueado: somente previewOnly pode degradar para parcial.
+    if(!previewOnly) throw ex;
+    coverage={ready:false,covered:false,fresh:false,lastError:err(ex)};
+  }
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
   const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
   // Piloto manual autorizado: admin JWT + endereco fixo + confirmacao de UI.
