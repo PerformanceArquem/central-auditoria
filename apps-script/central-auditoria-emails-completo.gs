@@ -14,7 +14,20 @@ function doPost(e) {
 
     if (dados.action === 'capabilities') {
       // Verificação apenas de leitura, protegida pelo mesmo segredo do envio.
-      return resposta({sucesso:true,formato:'html',formats:['html'],attachments:false,executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function',sectionPermissionsSupported:true,postCloseAdjustmentsSupported:true});
+      // As capacidades de seções e ajustes dependem da homologação vigente
+      // do modelo institucional; não podem ser declaradas como prontas por padrão.
+      const validated = typeof arquemExecCapacidadesAnexos_ === 'function'
+        ? arquemExecCapacidadesAnexos_() : {};
+      return resposta({
+        ...validated,
+        sucesso:true,
+        formato:'html',
+        formats:['html'],
+        attachments:false,
+        executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function',
+        sectionPermissionsSupported:validated.sectionPermissionsSupported===true,
+        postCloseAdjustmentsSupported:validated.postCloseAdjustmentsSupported===true
+      });
     }
 
     const email = String(dados.email || '').trim();
