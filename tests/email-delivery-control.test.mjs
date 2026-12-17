@@ -53,10 +53,15 @@ test('switch stays disabled when status is unknown; cancelling resume makes no w
   const nodes=new Map();const node=()=>({checked:false,disabled:false,textContent:'',dataset:{},handlers:{},setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn;}});
   for(const id of ['emailDeliveryToggle','emailDeliveryStatus','emailDeliveryHint','emailDeliveryRefresh'])nodes.set(id,node());
   let interval,reads=0,writes=0;
-  const ctx=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelector:()=>node()},window:{addEventListener(){},confirm:()=>false},setInterval:fn=>{interval=fn;return 1},clearInterval(){}});
+  const ctx=vm.createContext({
+    document:{getElementById:id=>nodes.get(id),querySelector:()=>node()},
+    window:{addEventListener(){},confirm:()=>false},
+    fetch:async(_url,options)=>{const body=JSON.parse(options.body);if(Object.hasOwn(body,'paused'))writes++;else reads++;return {ok:true,json:async()=>({ok:true,paused:true,revision:0})};},
+    setInterval:fn=>{interval=fn;return 1},clearInterval(){}
+  });
   vm.runInContext(readFileSync(new URL('../email-delivery-control.js',import.meta.url),'utf8'),ctx);
   assert.equal(nodes.get('emailDeliveryToggle').disabled,true);
-  ctx.window.tmEmailAdminClient={functions:{invoke:async(_name,{body})=>{if(Object.hasOwn(body,'paused'))writes++;else reads++;return {data:{ok:true,paused:true,revision:0}};}}};
+  ctx.window.tmEmailAdminClient={auth:{getSession:async()=>({data:{session:{access_token:'admin-session'}},error:null})}};
   interval();await new Promise(resolve=>setImmediate(resolve));
   const toggle=nodes.get('emailDeliveryToggle');assert.equal(toggle.checked,false);assert.equal(toggle.disabled,false);
   toggle.checked=true;await toggle.handlers.change();assert.equal(writes,0);assert.equal(toggle.checked,false);assert.equal(reads,1);
