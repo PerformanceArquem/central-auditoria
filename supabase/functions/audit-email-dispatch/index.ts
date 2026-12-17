@@ -2021,7 +2021,7 @@ async function directorPreview(payload:R):Promise<Response>{
  const tickets=ticketAlerts(rec,await ticketSource());
  const forecast=await optionalForecast(rec);
  const html=reportEmailHtml(rec,report,start,end,'weekly',false,false,tickets.html,
-   report.detailsHtml,'',forecast.html);
+   report.detailsHtml,'',forecast.html,tickets);
  const covered=await recentCoverage(start,end).catch(()=>({ready:false}));
  return json({
   ok:true,preview:true,start,end,generatedAt:new Date().toISOString(),partial:covered.ready!==true,
