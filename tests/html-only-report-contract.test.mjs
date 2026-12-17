@@ -67,3 +67,10 @@ test('scheduled official reports do not request read receipts; manual test retai
   const manual = between('async function manualOfficial(payload: R)', '// Disparo avulso explicitamente autorizado');
   assert.match(manual, /receiptContext\(key,rec,from,to\)/);
 });
+
+test('missing recent reconciliation checkpoint degrades only the preview to partial', () => {
+  const manual = between('async function manualOfficial(payload: R)', '// Disparo avulso explicitamente autorizado');
+  assert.match(manual, /try \{ coverage=await recentCoverage\(from,to\); \}/);
+  assert.match(manual, /if\(!previewOnly\) throw ex;/);
+  assert.match(manual, /coverage=\{ready:false,covered:false,fresh:false,lastError:err\(ex\)\}/);
+});
