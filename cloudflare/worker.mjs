@@ -555,6 +555,78 @@ async function auditProductionTriage(request, env) {
   }
 }
 
+async function voiceReconciliationDirectory(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { ok: false, error: access.error });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const movideskToken = String(env.MOVIDESK_TOKEN || "").trim();
+  if (!serviceKey) return json(503, { ok: false, error: "Configuração Supabase ausente no servidor." });
+  if (!movideskToken) return json(503, { ok: false, error: "Cadastro Movidesk não configurado no servidor." });
+  const headers = serviceKey.startsWith("sb_secret_") ? { apikey: serviceKey } : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  const signal = AbortSignal.timeout(30000);
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: request.headers.get("Authorization") || "" },
+      signal, redirect: "error"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sessão expirada" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { ok: false, error: "Usuário inválido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { ok: false, error: "Não foi possível validar acesso" });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some(row =>
+      String(row.role).toLowerCase() === "admin" && row.is_active !== false
+    )) return json(403, { ok: false, error: "Consulta reservada a administradores" });
+
+    const people = new Map();
+    for (let skip = 0; skip < 5000; skip += 100) {
+      const url = new URL("https://api.movidesk.com/public/v1/persons");
+      url.search = new URLSearchParams({
+        token: movideskToken,
+        "$select": "id,businessName,teams,profileType,isActive",
+        "$filter": "profileType ne 2",
+        "$orderby": "id",
+        "$top": "100",
+        "$skip": String(skip)
+      });
+      const response = await fetch(url, { headers: { Accept: "application/json" }, signal, redirect: "error" });
+      if (!response.ok) {
+        console.warn("[voice-reconciliation-directory]", JSON.stringify({ stage: "movidesk_directory", upstreamStatus: response.status }));
+        return json(502, { ok: false, error: "Cadastro Movidesk indisponível" });
+      }
+      const batch = await response.json();
+      if (!Array.isArray(batch)) return json(502, { ok: false, error: "Cadastro Movidesk inválido" });
+      for (const person of batch) {
+        if (person.isActive === false || ![1, 3].includes(Number(person.profileType))) continue;
+        const id = String(person.id || "").trim();
+        const name = String(person.businessName || "").trim().slice(0, 140);
+        if (!id || !name) continue;
+        const teams = [...new Set((Array.isArray(person.teams) ? person.teams : [])
+          .filter(value => typeof value === "string").map(value => value.trim()).filter(Boolean))];
+        people.set(id, { id, name, teams });
+      }
+      if (batch.length < 100) {
+        const employees = [...people.values()].sort((a,b) => a.name.localeCompare(b.name, "pt-BR"));
+        const sectors = [...new Set(employees.flatMap(person => person.teams))]
+          .sort((a,b) => a.localeCompare(b, "pt-BR"));
+        return json(200, { ok: true, sectors, employees });
+      }
+    }
+    return json(502, { ok: false, error: "Cadastro Movidesk excedeu paginação" });
+  } catch (error) {
+    console.warn("[voice-reconciliation-directory]", JSON.stringify({
+      failure: error?.name === "AbortError" || error?.name === "TimeoutError" ? "timeout" : "upstream"
+    }));
+    return json(502, { ok: false, error: "Não foi possível carregar setores e funcionários do Movidesk." });
+  }
+}
+
 async function emailDeliveryControlProxy(request, env) {
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Método não permitido' });
   const authorization = request.headers.get('Authorization') || '';
@@ -591,6 +663,9 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
   if (pathname === "/api/audit-production-metrics") return auditProductionTriage(request, env);
+  if (pathname === "/api/voice-reconciliation") {
+    if (new URL(request.url).searchParams.get("action") === "directory") return voiceReconciliationDirectory(request, env);
+  }
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
     try {
