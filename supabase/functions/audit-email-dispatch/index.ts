@@ -1077,39 +1077,10 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   let cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  // Anexos opcionais apenas para os cinco destinatários individuais definidos acima.
-  const attachmentlessRecipient = ATTACHMENTLESS_RECIPIENT_EMAILS.has(norm(email));
-  if(cleanReportData && !attachmentlessRecipient && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios para este destinatário; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData && !attachmentlessRecipient;
+  // Política HTML-only: nenhum relatório oficial gera ou anexa PDF/XLSX.
+  // O pacote continua sendo usado internamente para enriquecer o HTML, mas não é enviado ao Apps Script.
+  const withAttachments=false;
   const endpoint=validUrl();
-  if(withAttachments) {
-    // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
-    const cap=await fetch(endpoint,{
-      method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-      signal:AbortSignal.timeout(12000)
-    });
-    if(!cap.ok)throw new Error('Verificação de anexos indisponível (HTTP '+cap.status+')');
-    const capabilities=await cap.json().catch(()=>null) as R|null;
-    if(cleanReportData?.comparisons&&capabilities?.comparisonVersion!==COMPARISON_POLICY)
-      throw new Error('Comparativos ainda não homologados no PDF e Excel; envio suspenso.');
-    if(capabilities?.sucesso!==true || !Array.isArray(capabilities.formats) ||
-       !capabilities.formats.includes('pdf') || !capabilities.formats.includes('xlsx') ||
-       capabilities.paperTemplateConfigured!==true)
-      throw new Error('PDF/XLSX ainda não validados no Apps Script com papel timbrado');
-    if(cleanReportData?.zenviaVoice&&(capabilities.zenviaVoiceReady!==true||capabilities.zenviaVoiceVersion!=='arquem-voice-chat-v1'))
-      throw new Error('Voz e Chat ainda não homologados nos anexos; envio suspenso');
-    const sections=cleanReportData?.reportSections as R|undefined;
-    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
-      throw new Error('Gerador ainda não homologado para observações de ajustes posteriores ao fechamento');
-    const customSections=sections && typeof sections==='object' &&
-      ['daily_detail','customers','activities'].some(k=>sections[k]===false);
-    // Do not send restricted data through a legacy attachment generator.
-    if(customSections && capabilities.sectionPermissionsSupported!==true)
-      throw new Error('Envio bloqueado: Apps Script instalado não confirma suporte às seções personalizadas. Atualize e homologue os anexos.');
-  }
   await assertEmailDeliveryEnabled(db);
   if(previewOnly)return {subject:cleanSubject,html:cleanHtml,text:cleanText};
   // The dispatch reservation already exists. Preview/test probes never create tracking rows.
@@ -1385,7 +1356,14 @@ async function manualOfficial(payload: R) {
   }
   // Teste manual autorizado: nao depende da conclusao da conciliacao historica/recente.
   // Chave exclusiva por tentativa para permitir repetir testes no mesmo periodo.
-  const checkpoint = await state();
+  let checkpoint:R;
+  try { checkpoint=await state(); }
+  catch(ex) {
+    // A prévia pode ser exibida como parcial quando o checkpoint histórico não existe.
+    // O caminho de envio continua bloqueado pela exigência original de state().
+    if(!previewOnly) throw ex;
+    checkpoint={completed:false,last_error:err(ex)};
+  }
   const coverage = await recentCoverage(from,to);
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
   const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
@@ -1400,11 +1378,13 @@ async function manualOfficial(payload: R) {
   const partial = !checkpoint.completed || !coverage.ready;
   const empty = !report.metrics.appointments;
   // Prévia de auditoria não cria disparos, não acessa o Gmail e não muda agendamentos.
-  if (previewOnly) return json({ok:true,preview:true,release:RELEASE_ID,
+  if (previewOnly) return json({ok:true,preview:true,sent:false,format:'html',release:RELEASE_ID,
     recipient:target,kind,from,to,partial,empty,
     reportSections:reportSectionFlags(rec),
     metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
     directionOverview:overview.metrics,forecastPreview:forecast.rows,
+    html:reportEmailHtml(rec,report,from,to,kind,partial,false,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html),
+    text:report.text+overview.text+quality.text+'\\n\\n'+tickets.text+forecast.text,
     // Até cinco exemplos por categoria para conferência sem expor todos os dados.
     ticketPreview:tickets.preview
   });
