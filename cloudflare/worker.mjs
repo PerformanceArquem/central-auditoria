@@ -139,9 +139,13 @@ async function monitoriaAlerts(request, env) {
   if (!bearer) return json(401, { ok: false, error: "Autenticação obrigatória" });
   let config;
   try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
-  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "");
-  if (!serviceKey) return json(503, { ok: false, error: "Serviço de monitoria não configurado" });
-  const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!serviceKey) return json(503, { ok: false, error: "Serviço de monitoria não configurado", stage: "service_key_missing" });
+  // Supabase sb_secret keys are API keys, not JWTs: send them only as apikey.
+  const isNewSecretKey = /^sb_secret_[A-Za-z0-9_-]+$/.test(serviceKey);
+  const serviceHeaders = isNewSecretKey
+    ? { apikey: serviceKey }
+    : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
   const signal = AbortSignal.timeout(12000);
   try {
     const auth = await fetch(config.url + "/auth/v1/user", {
@@ -154,7 +158,10 @@ async function monitoriaAlerts(request, env) {
     const aclUrl = new URL(config.url + "/rest/v1/audit_users");
     aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
     const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "follow" });
-    if (!acl.ok) return json(503, { ok: false, error: "Falha ao validar permissão" });
+    if (!acl.ok) {
+      console.warn("[monitoria-alerts]", JSON.stringify({ stage: "audit_users", upstreamStatus: acl.status, keyType: isNewSecretKey ? "secret" : "legacy_service_role" }));
+      return json(503, { ok: false, error: "Falha ao validar permissão", stage: "audit_users", upstreamStatus: acl.status });
+    }
     const profiles = await acl.json();
     const active = Array.isArray(profiles) ? profiles.filter(row => row.is_active === true) : [];
     if (!active.length) return json(403, { ok: false, error: "Acesso não autorizado" });
