@@ -123,8 +123,8 @@ test("manifesto de assets exclui fontes e operações de backend", () => {
   const ignore = readFileSync(new URL("../.assetsignore", import.meta.url), "utf8");
   for (const path of [
     ".github/", "api/", "alert-center/", "apps-script/", "cloudflare/",
-    "config/", "docs/", "lib/", "ops/", "scripts/", "server/",
-    "supabase/", "tests/", "*.sql", ".env*"
+    "config/", "docs/", "lib/*", "!lib/", "ops/", "scripts/", "server/",
+    "supabase/", "tests/", "*.sql", ".env*", "!lib/ticket-manager-insights.mjs", "!lib/ticket-inspection.mjs", "!lib/preventive-risk-radar.mjs", "!lib/sector-traceability.mjs", "!lib/live-management-dashboard.mjs"
   ]) {
     assert.ok(ignore.split(/\r?\n/).includes(path), `padrão ausente em .assetsignore: ${path}`);
   }
