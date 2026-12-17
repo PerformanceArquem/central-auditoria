@@ -109,10 +109,21 @@ test("token expirado é tratado como sessão expirada", async () => {
   } finally { mock.restoreAll(); }
 });
 
-test("rota Ticket Manager portada valida ação obrigatória", async () => {
-  const response = await routeApi(new Request("https://hml.test/api/ticket-manager"), env, "/api/ticket-manager");
-  assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /Ação não reconhecida/);
+test("rota Ticket Manager portada valida ação obrigatória após autenticação", async () => {
+  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test-only" };
+  mockSupabaseUser({
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-12-01T10:00:00Z",
+    is_anonymous: false,
+    identities: [{ provider: "google", identity_data: { email: "performance@arquem.com.br", email_verified: true } }]
+  });
+  try {
+    const response = await routeApi(new Request("https://hml.test/api/ticket-manager", {
+      headers: { Authorization: "Bearer valid.test.token" }
+    }), securedEnv, "/api/ticket-manager");
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Ação não reconhecida/);
+  } finally { mock.restoreAll(); }
 });
 
 test("valida formato de URL e chave pública", () => {
@@ -201,17 +212,18 @@ test("falha de rede registra categoria sanitizada e mantém resposta genérica",
 test("alertas de monitoria são servidos no Worker e excluem chats com chamados excluídos", async () => {
   const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "service-role-test-only" };
   const calls = [];
-  mock.method(globalThis, "fetch", async (input) => {
+  mock.method(globalThis, "fetch", async (input, options = {}) => {
     const url = new URL(String(input));
+    const headers = options.headers || input.headers || {};
     calls.push(url.pathname);
     if (url.pathname.endsWith("/auth/v1/user")) {
-      assert.equal(input.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
-      assert.equal(input.headers.Authorization, "Bearer valid.test.token");
+      assert.equal(headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
+      assert.equal(headers.Authorization, "Bearer valid.test.token");
       return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
     }
     if (url.pathname.endsWith("/rest/v1/audit_users")) {
-      assert.equal(input.headers.apikey, "sb_secret_test-only");
-      assert.equal(input.headers.Authorization, undefined);
+      assert.equal(headers.apikey, "sb_secret_test-only");
+      assert.equal(headers.Authorization, undefined);
       return Response.json([{ role: "admin", is_active: true }]);
     }
     if (url.pathname.endsWith("/rest/v1/audit_monitoria_alerts")) return Response.json([
