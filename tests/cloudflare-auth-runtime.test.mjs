@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { publicConfig, routeApi } from "../cloudflare/worker.mjs";
 
@@ -6,6 +6,22 @@ const env = {
   SUPABASE_URL: "https://dvaaicqajlppuigeyejr.supabase.co",
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key"
 };
+
+function authRequest(token = "valid.test.token") {
+  return new Request("https://hml.test/api/auth", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+}
+
+function mockSupabaseUser(user, status = 200) {
+  mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), env.SUPABASE_URL + "/auth/v1/user");
+    assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
+    assert.equal(options.headers.Authorization, "Bearer valid.test.token");
+    return Response.json(user, { status });
+  });
+}
 
 test("public config mantém contrato esperado pela interface", async () => {
   const response = await routeApi(new Request("https://hml.test/api/public-config"), env, "/api/public-config");
@@ -37,6 +53,59 @@ test("auth POST sem bearer recusa acesso", async () => {
   const response = await routeApi(new Request("https://hml.test/api/auth", { method: "POST" }), env, "/api/auth");
   assert.equal(response.status, 401);
   assert.equal((await response.json()).authenticated, false);
+});
+
+test("sessão Google válida do e-mail autorizado é aceita", async () => {
+  mockSupabaseUser({
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-12-01T10:00:00Z",
+    is_anonymous: false,
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  });
+  try {
+    const response = await routeApi(authRequest(), env, "/api/auth");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { authenticated: true, email: "performance@arquem.com.br" });
+  } finally { mock.restoreAll(); }
+});
+
+test("usuário autenticado com outro e-mail é recusado", async () => {
+  mockSupabaseUser({
+    email: "outra.conta@example.com",
+    email_confirmed_at: "2026-12-01T10:00:00Z",
+    is_anonymous: false,
+    identities: [{ provider: "google", identity_data: { email: "outra.conta@example.com", email_verified: true } }]
+  });
+  try {
+    const response = await routeApi(authRequest(), env, "/api/auth");
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).authenticated, false);
+  } finally { mock.restoreAll(); }
+});
+
+test("conta autorizada sem identidade Google verificada é recusada", async () => {
+  mockSupabaseUser({
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-12-01T10:00:00Z",
+    is_anonymous: false,
+    identities: [{ provider: "email", identity_data: { email: "performance@arquem.com.br", email_verified: true } }]
+  });
+  try {
+    const response = await routeApi(authRequest(), env, "/api/auth");
+    assert.equal(response.status, 403);
+  } finally { mock.restoreAll(); }
+});
+
+test("token expirado é tratado como sessão expirada", async () => {
+  mock.method(globalThis, "fetch", async () => new Response("{}", { status: 401 }));
+  try {
+    const response = await routeApi(authRequest(), env, "/api/auth");
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /Sessão expirada/);
+  } finally { mock.restoreAll(); }
 });
 
 test("rota ainda não portada não cai nos assets", async () => {
