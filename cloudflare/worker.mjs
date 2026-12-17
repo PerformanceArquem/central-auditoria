@@ -44,6 +44,7 @@ async function verifyAccess(request, env) {
   } catch (error) {
     return { status: 503, error: error.message };
   }
+  let stage = "supabase_auth_fetch";
   try {
     const response = await fetch(config.url + "/auth/v1/user", {
       headers: { apikey: config.key, Authorization: "Bearer " + match[1] },
@@ -51,10 +52,13 @@ async function verifyAccess(request, env) {
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) {
+      // Log only the upstream status and stage. Never log tokens, headers, email, or response bodies.
+      console.warn("[auth-runtime]", JSON.stringify({ stage, upstreamStatus: response.status }));
       return response.status === 401 || response.status === 403
         ? { status: 401, error: "Sessão expirada. Entre novamente." }
         : { status: 503, error: "Não foi possível verificar a sessão no Supabase." };
     }
+    stage = "supabase_auth_json";
     const user = await response.json();
     const googleIdentity = (user.identities || []).some(identity =>
       identity.provider === "google" &&
@@ -66,7 +70,12 @@ async function verifyAccess(request, env) {
       return { status: 403, error: "Esta conta não tem acesso ao Ticket Manager." };
     }
     return { status: 200, email: ALLOWED_EMAIL };
-  } catch {
+  } catch (error) {
+    // Error name only: avoids leaking request details or credentials.
+    console.warn("[auth-runtime]", JSON.stringify({
+      stage,
+      failure: error?.name === "AbortError" || error?.name === "TimeoutError" ? "timeout" : "network_or_parse"
+    }));
     return { status: 503, error: "Não foi possível verificar a sessão no Supabase." };
   }
 }
