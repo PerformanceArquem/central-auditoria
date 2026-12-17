@@ -1092,6 +1092,141 @@ function arquemExecSheet_(sh,headers,rows){
  * Recebe o mesmo pacote real usado na geração de PDF/XLSX.
  * Links dos anexos são opcionais; os arquivos continuam anexados ao e-mail.
  */
+
+/**
+ * V3 — corpo executivo HTML-only.
+ * Renderiza somente dados presentes no pacote; não gera links nem anexos.
+ * Mantém o renderer V2 intacto para fallback e comparação durante homologação.
+ */
+function arquemEmailHtmlExecutivoV3_(packet) {
+  const v2=arquemReportTemplateStylesV2_(packet||{});
+  let p=arquemExecSanearPacote_(packet||{});
+  if(p.productionFlow) p=arquemPrepararPacoteKeila_(p);
+  const navy=v2?v2.email.primaryColor:'#082B55';
+  const blue=v2?v2.pdf.headingColor:'#124A83';
+  const teal=v2?v2.email.accentColor:'#08A6B8';
+  const pale=v2?v2.email.backgroundColor:'#EAF2F8';
+  const textColor=v2?v2.email.textColor:'#26384A';
+  const font=v2?v2.email.fontFamily:'Arial,sans-serif';
+  const width=v2?v2.email.maxWidth:760;
+  const esc=function(value){
+    return String(value===null||value===undefined?'':value).replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  };
+  const cell=function(value,align){
+    return '<td style="padding:9px 10px;border-bottom:1px solid #E3EAF1;text-align:'+
+      (align||'left')+';font:12px '+font+';color:'+textColor+'">'+esc(value)+'</td>';
+  };
+  const section=function(title,body){
+    return '<tr><td style="padding:17px 24px 5px"><div style="font:700 15px '+font+
+      ';color:'+blue+';border-bottom:2px solid '+teal+';padding-bottom:8px">'+
+      esc(title)+'</div></td></tr><tr><td style="padding:8px 24px 15px;font:13px/1.55 '+
+      font+';color:'+textColor+'">'+body+'</td></tr>';
+  };
+  const metrics=arquemMetricasExecutivas_(p);
+  const kpis=metrics.map(function(item){
+    return '<td class="v3-kpi" width="25%" valign="top" style="padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="background:'+navy+';padding:9px 6px;text-align:center;color:#fff;font:700 10px '+font+'">'+esc(item[0])+'</td></tr><tr><td style="background:'+pale+';padding:14px 5px;text-align:center;color:'+blue+';font:700 20px '+font+'">'+esc(item[1])+'</td></tr></table></td>';
+  }).join('');
+  const comparison=p.comparison&&typeof p.comparison==='object'
+    ? '<p style="margin:0">'+esc(p.comparison.summary||p.comparison.label||'Comparativo do período')+
+      (p.comparison.value!==undefined?' — '+esc(p.comparison.value):'')+'</p>'
+    : '';
+  let queueBody='';
+  if(Array.isArray(p.queueMetrics)&&p.queueMetrics.length){
+    const rows=p.queueMetrics.map(function(row){
+      return '<tr>'+cell(row.queue||row.name||'')+cell(row.opened===undefined?'—':row.opened,'center')+
+        cell(row.closed===undefined?'—':row.closed,'center')+
+        cell(row.pending===undefined?'—':row.pending,'center')+
+        cell(row.risk===undefined?'—':row.risk,'center')+'</tr>';
+    }).join('');
+    queueBody='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'">'+
+      cell('FILA')+cell('ENTRADAS','center')+cell('CONCLUÍDOS','center')+cell('PENDÊNCIAS','center')+cell('RISCOS','center')+
+      '</tr>'+rows+'</table>';
+  }
+  let riskBody='';
+  if(Array.isArray(p.riskMatrix)&&p.riskMatrix.length){
+    riskBody='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'">'+
+      cell('RISCO')+cell('NÍVEL','center')+cell('TRATATIVA')+'</tr>'+
+      p.riskMatrix.slice(0,12).map(function(row){
+        return '<tr>'+cell(row.risk||row.description||'Risco registrado')+
+          cell(row.level||row.priority||'Não classificado','center')+
+          cell(row.action||row.treatment||'A definir')+'</tr>';
+      }).join('')+'</table>';
+  }
+  let ticketBody='';
+  if(Array.isArray(p.tickets)&&p.tickets.length){
+    ticketBody='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'">'+
+      cell('CHAMADO')+cell('FILA')+cell('SITUAÇÃO')+cell('RESPONSÁVEL')+'</tr>'+
+      p.tickets.slice(0,15).map(function(row){
+        return '<tr>'+cell(row.id||row.ticketId||'')+cell(row.sector||row.queue||'')+
+          cell(row.status||row.state||'')+cell(row.owner||row.responsible||'')+'</tr>';
+      }).join('')+'</table>';
+  }
+  let analysisBody='';
+  if(p.analysis&&typeof p.analysis==='object'){
+    const parts=[p.analysis.summary,p.analysis.findings,p.analysis.impact]
+      .filter(function(x){return x!==undefined&&x!==null&&String(x).trim()!=='';});
+    analysisBody=parts.map(function(x){return '<p style="margin:0 0 8px">'+esc(x)+'</p>';}).join('');
+  } else if(typeof p.analysis==='string'&&p.analysis.trim()) analysisBody='<p style="margin:0">'+esc(p.analysis)+'</p>';
+  let recommendationsBody='';
+  if(Array.isArray(p.recommendations)&&p.recommendations.length){
+    recommendationsBody='<ul style="padding-left:20px;margin:0">'+p.recommendations.slice(0,10).map(function(x){
+      return '<li style="padding:3px 0">'+esc(x&&typeof x==='object'?(x.text||x.recommendation||''):x)+'</li>';
+    }).join('')+'</ul>';
+  }
+  let actionBody='';
+  if(Array.isArray(p.actionPlan)&&p.actionPlan.length){
+    actionBody='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'">'+
+      cell('AÇÃO')+cell('RESPONSÁVEL')+cell('PRAZO')+cell('STATUS')+'</tr>'+
+      p.actionPlan.slice(0,12).map(function(row){
+        return '<tr>'+cell(row.action||row.description||'')+cell(row.owner||row.responsible||'')+
+          cell(row.dueDate||row.deadline||'')+cell(row.status||row.state||'Não informado')+'</tr>';
+      }).join('')+'</table>';
+  }
+  let productionBody='';
+  if(p.productionFlow){
+    const entered=Number(p.productionFlow.entered)||0;
+    const exited=Number(p.productionFlow.exited)||0;
+    productionBody='<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>'+
+      '<td width="50%" style="background:'+blue+';padding:14px;color:#fff;text-align:center"><b>ENTRADAS</b><div style="font-size:22px">'+esc(entered)+'</div></td>'+
+      '<td width="50%" style="background:'+teal+';padding:14px;color:#fff;text-align:center"><b>SAÍDAS</b><div style="font-size:22px">'+esc(exited)+'</div></td>'+
+      '</tr></table><p style="margin:8px 0 0">Saldo do período: <b>'+esc(entered-exited)+'</b></p>';
+  }
+  const caveat=(p.partial||p.historicalIncomplete)
+    ? '<tr><td style="padding:12px 24px 0"><div style="background:#FFF4D6;border-left:4px solid #D99A21;padding:11px 13px;color:#805B00;font:12px/1.5 '+font+'"><b>Atenção:</b> há limitações de cobertura ou sincronização neste período. Os indicadores devem ser interpretados considerando essa ressalva.</div></td></tr>'
+    : '';
+  const sections=[];
+  if(comparison) sections.push(section('EVOLUÇÃO DO PERÍODO',comparison));
+  if(queueBody) sections.push(section('DESEMPENHO POR FILA',queueBody));
+  if(productionBody) sections.push(section('MOVIMENTAÇÃO DA PRODUÇÃO',productionBody));
+  if(riskBody) sections.push(section('MATRIZ DE RISCOS',riskBody));
+  if(ticketBody) sections.push(section('CHAMADOS QUE EXIGEM ATENÇÃO',ticketBody));
+  if(analysisBody) sections.push(section('ANÁLISE GERENCIAL',analysisBody));
+  if(recommendationsBody) sections.push(section('RECOMENDAÇÕES',recommendationsBody));
+  if(actionBody) sections.push(section('PLANO DE AÇÃO',actionBody));
+  if(!sections.length) sections.push(section('RESUMO DO PERÍODO',
+    '<p style="margin:0">O pacote não contém seções gerenciais adicionais para este relatório. Nenhum indicador foi estimado ou preenchido artificialmente.</p>'));
+  const title=esc(p.title||'Painel Executivo de Desempenho e Qualidade');
+  const period=esc(p.from||'')+(p.to?' a '+esc(p.to):'');
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<style type="text/css">@media only screen and (max-width:600px){.v3-outer{padding:8px 3px!important}.v3-content{padding-left:10px!important;padding-right:10px!important}.v3-kpi{display:block!important;width:100%!important;box-sizing:border-box!important}.v3-brand,.v3-heading{display:block!important;width:100%!important;padding:8px 0!important;border:0!important}}</style>'+
+    '</head><body style="margin:0;padding:0;background:#F1F6FB;color:'+textColor+';font-family:'+font+'">'+
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0">Painel executivo ARQUEM — indicadores, riscos e plano de ação.</div>'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;background:#F1F6FB"><tr><td class="v3-outer" align="center" style="padding:22px 10px">'+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:'+width+'px;background:#fff;border-collapse:collapse">'+
+    '<tr><td style="background:'+navy+';border-bottom:5px solid '+teal+';padding:22px 24px;color:#fff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
+    '<td class="v3-brand" width="34%" style="font-size:23px;font-weight:bold;letter-spacing:.5px">ARQUEM<div style="font-size:9px;letter-spacing:3px;color:#B9D9EA">SISTEMAS</div></td>'+
+    '<td class="v3-heading" style="border-left:1px solid #557895;padding-left:18px"><div style="font-size:18px;font-weight:bold">CENTRAL DE AUDITORIA</div><div style="padding-top:6px;color:#9DE6F4;font-size:13px;font-weight:bold">PAINEL EXECUTIVO V3</div></td>'+
+    '</tr></table><div style="margin-top:16px;background:'+blue+';display:inline-block;padding:7px 10px;font-size:11px"><b>PERÍODO ANALISADO</b> &nbsp; '+period+'</div></td></tr>'+
+    caveat+
+    '<tr><td class="v3-content" style="padding:17px 18px 8px"><div style="font-size:21px;font-weight:bold;color:'+navy+'">'+title+'</div></td></tr>'+
+    '<tr><td class="v3-content" style="padding:8px 18px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>'+kpis+'</tr></table></td></tr>'+
+    sections.join('')+
+    '<tr><td style="background:'+navy+';border-top:4px solid '+teal+';padding:17px 24px;color:#fff;font:11px/1.6 '+font+'"><b style="color:#9DE6F4;letter-spacing:.7px">ARQUEM SISTEMAS · CENTRAL DE AUDITORIA</b><br>Resumo gerencial baseado exclusivamente nos dados presentes no pacote apurado. Seções sem dados disponíveis são omitidas; nenhum valor é estimado.</td></tr>'+
+    '</table></td></tr></table></body></html>';
+}
+
 function arquemEmailHtmlExecutivo_(packet, links) {
   const v2=arquemReportTemplateStylesV2_(packet||{});
   let p=arquemExecSanearPacote_(packet||{});
