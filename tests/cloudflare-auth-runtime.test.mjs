@@ -196,3 +196,35 @@ test("falha de rede registra categoria sanitizada e mantém resposta genérica",
     mock.restoreAll();
   }
 });
+
+test("alertas de monitoria são servidos no Worker e excluem chats com chamados excluídos", async () => {
+  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "service-role-test-only" };
+  const calls = [];
+  mock.method(globalThis, "fetch", async (input) => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    if (url.pathname.endsWith("/auth/v1/user")) return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
+    if (url.pathname.endsWith("/rest/v1/audit_users")) return Response.json([{ role: "admin", is_active: true }]);
+    if (url.pathname.endsWith("/rest/v1/audit_monitoria_alerts")) return Response.json([
+      { id: "a1", audit_monitoria_reviews: { channel: "chat", source_id: "1001" } },
+      { id: "a2", audit_monitoria_reviews: { channel: "chat", source_id: "1002" } }
+    ]);
+    if (url.pathname.endsWith("/rest/v1/audit_direct_tickets")) return Response.json([
+      { ticket_id: "1002", payload: { isDeleted: true } }
+    ]);
+    throw new Error("Rota inesperada");
+  });
+  try {
+    const request = new Request("https://hml.test/api/ticket-manager?monitoria=reviews&kind=alerts", {
+      headers: { Authorization: "Bearer valid.test.token" }
+    });
+    const response = await routeApi(request, securedEnv, "/api/ticket-manager");
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.alerts.length, 1);
+    assert.equal(result.alerts[0].id, "a1");
+    assert.equal(result.excludedDeleted, 1);
+    assert.equal(result.mode, "polling");
+    assert.ok(calls.some(path => path.endsWith("/rest/v1/audit_direct_tickets")));
+  } finally { mock.restoreAll(); }
+});
