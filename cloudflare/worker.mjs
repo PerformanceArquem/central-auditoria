@@ -105,7 +105,6 @@ async function ticketLookup(request, env) {
     if (!auth.ok) return json(401, { error: "Sessão expirada" });
     const user = await auth.json();
     if (!user?.id) return json(401, { error: "Usuário inválido" });
-    diagnosticStage = "audit_users";
     const aclUrl = new URL(config.url + "/rest/v1/audit_users");
     aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
     const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "error" });
