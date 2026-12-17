@@ -280,6 +280,77 @@ async function ticketManagerSync(request, env) {
   }
 }
 
+async function auditDirectComparisons(request, env) {
+  if (request.method !== 'GET') return json(405, { error: 'Método não permitido.' });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { error: access.error });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { error: 'Supabase indisponível' }); }
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!key) return json(503, { error: 'Configuração Supabase ausente no servidor.' });
+  const headers = key.startsWith('sb_secret_') ? { apikey: key } : { apikey: key, Authorization: 'Bearer ' + key };
+  const signal = AbortSignal.timeout(50000);
+  const fetchRows = async (table, columns) => {
+    const found = [];
+    for (let offset = 0; offset < 100000; offset += 1000) {
+      const query = new URL(config.url + '/rest/v1/' + table);
+      query.search = new URLSearchParams({ select: columns, limit: '1000', offset: String(offset) });
+      const response = await fetch(query, { headers, signal });
+      if (!response.ok) throw Object.assign(new Error('Consulta indisponível'), { stage: table, status: response.status });
+      const batch = await response.json();
+      if (!Array.isArray(batch)) throw Object.assign(new Error('Resposta inválida'), { stage: table });
+      found.push(...batch);
+      if (batch.length < 1000) return { rows: found, truncated: false };
+    }
+    return { rows: found, truncated: true };
+  };
+  try {
+    const auth = await fetch(config.url + '/auth/v1/user', { headers: { apikey: config.key, Authorization: request.headers.get('Authorization') || '' }, signal });
+    if (!auth.ok) return json(401, { error: 'Sessão inválida ou expirada.' });
+    const user = await auth.json();
+    const aclUrl = new URL(config.url + '/rest/v1/audit_users');
+    aclUrl.search = new URLSearchParams({ select: 'role,is_active', user_id: 'eq.' + user.id, limit: '1' });
+    const acl = await fetch(aclUrl, { headers, signal });
+    if (!acl.ok) return json(503, { error: 'Não foi possível verificar o perfil administrativo.' });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some(row => String(row.role).toLowerCase() === 'admin' && row.is_active !== false)) return json(403, { error: 'A visualização consolidada requer perfil administrador.' });
+    const [appointments, tickets] = await Promise.all([
+      fetchRows('audit_direct_appointments', 'appointment_date,ticket_id,duration_minutes'),
+      fetchRows('audit_direct_tickets', 'ticket_id,created_at_source')
+    ]);
+    const brazilDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+    const monthly = new Map(), annual = new Map();
+    const bucket = (map, key, year, month) => {
+      if (!map.has(key)) map.set(key, { year, ...(month === undefined ? {} : { month }), minutes: 0, entries: 0, opened: 0, ticketIds: new Set() });
+      return map.get(key);
+    };
+    for (const item of appointments.rows) {
+      const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(item.appointment_date || '');
+      if (!match) continue;
+      const year = Number(match[1]), month = Number(match[2]), minutes = Number(item.duration_minutes) || 0, id = String(item.ticket_id || '').trim();
+      for (const row of [bucket(monthly, year + '-' + month, year, month), bucket(annual, String(year), year)]) { row.minutes += minutes; row.entries += 1; if (id) row.ticketIds.add(id); }
+    }
+    for (const item of tickets.rows) {
+      if (!item.created_at_source) continue;
+      const date = new Date(item.created_at_source);
+      if (!Number.isFinite(date.getTime())) continue;
+      const parts = Object.fromEntries(brazilDate.formatToParts(date).map(part => [part.type, part.value]));
+      const year = Number(parts.year), month = Number(parts.month);
+      bucket(monthly, year + '-' + month, year, month).opened += 1;
+      bucket(annual, String(year), year).opened += 1;
+    }
+    const normalize = map => [...map.values()].map(({ ticketIds, ...row }) => ({ ...row, tickets: ticketIds.size })).sort((a,b) => a.year-b.year || (a.month||0)-(b.month||0));
+    const stateUrl = new URL(config.url + '/rest/v1/audit_direct_sync_state');
+    stateUrl.search = new URLSearchParams({ select: 'next_offset,processed_tickets,completed,last_error,updated_at', job_name: 'eq.movidesk_backfill', limit: '1' });
+    const stateResponse = await fetch(stateUrl, { headers, signal });
+    const states = stateResponse.ok ? await stateResponse.json() : [];
+    return json(200, { ok: true, monthly: normalize(monthly), annual: normalize(annual), sync: Array.isArray(states) ? states[0] || null : null, totals: { appointments: appointments.rows.length, tickets: tickets.rows.length }, truncated: appointments.truncated || tickets.truncated, generatedAt: new Date().toISOString() });
+  } catch (error) {
+    console.warn('[audit-direct-comparisons]', JSON.stringify({ stage: error?.stage || 'aggregate', upstreamStatus: error?.status || null, failure: error?.name || 'error' }));
+    return json(502, { error: error?.name === 'AbortError' || error?.name === 'TimeoutError' ? 'Consulta demorou demais. Tente novamente.' : 'Falha ao obter os comparativos.' });
+  }
+}
+
 async function routeApi(request, env, pathname) {
   if (pathname === "/api/ticket-manager") {
     const url = new URL(request.url);
@@ -290,6 +361,7 @@ async function routeApi(request, env, pathname) {
   }
 
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
+  if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
     try {
