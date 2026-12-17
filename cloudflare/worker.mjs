@@ -150,7 +150,7 @@ async function monitoriaAlerts(request, env) {
   const signal = AbortSignal.timeout(12000);
   let diagnosticStage = "auth";
   try {
-    const auth = await fetch(config.url + "/auth/v1/user",
+    const auth = await fetch(config.url + "/auth/v1/user", {
       headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
       signal, redirect: "follow"
     });
