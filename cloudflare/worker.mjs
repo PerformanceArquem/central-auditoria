@@ -439,6 +439,122 @@ async function auditForecastVariances(request, env) {
   }
 }
 
+async function auditProductionTriage(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const params = new URL(request.url).searchParams;
+  if (params.get("mode") !== "triage") {
+    return json(501, { ok: false, error: "Indicadores consolidados da Produção ainda não foram migrados." });
+  }
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { ok: false, error: access.error });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!key) return json(503, { ok: false, error: "Configuração Supabase ausente no servidor." });
+  const headers = key.startsWith("sb_secret_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
+  const signal = AbortSignal.timeout(30000);
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: request.headers.get("Authorization") || "" },
+      signal, redirect: "error"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sessão expirada" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { ok: false, error: "Usuário inválido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { ok: false, error: "Não foi possível validar acesso" });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some(row =>
+      String(row.role).toLowerCase() === "admin" && row.is_active !== false
+    )) return json(403, { ok: false, error: "Consulta reservada a administradores" });
+
+    const rows = [];
+    const now = new Date();
+    const instant = now.getTime();
+    const norm = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+    const typeOf = subject => /^\\s*(T[1-4])(?=\\D|$)/i.exec(String(subject || ""))?.[1]?.toUpperCase() || null;
+    const name = value => String(value?.businessName || value?.name || value?.organization?.businessName || value?.organization?.name || "").trim();
+    const dateTime = value => {
+      const raw = String(value || "");
+      if (!raw) return NaN;
+      return Date.parse(/[zZ]$|[+-]\\d\\d:\\d\\d$/.test(raw) ? raw : raw + "Z");
+    };
+    for (let offset = 0; offset < 10000; offset += 500) {
+      const url = new URL(config.url + "/rest/v1/audit_direct_tickets");
+      url.search = new URLSearchParams({
+        select: "ticket_id,payload,created_at_source,closed_at_source,source_synced_at",
+        "payload->>ownerTeam": "eq.Inteligência",
+        "payload->>serviceFirstLevel": "eq.Triagem",
+        closed_at_source: "is.null",
+        order: "ticket_id.asc",
+        limit: "500",
+        offset: String(offset)
+      });
+      const response = await fetch(url, { headers, signal, redirect: "error" });
+      if (!response.ok) {
+        console.warn("[audit-production-triage]", JSON.stringify({ stage: "tickets_query", upstreamStatus: response.status }));
+        return json(502, { ok: false, error: "Consulta da fila de triagem indisponível" });
+      }
+      const batch = await response.json();
+      if (!Array.isArray(batch)) return json(502, { ok: false, error: "Resposta inválida da triagem" });
+      rows.push(...batch);
+      if (batch.length < 500) {
+        const items = [];
+        for (const ticket of rows) {
+          const payload = ticket.payload || {};
+          const subject = String(payload.subject || "");
+          const type = typeOf(subject);
+          if (!type || norm(payload.ownerTeam) !== "inteligencia" || norm(payload.serviceFirstLevel) !== "triagem") continue;
+          const status = norm(payload.status);
+          const baseStatus = norm(payload.baseStatus);
+          if (ticket.closed_at_source || payload.isDeleted === true ||
+              /^(closed|resolved|canceled|cancelled)$/.test(baseStatus) ||
+              /fechad|cancelad|concluid|resolvid|encerrad|finalizad/.test(status)) continue;
+          const histories = Array.isArray(payload.ownerHistories) ? payload.ownerHistories : [];
+          const last = histories.filter(item => norm(item?.ownerTeam) === "inteligencia")
+            .map(item => dateTime(item.changedDate)).filter(Number.isFinite).sort((a,b) => b-a)[0];
+          if (!Number.isFinite(last) || last > instant) continue;
+          const opened = dateTime(ticket.created_at_source || payload.createdDate);
+          const client = Array.isArray(payload.clients) ? payload.clients[0] : null;
+          const synced = dateTime(ticket.source_synced_at);
+          const id = String(ticket.ticket_id || payload.id || "");
+          const queueDays = Math.floor((instant - last) / 86400000);
+          if (!id || queueDays < 0) continue;
+          items.push({
+            id, type, subject, client: name(client) || "Não identificado",
+            status: String(payload.status || "—"),
+            queueSince: new Date(last).toISOString(), queueDays,
+            opened: Number.isFinite(opened) ? new Date(opened).toISOString() : null,
+            ageDays: Number.isFinite(opened) ? Math.floor((instant-opened)/86400000) : null,
+            forecast: String(payload.slaSolutionDate || "").trim() || null,
+            owner: name(payload.owner) || "Não atribuído",
+            syncedAt: Number.isFinite(synced) ? new Date(synced).toISOString() : null,
+            nextStep: "A validar com a Inteligência",
+            url: "https://arquem.movidesk.com/Ticket/Edit/" + encodeURIComponent(id)
+          });
+        }
+        items.sort((a,b) => b.queueDays-a.queueDays || Date.parse(a.queueSince)-Date.parse(b.queueSince) || Number(a.id)-Number(b.id));
+        return json(200, {
+          ok: true, generatedAt: now.toISOString(),
+          source: "Supabase · Movidesk sincronizado",
+          criteria: "T1–T4; serviço Triagem; equipe Inteligência; não encerrados",
+          caveat: "T1–T4 não confirma transferência para Produção; validar encaminhamento.",
+          queueBasis: "Última entrada na equipe Inteligência, via histórico de responsáveis.",
+          total: items.length, items
+        });
+      }
+    }
+    return json(502, { ok: false, error: "Consulta excedeu limite seguro de registros" });
+  } catch (error) {
+    console.warn("[audit-production-triage]", JSON.stringify({
+      failure: error?.name === "AbortError" || error?.name === "TimeoutError" ? "timeout" : "upstream"
+    }));
+    return json(502, { ok: false, error: "Consulta da triagem indisponível. Tente novamente." });
+  }
+}
+
 async function emailDeliveryControlProxy(request, env) {
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Método não permitido' });
   const authorization = request.headers.get('Authorization') || '';
@@ -474,6 +590,7 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
+  if (pathname === "/api/audit-production-metrics") return auditProductionTriage(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
     try {
