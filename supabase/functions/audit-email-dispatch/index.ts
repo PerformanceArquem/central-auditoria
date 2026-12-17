@@ -70,6 +70,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 const err = (x: unknown) => x instanceof Error ? x.message : String(x);
 const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const isDeletedTicket=(value:unknown)=>value===true||norm(value)==='true';
 const safe = (v: unknown) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, 140);
 const dateBR = (d = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-US', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(d);
@@ -368,7 +369,7 @@ function ticketAlerts(rec:R,records:R[]) {
   for (const r of records) {
     const t=(r.payload&&typeof r.payload==='object'?r.payload:{}) as R;
     const status=String(t.status||'Não informado');
-    if(closedStatuses.has(norm(status))||r.closed_at_source||t.canceledIn||t.closedIn||t.isDeleted===true)continue;
+    if(closedStatuses.has(norm(status))||r.closed_at_source||t.canceledIn||t.closedIn||isDeletedTicket(t.isDeleted))continue;
     const ownerData=(t.owner && typeof t.owner==='object')?t.owner as R:{} as R;
     const owner=String(ownerData.businessName||ownerData.name||'Sem responsável');
     const sector=String(t.ownerTeam||'Sem setor');
