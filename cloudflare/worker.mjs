@@ -71,7 +71,56 @@ async function verifyAccess(request, env) {
   }
 }
 
-async function routeApi(request, env, pathname) {
+
+async function ticketLookup(request, env) {
+  if (request.method !== "GET") return json(405, { error: "Método não permitido" });
+  const id = new URL(request.url).searchParams.get("id")?.trim() || "";
+  if (!/^\\d{1,12}$/.test(id)) return json(400, { error: "Número de chamado inválido" });
+  const bearer = /^Bearer ([A-Za-z0-9._-]{1,16000})$/.exec(request.headers.get("Authorization") || "");
+  if (!bearer) return json(401, { error: "Entre no sistema para consultar o chamado" });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { error: "Supabase indisponível" }); }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!serviceKey) return json(503, { error: "Consulta administrativa ainda não configurada nesta homologação." });
+  const signal = AbortSignal.timeout(12000);
+  const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: serviceKey, Authorization: "Bearer " + bearer[1] },
+      signal, redirect: "error"
+    });
+    if (!auth.ok) return json(401, { error: "Sessão expirada" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { error: "Usuário inválido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { error: "Falha na validação de acesso" });
+    const roles = await acl.json();
+    if (!Array.isArray(roles) || !roles.some(row => String(row.role).toLowerCase() === "admin" && row.is_active !== false)) {
+      return json(403, { error: "Consulta reservada a administradores autorizados" });
+    }
+    const ticketUrl = new URL(config.url + "/rest/v1/audit_direct_tickets");
+    ticketUrl.search = new URLSearchParams({ select: "ticket_id,payload", ticket_id: "eq." + id, limit: "1" });
+    const result = await fetch(ticketUrl, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!result.ok) return json(502, { error: "Não foi possível consultar o chamado" });
+    const records = await result.json();
+    if (!Array.isArray(records) || !records.length) return json(200, { found: false, id });
+    const ticket = records[0].payload || {};
+    const client = Array.isArray(ticket.clients) ? ticket.clients[0] : null;
+    const name = value => typeof value === "string" ? value : (value?.businessName || value?.name || "");
+    return json(200, { found: true, ticket: {
+      id: String(records[0].ticket_id),
+      subject: String(ticket.subject || "Sem assunto").slice(0, 300),
+      client: String(name(client?.organization) || name(client) || "Não informado").slice(0, 150),
+      status: String(ticket.status || "Não informado").slice(0, 100)
+    }});
+  } catch {
+    return json(502, { error: "Consulta indisponível; tente novamente." });
+  }
+}
+
+async function routeApi(request, env, pathname) {\n  if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
     try {
