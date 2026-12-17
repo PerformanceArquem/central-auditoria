@@ -304,7 +304,7 @@ async function ticketSource() {
 }
 type TicketAlert = {
   id:string;subject:string;status:string;owner:string;sector:string;
-  sla:string|null;lastAction:string|null;ageDays:number;url:string;
+  sla:string|null;slaPaused:boolean;lastAction:string|null;ageDays:number;url:string;
 };
 function ticketAlerts(rec:R,records:R[]) {
   const scope=String(rec.scope||'sector');
@@ -347,11 +347,11 @@ function ticketAlerts(rec:R,records:R[]) {
     const lastRaw=String(t.lastActionDate||t.createdDate||r.created_at_source||'');
     const lastDate=/^\d{4}-\d{2}-\d{2}/.test(lastRaw)?lastRaw.slice(0,10):null;
     const ageDays=lastDate?Math.max(0,Math.floor((todayMs-Date.parse(lastDate+'T12:00:00Z'))/86400000)):0;
+    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     const alert:TicketAlert={id,subject:safe(t.subject)||'Sem assunto',
-      owner,sector,status,sla,lastAction:lastDate,ageDays,
+      owner,sector,status,sla,slaPaused:paused,lastAction:lastDate,ageDays,
       url:'https://arquem.movidesk.com/Ticket/Edit/'+id};
     active.push(alert);
-    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     if(sla&&!paused&&sla<now)overdue.push(alert);
     if(!sla)withoutSla++;
     // Ausência de ação há >= 7 dias, não equivale necessariamente a falta de trabalho.
@@ -930,7 +930,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
    mainTickets:rankedTickets.slice(0,12).map(x=>({
      id:x.id,subject:x.subject,owner:x.owner,sector:x.sector,status:x.status,sla:x.sla,
      lastAction:x.lastAction,ageDays:x.ageDays,url:x.url,
-     risk:x.sla&&x.sla<dateBR()?'SLA vencido':(Number(x.ageDays)>=7?'Sem ação há 7+ dias':'Em acompanhamento')
+     risk:x.sla&&!x.slaPaused&&x.sla<today?'SLA vencido':(Number(x.ageDays)>=7?'Sem ação há 7+ dias':'Em acompanhamento')
    })),
    riskMatrix:[
      ...(Number(tickets.metrics?.overdue)>0?[{risk:'Chamados com SLA vencido',level:'Crítico',count:Number(tickets.metrics.overdue),basis:'SLA de solução vencido e não pausado'}]:[]),
