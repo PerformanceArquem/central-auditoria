@@ -75,7 +75,7 @@ async function verifyAccess(request, env) {
 async function ticketLookup(request, env) {
   if (request.method !== "GET") return json(405, { error: "Método não permitido" });
   const id = new URL(request.url).searchParams.get("id")?.trim() || "";
-  if (!/^\\d{1,12}$/.test(id)) return json(400, { error: "Número de chamado inválido" });
+  if (!/^\d{1,12}$/.test(id)) return json(400, { error: "Número de chamado inválido" });
   const bearer = /^Bearer ([A-Za-z0-9._-]{1,16000})$/.exec(request.headers.get("Authorization") || "");
   if (!bearer) return json(401, { error: "Entre no sistema para consultar o chamado" });
   let config;
