@@ -76,3 +76,13 @@ test('HTML renderer displays tickets, risk matrix, recommendations and action pl
   assert.match(block,/riskMatrix/);
   assert.match(block,/actionPlan/);
 });
+
+test('Apps Script capabilities report section and timing support only after real validation',()=>{
+  const start=sender.indexOf("if (dados.action === 'capabilities')");
+  const end=sender.indexOf("const email =",start);
+  const block=sender.slice(start,end);
+  assert.match(block,/arquemExecCapacidadesAnexos_/);
+  assert.match(block,/validated\.sectionPermissionsSupported===true/);
+  assert.match(block,/validated\.postCloseAdjustmentsSupported===true/);
+  assert.doesNotMatch(block,/sectionPermissionsSupported:true|postCloseAdjustmentsSupported:true/);
+});
