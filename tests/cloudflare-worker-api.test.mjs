@@ -39,7 +39,7 @@ test("produção: consulta estado de reconciliação usando coluna de ordenaçã
     }]
   };
   globalThis.fetch = async (input) => {
-    const url = new URL(typeof input === "string" ? input : input.url);
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
     requested.push(url);
     if (url.pathname === "/auth/v1/user") return Response.json(user);
     if (url.pathname === "/rest/v1/audit_users") return Response.json([{ role: "admin", is_active: true }]);
@@ -82,7 +82,7 @@ test("Movidesk: falha fechada quando o segredo do servidor não está configurad
     }]
   };
   globalThis.fetch = async input => {
-    const url = new URL(typeof input === "string" ? input : input.url);
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
     requested.push(url);
     if (url.pathname === "/auth/v1/user") return Response.json(user);
     throw new Error("Não deve consultar Movidesk sem segredo configurado");
