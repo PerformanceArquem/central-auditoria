@@ -132,7 +132,7 @@ test("manifesto de assets exclui fontes e operações de backend", () => {
 
 
 test("consulta individual exige segredo administrativo no servidor", async () => {
-  const response = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=123"), env, "/api/audit-ticket-lookup");
+  const response = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=123", { headers: { Authorization: "Bearer valid.test.token" } }), env, "/api/audit-ticket-lookup");
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /não configurada/);
 });
