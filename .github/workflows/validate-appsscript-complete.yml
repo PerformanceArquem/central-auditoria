@@ -1,7 +1,7 @@
 name: Validate complete Apps Script package
 on:
   push:
-    branches: [main]
+    branches: [main, feat/relatorios-layout-executivo-keila]
     paths:
       - 'apps-script/central-auditoria-emails-completo.gs'
       - 'apps-script/arquem-relatorios-anexos.gs'
@@ -10,6 +10,8 @@ on:
       - 'tests/appsscript-xlsx-traceability.test.mjs'
       - 'tests/appsscript-executive-email.test.mjs'
       - 'tests/appsscript-executive-integration.test.mjs'
+      - 'tests/email-html-only-contract.test.mjs'
+      - 'supabase/functions/audit-email-dispatch/index.ts'
   pull_request:
     paths:
       - 'apps-script/central-auditoria-emails-completo.gs'
@@ -20,6 +22,7 @@ on:
       - 'tests/appsscript-executive-email.test.mjs'
       - 'tests/appsscript-executive-integration.test.mjs'
       - 'tests/email-html-only-contract.test.mjs'
+      - 'supabase/functions/audit-email-dispatch/index.ts'
       - '.github/workflows/validate-appsscript-complete.yml'
   workflow_dispatch:
 jobs:
