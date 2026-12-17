@@ -627,6 +627,34 @@ async function voiceReconciliationDirectory(request, env) {
   }
 }
 
+async function voiceReconciliationPending(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const params = new URL(request.url).searchParams;
+  const action = params.get("action") || "report";
+  if (!["report","recording"].includes(action)) return json(400, { ok: false, error: "Ação de reconciliação inválida." });
+  if (action === "recording") {
+    const callId = String(params.get("callId") || "");
+    if (!/^[1-9]\\d{0,14}$/.test(callId)) return json(400, { ok: false, error: "Identificador de ligação inválido." });
+  } else {
+    const date = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) &&
+      !Number.isNaN(Date.parse(value + "T12:00:00Z")) &&
+      new Date(value + "T12:00:00Z").toISOString().slice(0,10) === value;
+    const start = String(params.get("start") || ""), end = String(params.get("end") || "");
+    if (!date(start) || !date(end) || end < start ||
+      (Date.parse(end + "T12:00:00Z") - Date.parse(start + "T12:00:00Z")) / 86400000 > 30) {
+      return json(400, { ok: false, error: "Selecione até 31 dias corridos válidos." });
+    }
+  }
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { ok: false, error: access.error });
+  if (env.ZENVIA_URA_SCOPE_CONFIRMED !== "true") {
+    return json(503, { ok: false, error: "Aguardando homologação dos números DID exclusivos da URA." });
+  }
+  // A integração Zenvia completa ainda não foi portada para este Worker.
+  // Falha fechada: não consulta a conta, não busca gravações e não revela URLs.
+  return json(503, { ok: false, error: "Reconciliação de voz ainda não habilitada nesta homologação." });
+}
+
 async function auditProductionMetrics(request, env) {
   if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
   const params = new URL(request.url).searchParams;
@@ -862,6 +890,7 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/movidesk") return movideskReadProxy(request, env);
   if (pathname === "/api/voice-reconciliation") {
     if (new URL(request.url).searchParams.get("action") === "directory") return voiceReconciliationDirectory(request, env);
+    return voiceReconciliationPending(request, env);
   }
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
