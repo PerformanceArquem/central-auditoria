@@ -19,10 +19,7 @@ test('executive email includes structured risks, actions and recommendations',()
   assert.match(html,/prazo:/);
 });
 
-test('executive email only creates HTTPS attachment links',()=>{
-  assert.match(html,/safeUrl/);
-  assert.match(html,/https:/);
-  assert.match(html,/safeUrl\(l\.pdfUrl\)/);
-  assert.match(html,/safeUrl\(l\.xlsxUrl\)/);
-  assert.doesNotMatch(html,/href=.*esc\(l\.(?:pdf|xlsx)Url/);
+test('executive email body contains no document links and escapes dynamic highlights',()=>{
+  assert.doesNotMatch(html,/safeUrl|Abrir PDF|Abrir Excel|pdfUrl|xlsxUrl/);
+  assert.match(html,/highlights\.map\(x=>'<li[^]*?esc\(x\)/);
 });
