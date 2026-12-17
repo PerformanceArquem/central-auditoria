@@ -1752,7 +1752,7 @@ async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,clientsAndT
     const notice='RELATORIO PRELIMINAR - CONCILIACAO MOVIDESK EM ANDAMENTO. Os totais ainda podem mudar. Este documento NAO substitui o fechamento oficial.\\n\\n';
     await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{prefix:'[PRELIMINAR - DADOS PARCIAIS]'}),
       notice+report.text+overview.text+quality.text+'\\n\\n'+alerts.text,
-      reportEmailHtml(t.r,report,t.from,t.to,t.kind,true,true,alerts.html,report.detailsHtml+quality.html,overview.html),
+      reportEmailHtml(t.r,report,t.from,t.to,t.kind,true,true,alerts.html,report.detailsHtml+quality.html,overview.html,'',alerts),
       reportPacket(t.r,report,alerts,t.from,t.to,t.kind,true,true,clients,[],quality),false,receiptContext(key,t.r,t.from,t.to));
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
@@ -1813,7 +1813,7 @@ async function prepareReports() {
     const subject=reportSubject(t.r,t.kind,t.from,t.to);
     const bodyText=report.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text;
     const bodyHtml=reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,
-      tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html);
+      tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets);
     // O cache expira antes do dia seguinte. A rotina de envio valida a cobertura novamente.
     const expires=new Date(Date.now()+90*60000).toISOString();
     await db('audit_email_prepared_reports?on_conflict=dispatch_key',{
@@ -2623,7 +2623,7 @@ async function failedReportAction(payload:R) {
  const forecast=await optionalForecast(rec);
  const subject=reportSubject(rec,kind,from,to,{detail:REPORT_LABEL[kind]});
  const textBody=report.text+overview.text+quality.text+'\n\n'+alerts.text+forecast.text;
- const html=reportEmailHtml(rec,report,from,to,kind,false,false,alerts.html,report.detailsHtml+quality.html,overview.html,forecast.html);
+ const html=reportEmailHtml(rec,report,from,to,kind,false,false,alerts.html,report.detailsHtml+quality.html,overview.html,forecast.html,alerts);
  const packet=reportPacket(rec,report,alerts,from,to,kind,false,false,clients,forecast.rows,quality);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({policy:RETRY_POLICY,row,rec,subject,textBody,html,packet})));
  const reviewToken=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
