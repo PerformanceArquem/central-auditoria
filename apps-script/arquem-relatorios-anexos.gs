@@ -1036,6 +1036,39 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
     highlights.map(x=>'<li style="padding:3px 0">'+esc(x)+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
+  const mainTickets=Array.isArray(p.mainTickets)?p.mainTickets.slice(0,12):[];
+  const ticketRows=mainTickets.map(function(x){
+    const url=/^https:\/\/arquem\.movidesk\.com\/Ticket\/Edit\/\d+$/.test(String(x.url||''))?String(x.url):'';
+    return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+
+      (url?'<a href="'+esc(url)+'" style="color:'+blue+'">#'+esc(x.id)+'</a>':'#'+esc(x.id))+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.subject||'Sem assunto')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.owner||'Não informado')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.status||'Não informado')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.risk||'Em acompanhamento')+'</td></tr>';
+  }).join('');
+  const ticketsHtml='<h3 style="color:'+blue+'">Principais chamados em aberto</h3>'+
+    (ticketRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Chamado</th><th align="left" style="padding:8px">Assunto</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Status</th><th align="left" style="padding:8px">Risco</th></tr>'+ticketRows+'</table>':'<p style="color:#52677D">Nenhum chamado em aberto elegível foi identificado na base consultada.</p>');
+  const risks=Array.isArray(p.riskMatrix)?p.riskMatrix.slice(0,10):[];
+  const riskRows=risks.map(function(x){
+    return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.risk)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.level)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;text-align:center">'+esc(x.count)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.basis)+'</td></tr>';
+  }).join('');
+  const riskHtml='<h3 style="color:'+blue+'">Matriz de riscos</h3>'+
+    (riskRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Risco</th><th align="left" style="padding:8px">Nível</th><th style="padding:8px">Qtde.</th><th align="left" style="padding:8px">Critério</th></tr>'+riskRows+'</table>':'<p style="color:#52677D">Sem riscos classificados nos indicadores disponíveis.</p>');
+  const plans=Array.isArray(p.actionPlan)?p.actionPlan.slice(0,10):[];
+  const planRows=plans.map(function(x){
+    return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.action)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.owner)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.dueDate)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;text-align:center">'+esc(x.count)+'</td></tr>';
+  }).join('');
+  const actionHtml='<h3 style="color:'+blue+'">Plano de ação</h3>'+
+    (planRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Ação</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Prazo</th><th style="padding:8px">Qtde.</th></tr>'+planRows+'</table>':'<p style="color:#52677D">Não há ações pendentes derivadas dos indicadores disponíveis.</p>');
+  const recs=Array.isArray(p.recommendations)?p.recommendations.slice(0,10):[];
+  const recommendationHtml='<h3 style="color:'+blue+'">Análise e recomendações</h3>'+
+    (recs.length?'<ul style="padding-left:20px">'+recs.map(function(x){return '<li style="padding:3px 0">'+esc(x.text||x)+'</li>';}).join('')+'</ul>':'<p style="color:#52677D">Sem recomendações adicionais geradas pelos indicadores disponíveis.</p>');
   const actions=[];
   const timing=p.timing&&typeof p.timing==='object'?p.timing:null;
   const timingEsc=function(v){return esc(v);};
@@ -1066,7 +1099,8 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
     '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif">'+flowHtml+
-    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+timingHtml+'</td></tr>'+
+    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+
+    ticketsHtml+riskHtml+recommendationHtml+actionHtml+timingHtml+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
     '</table></body></html>';
