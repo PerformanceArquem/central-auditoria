@@ -30,6 +30,17 @@ function doPost(e) {
       });
     }
 
+    // Recebe pacote real somente para gerar anexos privados de homologação.
+    // Este ramo termina antes de qualquer validação de e-mail ou chamada a MailApp.
+    if (dados.action === 'attachments_preview') {
+      if (dados.previewOnly !== true) throw new Error('Prévia sem envio não confirmada');
+      if (!dados.reportData || dados.reportData.schema !== 'arquem-mail-v1')
+        throw new Error('Pacote real de relatório inválido');
+      if (typeof arquemCreateReportAttachments_ !== 'function')
+        throw new Error('Gerador PDF/Excel indisponível');
+      return resposta(arquemPersistirAnexosHomologacao_(dados.reportData));
+    }
+
     const email = String(dados.email || '').trim();
     const assunto = String(dados.assunto || '').trim();
     const texto = String(dados.texto || '').trim();
@@ -91,6 +102,56 @@ function arquemTesteIntegracaoHtmlEmailSemEnvio() {
   console.log(JSON.stringify(result));
   if(failed.length)throw new Error('Falha na integração HTML: '+failed.join(', '));
   return result;
+}
+
+/**
+ * Salva PDF e XLSX de um pacote real em pasta privada de homologação.
+ * Não envia e-mail, não compartilha links e não altera configurações de envio.
+ */
+function arquemPastaPrivadaHomologacao_() {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'ARQUEM_HOMOLOGACAO_RELATORIOS_FOLDER_ID';
+  const savedId = props.getProperty(key);
+  let folder;
+  if (savedId) {
+    try { folder = DriveApp.getFolderById(savedId); }
+    catch (_) { folder = null; }
+  }
+  if (!folder) {
+    folder = DriveApp.createFolder('ARQUEM_HOMOLOGACAO_RELATORIOS');
+    props.setProperty(key, folder.getId());
+  }
+  folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  return folder;
+}
+
+function arquemPersistirAnexosHomologacao_(packet) {
+  if (!packet || packet.schema !== 'arquem-mail-v1')
+    throw new Error('Pacote de relatório inválido');
+  const blobs = arquemCreateReportAttachments_(packet);
+  if (!Array.isArray(blobs) || blobs.length !== 2)
+    throw new Error('A homologação exige exatamente PDF e Excel');
+  const folder = arquemPastaPrivadaHomologacao_();
+  const created = [];
+  try {
+    blobs.forEach(blob => {
+      const file = folder.createFile(blob);
+      file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+      created.push({
+        id: file.getId(),
+        name: file.getName(),
+        type: file.getMimeType(),
+        bytes: file.getSize(),
+        url: file.getUrl()
+      });
+    });
+    return {ok:true, sent:false, previewOnly:true, files:created};
+  } catch (error) {
+    created.forEach(item => {
+      try { DriveApp.getFileById(item.id).setTrashed(true); } catch (_) {}
+    });
+    throw error;
+  }
 }
 
 function resposta(obj) {
