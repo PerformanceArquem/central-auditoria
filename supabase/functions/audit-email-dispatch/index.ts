@@ -920,6 +920,26 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
    customers:reportSectionOn(rec,'customers')?(data.customers||[]):[],
    tickets:(Array.isArray(tickets.attachmentTickets)?tickets.attachmentTickets:[])
      .map(x=>({...x,client:clientNames.get(String(x.id))||'Não identificado'})),
+   mainTickets:(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]).slice(0,12).map(x=>({
+     id:x.id,subject:x.subject,owner:x.owner,sector:x.sector,status:x.status,sla:x.sla,
+     lastAction:x.lastAction,ageDays:x.ageDays,url:x.url,
+     risk:x.sla&&x.sla<dateBR()?'SLA vencido':(Number(x.ageDays)>=7?'Sem ação há 7+ dias':'Em acompanhamento')
+   })),
+   riskMatrix:[
+     ...(Number(tickets.metrics?.overdue)>0?[{risk:'Chamados com SLA vencido',level:'Crítico',count:Number(tickets.metrics.overdue),basis:'SLA de solução vencido e não pausado'}]:[]),
+     ...(Number(tickets.metrics?.stalled)>0?[{risk:'Chamados sem ação há 7 dias ou mais',level:'Alto',count:Number(tickets.metrics.stalled),basis:'Última ação registrada há pelo menos 7 dias'}]:[]),
+     ...(Number(tickets.metrics?.withoutSla)>0?[{risk:'Chamados sem SLA informado',level:'Moderado',count:Number(tickets.metrics.withoutSla),basis:'Data de SLA ausente na fonte importada'}]:[])
+   ],
+   actionPlan:[
+     ...(Number(tickets.metrics?.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',owner:'Gestão responsável',dueDate:'Prioridade imediata',count:Number(tickets.metrics.overdue)}]:[]),
+     ...(Number(tickets.metrics?.stalled)>0?[{action:'Validar andamento e próximo passo dos chamados sem ação há 7 dias ou mais',owner:'Gestão responsável',dueDate:'A definir pela gestão',count:Number(tickets.metrics.stalled)}]:[]),
+     ...(Number(tickets.metrics?.withoutSla)>0?[{action:'Completar ou validar a previsão de SLA dos chamados sem data informada',owner:'Gestão responsável',dueDate:'A definir pela gestão',count:Number(tickets.metrics.withoutSla)}]:[])
+   ],
+   recommendations:[
+     ...(Number(tickets.metrics?.overdue)>0?['Priorizar a regularização dos chamados com SLA vencido.']:[]),
+     ...(Number(tickets.metrics?.stalled)>0?['Cobrar atualização dos chamados sem movimentação recente e registrar o próximo passo.']:[]),
+     ...(Number(tickets.metrics?.withoutSla)>0?['Validar o preenchimento das datas de SLA para melhorar a rastreabilidade.']:[])
+   ],
    activities:reportSectionOn(rec,'activities')?(data.activities||[]):[],forecastVariances:forecastRows
  };
 }
@@ -1621,9 +1641,14 @@ async function dispatch(payload:R = {}) {
   const batchGroup=String(payload.batchGroup||'');
   if(batchGroup&&!['management','individual'].includes(batchGroup))
     return json({ok:false,error:'Lote inválido'},400);
-  const localHour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',hourCycle:'h23'}).format(new Date()));
-  if(batchGroup && localHour < (batchGroup==='management'?8:9))
-    return json({ok:true,skipped:'Aguardando horário do lote',batchGroup});
+  const localParts=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const localClock=Object.fromEntries(localParts.map(x=>[x.type,x.value]));
+  const localHour=Number(localClock.hour), localMinute=Number(localClock.minute);
+  // Regra operacional: o disparo automático oficial só pode ocorrer entre 09:00 e 09:59 (Brasília).
+  // Bloqueia também lotes administrativos às 08h e qualquer tentativa entre 10h e 18h.
+  if(localHour!==9)
+    return json({ok:true,skipped:'Fora da janela oficial de envio (09h00–09h59, horário de Brasília)',localTime:localClock.hour+':'+localClock.minute,batchGroup:batchGroup||null});
+
   const tasks = scheduledReports(today,hol,recipients).filter(t=>
     (!selectedIds.length||selectedIds.includes(String(t.r.id)))&&(!batchGroup||deliveryGroup(t.r)===batchGroup));
   const keilaFlow = selectedIds.length || batchGroup==='individual' ? [] : await dispatchKeilaProductionFlow(today,hol,recipients).catch(ex=>[{recipient:'Keila',status:'failed',error:err(ex)}]);
@@ -2084,6 +2109,9 @@ async function ticketChargeAction(payload:R,req:Request):Promise<Response>{
 // Relatório do meio-dia: duas mensagens parciais (Inteligência e equipe da Keila).
 // Usa o horário do apontamento original Movidesk; nunca mistura relatórios das 09h.
 async function dispatchNoonPartial() {
+ // Desativado pela política operacional: não há disparos automáticos entre 10h e 18h.
+ return json({ok:true,skipped:'Envio parcial do meio-dia desativado pela política de janela de envio'});
+ /* Mantido abaixo apenas como histórico de implementação; não é executado.
  const now=new Date();
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
  if(time<'12:00'||time>'12:09')return json({ok:true,skipped:'Fora da janela de envio do meio-dia',time});
@@ -2193,6 +2221,7 @@ async function dispatchNoonPartial() {
   }
  }
  return json({ok:results.every(x=>x.status!=='failed'&&x.status!=='blocked'),kind:'noon_partial',day:today,window:'09:00-11:50',latest,results});
+ */
 }
 
 async function handleRequest(req: Request): Promise<Response> {
