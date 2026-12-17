@@ -146,3 +146,45 @@ test("triagem: remove chamados com exclusão explícita antes de calcular indica
   assert.deepEqual(body.items.map(item => item.id), ["124"]);
   assert.ok(requested.some(url => url.pathname === "/rest/v1/audit_reporting_excluded_ticket_ids"));
 });
+
+
+test("previsões: sinaliza atualidade da origem separadamente da geração do snapshot", async t => {
+  const originalFetch = globalThis.fetch;
+  const now = Date.now();
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  };
+  globalThis.fetch = async input => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/audit_users") return Response.json([{ role: "admin", is_active: true }]);
+    if (url.pathname === "/rest/v1/audit_forecast_variance_snapshots") return Response.json([
+      { ticket_id: "1001", subject: "T1 - recente", client_name: "Cliente A", sector: "Suporte", status: "Fechado", estimated_hours: 8, actual_minutes: 240, variance_percent: 50, evidence: "Histórico", confidence: "alta", updated_at: new Date(now).toISOString() },
+      { ticket_id: "1002", subject: "T2 - antigo", client_name: "Cliente B", sector: "Produção", status: "Fechado", estimated_hours: 12, actual_minutes: 60, variance_percent: 90, evidence: "Histórico", confidence: "baixa", updated_at: new Date(now).toISOString() }
+    ]);
+    if (url.pathname === "/rest/v1/audit_direct_tickets") return Response.json([
+      { ticket_id: "1001", source_synced_at: new Date(now - 86400000).toISOString(), last_update_source: new Date(now - 2 * 86400000).toISOString() },
+      { ticket_id: "1002", source_synced_at: new Date(now - 12 * 86400000).toISOString(), last_update_source: new Date(now - 45 * 86400000).toISOString() }
+    ]);
+    throw new Error("Rota inesperada no teste: " + url.pathname);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const request = new Request("https://hml.test/api/audit-forecast-variances", {
+    headers: { Authorization: "Bearer test.access.token" }
+  });
+  const response = await routeApi(request, env, "/api/audit-forecast-variances");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.freshnessSummary.recent, 1);
+  assert.equal(body.freshnessSummary.stale, 1);
+  assert.equal(body.items.find(item => item.id === "1001").freshness, "recente");
+  assert.equal(body.items.find(item => item.id === "1002").freshness, "defasado");
+  assert.equal(body.items.find(item => item.id === "1002").freshnessReasons.length, 2);
+});
