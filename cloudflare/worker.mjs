@@ -371,6 +371,74 @@ async function auditDirectComparisons(request, env) {
   }
 }
 
+async function auditForecastVariances(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { ok: false, error: access.error });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!serviceKey) return json(503, { ok: false, error: "Configuração Supabase ausente no servidor." });
+  const serviceHeaders = serviceKey.startsWith("sb_secret_")
+    ? { apikey: serviceKey }
+    : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  const signal = AbortSignal.timeout(15000);
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: request.headers.get("Authorization") || "" },
+      signal, redirect: "error"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sessão expirada" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { ok: false, error: "Usuário inválido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { ok: false, error: "Não foi possível validar acesso" });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some(row =>
+      String(row.role).toLowerCase() === "admin" && row.is_active !== false
+    )) return json(403, { ok: false, error: "Consulta reservada a administradores" });
+    const query = new URL(config.url + "/rest/v1/audit_forecast_variance_snapshots");
+    query.search = new URLSearchParams({
+      select: "ticket_id,subject,client_name,sector,status,estimated_hours,actual_minutes,variance_percent,evidence,evidence_origin,confidence,updated_at",
+      order: "variance_percent.desc,ticket_id.asc",
+      limit: "500"
+    });
+    const response = await fetch(query, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!response.ok) {
+      console.warn("[audit-forecast-variances]", JSON.stringify({ stage: "snapshot_query", upstreamStatus: response.status }));
+      return json(502, { ok: false, error: "Falha ao consultar auditoria de previsões" });
+    }
+    const records = await response.json();
+    if (!Array.isArray(records)) return json(502, { ok: false, error: "Resposta inesperada" });
+    return json(200, {
+      ok: true,
+      source: "supabase-automatic",
+      generatedAt: records[0]?.updated_at || null,
+      items: records.map(row => ({
+        id: String(row.ticket_id),
+        subject: String(row.subject || ""),
+        client: String(row.client_name || ""),
+        sector: String(row.sector || ""),
+        status: String(row.status || ""),
+        pl: Number(row.estimated_hours),
+        h: Number(row.actual_minutes) / 60,
+        percentage: Number(row.variance_percent),
+        src: "Histórico Movidesk: " + String(row.evidence || ""),
+        confidence: String(row.confidence || "baixa"),
+        evidence: String(row.evidence || "")
+      }))
+    });
+  } catch (error) {
+    console.warn("[audit-forecast-variances]", JSON.stringify({
+      stage: "request",
+      failure: error?.name === "AbortError" || error?.name === "TimeoutError" ? "timeout" : "upstream"
+    }));
+    return json(502, { ok: false, error: "Auditoria indisponível. Tente novamente." });
+  }
+}
+
 async function emailDeliveryControlProxy(request, env) {
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Método não permitido' });
   const authorization = request.headers.get('Authorization') || '';
@@ -405,6 +473,7 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
+  if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
     try {
