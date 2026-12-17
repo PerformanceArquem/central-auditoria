@@ -9,9 +9,9 @@ function json(status, body) {
 }
 
 function publicConfig(env) {
-  const url = String(env.SUPABASE_URL || "").replace(/\\/+$/, "");
+  const url = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
   const key = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "");
-  if (!/^https:\\/\\/[a-z0-9-]+\\.supabase\\.co$/.test(url)) {
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) {
     throw new Error("Configure SUPABASE_URL com a URL do projeto Supabase.");
   }
   const publishable = /^sb_publishable_[A-Za-z0-9_-]+$/.test(key);
