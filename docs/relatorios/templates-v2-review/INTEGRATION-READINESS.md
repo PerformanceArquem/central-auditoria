@@ -8,6 +8,20 @@ Escopo: leitura estática do dispatcher e dos contratos Apps Script; testes loca
 
 **A integração operacional V2 ainda não está pronta para ativação.** O Apps Script já contém consumidores dos tokens V2 para os renderizadores de PDF, Excel e HTML executivo. O bloqueio está na passagem dos tokens pelo dispatcher, no carregamento do manifesto e na homologação isolada do fluxo completo.
 
+## Evolução do corpo de e-mail — V3 (HTML-only)
+
+Foi adicionada a função isolada `arquemEmailHtmlExecutivoV3_(packet)` em `apps-script/arquem-relatorios-anexos.gs`.
+
+- Cabeçalho institucional ARQUEM e período analisado.
+- Cards de indicadores com os valores já presentes em `metrics`.
+- Seções opcionais para comparação, desempenho por fila, movimentação da Produção, matriz de riscos, chamados prioritários, análise gerencial, recomendações e plano de ação.
+- Seções são exibidas somente quando os respectivos dados existem no pacote; não calcula nem inventa métricas ausentes.
+- Não cria botões, links, PDF, Excel ou anexos.
+- Mantém a função V2 intacta como fallback durante a homologação.
+- Foram acrescentados testes isolados para conteúdo V3, escape HTML, ausência de anexos e omissão de seções sem dados.
+
+**Estado:** renderer V3 adicionado à branch de revisão, mas ainda não conectado ao dispatcher nem ao fluxo Apps Script de envio. Os novos testes ainda aguardam execução no CI. Nenhum e-mail foi enviado; não houve deploy, publicação, merge, ativação ou alteração de agendamento.
+
 ## Constatações verificadas
 
 1. **O parâmetro opcional não chega aos chamadores atuais.** A função `sendMail` declara `templateV2?`, mas os pontos de chamada encontrados no dispatcher não passam esse argumento. Portanto, o caminho `withReportTemplateTokens(...)` permanece inativo no fluxo atual.
