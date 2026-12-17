@@ -387,11 +387,11 @@ function ticketAlerts(rec:R,records:R[]) {
     const lastRaw=String(t.lastActionDate||t.createdDate||r.created_at_source||'');
     const lastDate=/^\d{4}-\d{2}-\d{2}/.test(lastRaw)?lastRaw.slice(0,10):null;
     const ageDays=lastDate?Math.max(0,Math.floor((todayMs-Date.parse(lastDate+'T12:00:00Z'))/86400000)):0;
+    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     const alert:TicketAlert={id,subject:safe(t.subject)||'Sem assunto',
       owner,sector,status,sla,lastAction:lastDate,ageDays,slaPaused:paused,
       url:'https://arquem.movidesk.com/Ticket/Edit/'+id};
     active.push(alert);
-    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     if(sla&&!paused&&sla<now)overdue.push(alert);
     if(!sla)withoutSla++;
     // Ausência de ação há >= 7 dias, não equivale necessariamente a falta de trabalho.
