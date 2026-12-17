@@ -1,0 +1,16 @@
+name = "central-auditoria-homologacao"
+main = "cloudflare/worker.mjs"
+compatibility_date = "2026-12-17"
+workers_dev = true
+preview_urls = true
+
+[assets]
+directory = "."
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+html_handling = "auto-trailing-slash"
+
+[vars]
+# Configure SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY no ambiente isolado
+# de homologação. Não inserir valores secretos neste arquivo.
