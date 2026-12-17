@@ -200,7 +200,7 @@ test("interface: exibe atualidade da origem e exporta evidências de defasagem",
   assert.doesNotThrow(() => new Script(appScript), "script principal deve manter sintaxe JavaScript válida");
   assert.match(html, /<th>Atualidade da origem<\/th>/);
   assert.match(appScript, /forecastSnapshotFreshnessSummary/);
-  assert.match(appScript, /p\\.freshness==='defasado'\\?'Defasado'/);
+  assert.match(appScript, /p\.freshness==='defasado'\?'Defasado'/);
   assert.match(appScript, /Última sincronização/);
   assert.match(appScript, /Motivo da defasagem/);
 });
