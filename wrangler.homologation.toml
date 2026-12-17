@@ -12,5 +12,5 @@ run_worker_first = ["/api/*"]
 html_handling = "auto-trailing-slash"
 
 [vars]
-# Configure SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY no ambiente isolado
-# de homologação. Não inserir valores secretos neste arquivo.
+SUPABASE_URL = "https://dvaaicqajlppuigeyejr.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_s--uKJIUHet04wnKAvDpeA_yvMVoFoW"
