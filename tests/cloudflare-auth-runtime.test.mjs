@@ -145,7 +145,7 @@ test("consulta individual valida método e identificador antes de acessar o banc
 });
 
 test("consulta individual exige sessão e bloqueia não administradores", async () => {
-  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "service-role-test-only" };
+  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test-only" };
   mock.method(globalThis, "fetch", async (url) => {
     const target = String(url);
     if (target.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
@@ -208,7 +208,11 @@ test("alertas de monitoria são servidos no Worker e excluem chats com chamados 
       assert.equal(input.headers.Authorization, "Bearer valid.test.token");
       return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
     }
-    if (url.pathname.endsWith("/rest/v1/audit_users")) return Response.json([{ role: "admin", is_active: true }]);
+    if (url.pathname.endsWith("/rest/v1/audit_users")) {
+      assert.equal(input.headers.apikey, "sb_secret_test-only");
+      assert.equal(input.headers.Authorization, undefined);
+      return Response.json([{ role: "admin", is_active: true }]);
+    }
     if (url.pathname.endsWith("/rest/v1/audit_monitoria_alerts")) return Response.json([
       { id: "a1", audit_monitoria_reviews: { channel: "chat", source_id: "1001" } },
       { id: "a2", audit_monitoria_reviews: { channel: "chat", source_id: "1002" } }
