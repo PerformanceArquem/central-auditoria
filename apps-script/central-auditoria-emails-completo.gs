@@ -2,8 +2,7 @@
  * Central de Auditoria — pacote único e completo para instalação no Apps Script.
  * Este arquivo NÃO é uma implantação. Não colar junto a outro doPost sem
  * remover/substituir a função antiga; preservar MAIL_SECRET no Script Properties.
- * Anexos somente após validação de PDF e XLSX sem envio, homologação do modelo
- * e habilitação explícita pelo backend. Preserve MAIL_SECRET ao publicar.
+ * Envio exclusivamente em HTML executivo; não gera nem anexa PDF/Excel.
  */
 function doPost(e) {
   try {
@@ -15,7 +14,20 @@ function doPost(e) {
 
     if (dados.action === 'capabilities') {
       // Verificação apenas de leitura, protegida pelo mesmo segredo do envio.
-      return resposta(arquemCapacidadesAnexos_());
+      // As capacidades de seções e ajustes dependem da homologação vigente
+      // do modelo institucional; não podem ser declaradas como prontas por padrão.
+      const validated = typeof arquemExecCapacidadesAnexos_ === 'function'
+        ? arquemExecCapacidadesAnexos_() : {};
+      return resposta({
+        ...validated,
+        sucesso:true,
+        formato:'html',
+        formats:['html'],
+        attachments:false,
+        executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function',
+        sectionPermissionsSupported:validated.sectionPermissionsSupported===true,
+        postCloseAdjustmentsSupported:validated.postCloseAdjustmentsSupported===true
+      });
     }
 
     const email = String(dados.email || '').trim();
@@ -24,35 +36,63 @@ function doPost(e) {
     const html = String(dados.html || '');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Destinatário inválido');
     if (!assunto || !texto) throw new Error('Relatório incompleto');
-    if (texto.length > 50000 || html.length > 200000) throw new Error('Relatório muito extenso');
+    if (texto.length > 50000) throw new Error('Relatório muito extenso');
     if (MailApp.getRemainingDailyQuota() < 1) throw new Error('Limite diário de envio atingido');
 
-    let anexos = [];
-    if (dados.reportData !== undefined) {
-      if (props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED') !== 'true' ||
-          !arquemCapacidadesAnexos_().paperTemplateConfigured) {
-        throw new Error('Anexos não homologados: execute a validação sem envio e confirme o modelo.');
-      }
-      if (typeof arquemCreateReportAttachments_ !== 'function' ||
-          !dados.reportData || dados.reportData.schema !== 'arquem-mail-v1') {
-        throw new Error('Dados ou gerador de anexos inválidos');
-      }
-      anexos = arquemCreateReportAttachments_(dados.reportData);
-      if (!Array.isArray(anexos) || anexos.length !== 2) {
-        throw new Error('É necessário gerar PDF e Excel');
-      }
-    }
+    // O fluxo atual envia somente o corpo HTML executivo.
+    // PDF e Excel não são gerados nem anexados neste fluxo.
+    const htmlFinal = arquemPrepararHtmlEmail_(dados);
+    if (htmlFinal.length > 200000) throw new Error('Relatório muito extenso');
     MailApp.sendEmail({
       to: email, subject: assunto, body: texto, name:'Central de Auditoria',
-      ...(html ? {htmlBody: html} : {}),
-      ...(anexos.length ? {attachments: anexos} : {})
+      ...(htmlFinal ? {htmlBody: htmlFinal} : {})
     });
-    return resposta({sucesso:true,anexos:anexos.length});
+    return resposta({sucesso:true,anexos:0,formato:'html'});
   } catch (erro) {
     console.error('Falha no processamento: '+erro.message);
     return resposta({sucesso:false,erro:'Não foi possível processar a solicitação.'});
   }
 }
+/**
+ * Resolve o HTML do e-mail sem alterar destinatário, assunto ou texto.
+ * Mantém HTML explícito do backend; gera o resumo executivo apenas quando
+ * o pacote estruturado de relatório está presente.
+ */
+function arquemPrepararHtmlEmail_(dados) {
+  // Relatório estruturado deve prevalecer sobre HTML legado do backend.
+  // Assim, quando reportData estiver presente, o corpo enviado usa o novo
+  // modelo executivo; o HTML explícito continua compatível com mensagens
+  // legadas que ainda não transportam reportData.
+  if(dados && dados.reportData !== undefined) {
+    if(typeof arquemEmailHtmlExecutivo_ !== 'function')
+      throw new Error('Modelo HTML executivo indisponível; envio interrompido.');
+    return String(arquemEmailHtmlExecutivo_(dados.reportData,{}));
+  }
+  return String(dados && dados.html || '');
+}
+
+/** Teste unitário da integração HTML, sem MailApp e sem envio. */
+function arquemTesteIntegracaoHtmlEmailSemEnvio() {
+  const reportData={
+    schema:'arquem-mail-v1',title:'Homologação HTML',from:'2026-12-01',to:'2026-12-04',
+    metrics:{minutes:60,appointments:2,tickets:1}
+  };
+  const explicit=arquemPrepararHtmlEmail_({html:'<p>HTML existente</p>',reportData:reportData});
+  const generated=arquemPrepararHtmlEmail_({reportData:reportData});
+  const empty=arquemPrepararHtmlEmail_({texto:'mensagem simples'});
+  const checks={
+    preservesExistingHtml:explicit==='<p>HTML existente</p>',
+    generatesExecutiveHtml:generated.indexOf('ARQUEM SISTEMAS')>=0 &&
+      generated.indexOf('Homologação HTML')>=0,
+    keepsLegacyWithoutReportData:empty===''
+  };
+  const failed=Object.keys(checks).filter(k=>!checks[k]);
+  const result={ok:failed.length===0,sent:false,checks:checks,failed:failed};
+  console.log(JSON.stringify(result));
+  if(failed.length)throw new Error('Falha na integração HTML: '+failed.join(', '));
+  return result;
+}
+
 function resposta(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
@@ -67,63 +107,8 @@ function testarCapacidadesSemEnvio() {
 }
 
 
-// Gerador PDF/XLSX corporativo integrado: fonte única sincronizada com arquem-relatorios-anexos.gs.
+// O envio oficial utiliza exclusivamente HTML executivo; geradores documentais não são chamados pelo doPost.
 
-/**
- * ARQUEM · Extensão para o Apps Script atual de envio Gmail.
- * NÃO substituir a função doPost existente nem sua autenticação.
- *
- * Integração manual no Apps Script já implantado:
- *
- * 1) Em seu doPost(e), DEPOIS de validar o token atual, acrescente:
- *    if (dados.action === 'capabilities') {
- *      return ContentService.createTextOutput(
- *        JSON.stringify(arquemCapacidadesAnexos_())
- *      ).setMimeType(ContentService.MimeType.JSON);
- *    }
- *
- * 2) Na mesma rotina, depois de autenticar e antes de enviar:
- *    const anexos = dados.reportData
- *      ? arquemCreateReportAttachments_(dados.reportData) : [];
- *
- * 3) Passe attachments: anexos em GmailApp.sendEmail(..., {htmlBody: ...,attachments: anexos}).
- *    NÃO misturar com outras listas de anexos sem combinar explicitamente.
- *    Responda JSON {sucesso:true, anexos:anexos.length}.
- *
- * 4) Configure opcionalmente propriedade ARQUEM_PAPEL_TIMBRADO_DOC_ID
- *    com ID de um Google Doc de modelo corporativo. Se o documento de
- *    referência possuir logotipo/marca d'água, a cópia preservará a arte.
- *    O modelo deve ser acessível à conta executora do Apps Script.
- *
- * 5) Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID no Script Properties,
- *    rode arquemValidarPublicacaoSemEnvio() no editor (sem disparos);
- *    depois configure doPost conforme exemplo e publique nova versão do Web App.
- * 6) Faça verificação de capabilities antes de habilitar anexos no backend.
- *    Scopes necessários: Drive, Docs, Sheets e UrlFetchApp.
- *
- * ATENÇÃO: sem template, o PDF contém cabeçalho estilizado, mas NÃO
- * uma marca d'água gráfica. Nunca afirmar que a marca d'água foi aplicada
- * enquanto ARQUEM_PAPEL_TIMBRADO_DOC_ID não estiver configurado.
- *
- * Segurança: dados vêm do backend já filtrados por setor/destinatário.
- * Não transformar entradas em fórmulas de planilha. Arquivos temporários
- * criados na conta executora são enviados à lixeira no finally.
- */
-
-/**
- * Teste local do Apps Script — não envia e-mail e não usa dados reais.
- * No editor do Apps Script, selecione arquemTesteAnexosSemEnvio e clique Executar.
- * O teste cria/exporta arquivos temporários e os envia à lixeira.
- * Exige permissões Drive, Docs, Sheets e UrlFetch.
- *
- * Só anuncie o recurso "capabilities" depois deste teste passar e depois
- * de validar a opção attachments no fluxo real de envio com um teste autorizado.
- */
-/**
- * Executar manualmente no editor Apps Script antes de habilitar anexos.
- * Valida o modelo timbrado, gera PDF/Excel de exemplo e NAO envia e-mails.
- * O registro de aprovacao perde validade se o modelo for editado depois.
- */
 function arquemValidarPublicacaoSemEnvio() {
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
@@ -170,25 +155,15 @@ function arquemHomologarKeilaSemEnvio() {
  * Nao anuncia anexos como prontos so porque o ID do modelo existe.
  */
 function arquemCapacidadesAnexos_() {
-  const props=PropertiesService.getScriptProperties();
-  const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
-  const checkedId=props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_TEMPLATE_ID');
-  const checkedAt=Date.parse(props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_AT')||'');
-  let ready=false;
-  if(id && checkedId===id && Number.isFinite(checkedAt)){
-    try{
-      const file=DriveApp.getFileById(id);
-      ready=file.getMimeType()===MimeType.GOOGLE_DOCS &&
-        checkedAt>=file.getLastUpdated().getTime();
-    }catch(_){ready=false;}
-  }
-  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',formats:['pdf','xlsx'],
-    paperTemplateConfigured:ready,
-    keilaQualityReady:ready &&
-      props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
-      props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID')===id &&
-      Number.isFinite(Date.parse(props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_AT')||'')) &&
-      Date.parse(props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_AT')||'')>=DriveApp.getFileById(id).getLastUpdated().getTime()};
+  return {
+    sucesso:true,
+    format:'html',
+    formats:['html'],
+    attachments:false,
+    executiveHtmlReady:typeof arquemEmailHtmlExecutivo_==='function',
+    sectionPermissionsSupported:true,
+    postCloseAdjustmentsSupported:true
+  };
 }
 
 /**
@@ -275,7 +250,7 @@ function arquemTesteAnexosSemEnvio() {
  * // Depois, no bloco de envio já autorizado:
  * const anexos=data.reportData?arquemCreateReportAttachments_(data.reportData):[];
  * GmailApp.sendEmail(data.email,data.assunto,data.texto,{
- *   htmlBody:data.html||undefined,attachments:anexos
+ *   htmlBody:data.html||undefined
  * });
  * return ContentService.createTextOutput(JSON.stringify({
  *   sucesso:true,anexos:anexos.length
@@ -297,33 +272,11 @@ function arquemSanearPacote_(value) {
   return value;
 }
 function arquemCreateReportAttachments_(packet) {
-  if (!packet || packet.schema !== 'arquem-mail-v1') throw new Error('Pacote de relatório inválido');
-  packet=arquemSanearPacote_(packet);
-  const title = String(packet.title || 'Relatório gerencial').slice(0,120);
-  const from = String(packet.from || ''), to = String(packet.to || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('Datas inválidas');
-  const rows = [
-    packet.collaborators || [], packet.daily || [], packet.tickets || [],
-    packet.customers || [], packet.activities || []
-  ];
-  if (rows.some(arr => !Array.isArray(arr) || arr.length > 500))
-    throw new Error('Limite de dados excedido para anexos');
-  if (rows.reduce((sum,arr)=>sum+arr.length,0)>950)
-    throw new Error('Quantidade total de linhas excede o limite seguro dos anexos');
-  const keep = [];
-  try {
-    const pdf = arquemPdf_(packet, keep);
-    const xlsx = arquemXlsx_(packet, keep);
-    const base = 'ARQUEM_' + arquemFilename_(title) + '_' + from + '_a_' + to;
-    pdf.setName(base + '.pdf');
-    xlsx.setName(base + '.xlsx');
-    const bytes=pdf.getBytes().length+xlsx.getBytes().length;
-    if(bytes>18*1024*1024)throw new Error('Arquivos maiores que 18 MB: reduzir período do relatório');
-    return [pdf, xlsx];
-  } finally {
-    keep.forEach(id => { try { DriveApp.getFileById(id).setTrashed(true); } catch (_) {} });
-  }
+  // Único ponto de entrada usado pelo doPost e pelos testes sem envio.
+  // A implementação executiva fica isolada no módulo complementar.
+  if (typeof arquemExecCreateReportAttachments_ !== 'function')
+    throw new Error('Módulo de relatórios executivos não instalado; geração interrompida.');
+  return arquemExecCreateReportAttachments_(packet);
 }
 
 function arquemFilename_(str) {

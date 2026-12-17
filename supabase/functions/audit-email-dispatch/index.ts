@@ -304,7 +304,7 @@ async function ticketSource() {
 }
 type TicketAlert = {
   id:string;subject:string;status:string;owner:string;sector:string;
-  sla:string|null;lastAction:string|null;ageDays:number;url:string;
+  sla:string|null;slaPaused:boolean;lastAction:string|null;ageDays:number;url:string;
 };
 function ticketAlerts(rec:R,records:R[]) {
   const scope=String(rec.scope||'sector');
@@ -347,11 +347,11 @@ function ticketAlerts(rec:R,records:R[]) {
     const lastRaw=String(t.lastActionDate||t.createdDate||r.created_at_source||'');
     const lastDate=/^\d{4}-\d{2}-\d{2}/.test(lastRaw)?lastRaw.slice(0,10):null;
     const ageDays=lastDate?Math.max(0,Math.floor((todayMs-Date.parse(lastDate+'T12:00:00Z'))/86400000)):0;
+    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     const alert:TicketAlert={id,subject:safe(t.subject)||'Sem assunto',
-      owner,sector,status,sla,lastAction:lastDate,ageDays,
+      owner,sector,status,sla,slaPaused:paused,lastAction:lastDate,ageDays,
       url:'https://arquem.movidesk.com/Ticket/Edit/'+id};
     active.push(alert);
-    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     if(sla&&!paused&&sla<now)overdue.push(alert);
     if(!sla)withoutSla++;
     // Ausência de ação há >= 7 dias, não equivale necessariamente a falta de trabalho.
@@ -906,6 +906,14 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
 function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:ReportKind,partial:boolean,historicalIncomplete:boolean,clients:R[],forecastRows:unknown[]=[],quality:R|null=null):R {
  const data=report.exportData as R;
  const clientNames=new Map(clients.map(x=>[String(x.ticket_id),String(x.client_name||'')]));
+ const today=dateBR();
+ const ticketMetrics=(tickets.metrics&&typeof tickets.metrics==='object'?tickets.metrics:{}) as R;
+ const rankedTickets=(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]).slice()
+   .sort((a,b)=>{
+     const aOverdue=!!a.sla&&!a.slaPaused&&String(a.sla)<today;
+     const bOverdue=!!b.sla&&!b.slaPaused&&String(b.sla)<today;
+     return Number(bOverdue)-Number(aOverdue)||Number(b.ageDays||0)-Number(a.ageDays||0);
+   });
  return {
    schema:'arquem-mail-v1',
    visualVersion:'arquem-visual-v1',
@@ -920,6 +928,26 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
    customers:reportSectionOn(rec,'customers')?(data.customers||[]):[],
    tickets:(Array.isArray(tickets.attachmentTickets)?tickets.attachmentTickets:[])
      .map(x=>({...x,client:clientNames.get(String(x.id))||'Não identificado'})),
+   mainTickets:rankedTickets.slice(0,12).map(x=>({
+     id:x.id,subject:x.subject,owner:x.owner,sector:x.sector,status:x.status,sla:x.sla,
+     lastAction:x.lastAction,ageDays:x.ageDays,url:x.url,
+     risk:x.sla&&!x.slaPaused&&x.sla<today?'SLA vencido':(Number(x.ageDays)>=7?'Sem ação há 7+ dias':'Em acompanhamento')
+   })),
+   riskMatrix:[
+     ...(Number(ticketMetrics.overdue)>0?[{risk:'Chamados com SLA vencido',level:'Crítico',count:Number(ticketMetrics.overdue),basis:'SLA de solução vencido e não pausado'}]:[]),
+     ...(Number(ticketMetrics.stalled)>0?[{risk:'Chamados sem ação há 7 dias ou mais',level:'Alto',count:Number(ticketMetrics.stalled),basis:'Última ação registrada há pelo menos 7 dias'}]:[]),
+     ...(Number(ticketMetrics.withoutSla)>0?[{risk:'Chamados sem SLA informado',level:'Moderado',count:Number(ticketMetrics.withoutSla),basis:'Data de SLA ausente na fonte importada'}]:[])
+   ],
+   actionPlan:[
+     ...(Number(ticketMetrics.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',priority:'Crítica',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(ticketMetrics.overdue)}]:[]),
+     ...(Number(ticketMetrics.stalled)>0?[{action:'Validar andamento e próximo passo dos chamados sem ação há 7 dias ou mais',priority:'Alta',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(ticketMetrics.stalled)}]:[]),
+     ...(Number(ticketMetrics.withoutSla)>0?[{action:'Completar ou validar a previsão de SLA dos chamados sem data informada',priority:'Moderada',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(ticketMetrics.withoutSla)}]:[])
+   ],
+   recommendations:[
+     ...(Number(ticketMetrics.overdue)>0?['Priorizar a regularização dos chamados com SLA vencido.']:[]),
+     ...(Number(ticketMetrics.stalled)>0?['Cobrar atualização dos chamados sem movimentação recente e registrar o próximo passo.']:[]),
+     ...(Number(ticketMetrics.withoutSla)>0?['Validar o preenchimento das datas de SLA para melhorar a rastreabilidade.']:[])
+   ],
    activities:reportSectionOn(rec,'activities')?(data.activities||[]):[],forecastVariances:forecastRows
  };
 }
@@ -943,48 +971,42 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData;
+  // Envio executivo em HTML no corpo da mensagem; PDF e Excel não fazem parte deste fluxo.
+  const withExecutiveHtml=!!cleanReportData;
   const endpoint=validUrl();
-  if(withAttachments) {
-    // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
+  if(withExecutiveHtml) {
     const cap=await fetch(endpoint,{
       method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
       signal:AbortSignal.timeout(12000)
     });
-    if(!cap.ok)throw new Error('Verificação de anexos indisponível (HTTP '+cap.status+')');
+    if(!cap.ok)throw new Error('Verificação do HTML executivo indisponível (HTTP '+cap.status+')');
     const capabilities=await cap.json().catch(()=>null) as R|null;
     if(capabilities?.sucesso!==true || !Array.isArray(capabilities.formats) ||
-       !capabilities.formats.includes('pdf') || !capabilities.formats.includes('xlsx') ||
-       capabilities.paperTemplateConfigured!==true)
-      throw new Error('PDF/XLSX ainda não validados no Apps Script com papel timbrado');
+       !capabilities.formats.includes('html') || capabilities.attachments!==false ||
+       capabilities.executiveHtmlReady!==true)
+      throw new Error('HTML executivo ainda não está disponível no Apps Script');
     const sections=cleanReportData?.reportSections as R|undefined;
-    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
-      throw new Error('Gerador ainda não homologado para observações de ajustes posteriores ao fechamento');
     const customSections=sections && typeof sections==='object' &&
       ['daily_detail','customers','activities'].some(k=>sections[k]===false);
-    // Do not send restricted data through a legacy attachment generator.
     if(customSections && capabilities.sectionPermissionsSupported!==true)
-      throw new Error('Envio bloqueado: Apps Script instalado não confirma suporte às seções personalizadas. Atualize e homologue os anexos.');
+      throw new Error('Envio bloqueado: o HTML executivo não confirmou as permissões das seções.');
+    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
+      throw new Error('HTML executivo ainda não está homologado para ajustes posteriores ao fechamento');
   }
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
       texto: cleanText, html: cleanHtml,
-      ...(withAttachments?{reportData:cleanReportData}:{}) }),
+      ...(withExecutiveHtml?{reportData:cleanReportData}:{}) }),
     signal: AbortSignal.timeout(60000)
   });
   if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
-  // Caso o provedor aceite a mensagem mas não retorne anexos, registrar a
-  // divergência para auditoria. Não tentar reenviar automaticamente.
-  if(withAttachments && Number(result.anexos)!==2)
-    throw new Error('Entrega de PDF/XLSX não confirmada pelo Apps Script. Verificar Gmail antes de qualquer reenvio.');
+  if(withExecutiveHtml && result.formato!=='html')
+    throw new Error('Entrega do corpo HTML executivo não foi confirmada pelo Apps Script');
 }
 async function isAdmin(req: Request) {
   const token = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') || '')?.[1];
@@ -1001,39 +1023,30 @@ async function isAdmin(req: Request) {
 }
 async function adminAction(payload: R) {
   const action = String(payload.action);
-  if (action === 'attachment_health') {
-    // Consulta autenticada ao Apps Script, sem e-mail e sem anexos gerados.
-    // Não expor URL privada ou segredos no retorno administrativo.
-    const flag=E('REPORT_ATTACHMENTS_ENABLED')==='true';
+  if (action === 'attachment_health' || action === 'html_health') {
+    // Compatibilidade do nome da ação: a entrega oficial agora é HTML-only.
     if (!E('GMAIL_WEBAPP_URL') || !E('GMAIL_MAIL_SECRET'))
-      return json({ok:true,enabled:flag,ready:false,
+      return json({ok:true,enabled:true,ready:false,format:'html',attachments:false,
         status:'Integração Gmail incompleta no servidor; verificar configurações.'});
     try {
       const response=await fetch(validUrl(),{
-        method:'POST',redirect:'follow',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
         body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
         signal:AbortSignal.timeout(12000)
       });
-      if(!response.ok)return json({ok:true,enabled:flag,ready:false,
+      if(!response.ok)return json({ok:true,enabled:true,ready:false,format:'html',attachments:false,
         status:'Apps Script indisponível para verificação (HTTP '+response.status+').'});
       const capabilities=await response.json().catch(()=>null) as R|null;
       const formats=Array.isArray(capabilities?.formats)?capabilities.formats:[];
-      const ready=capabilities?.sucesso===true &&
-        formats.includes('pdf') && formats.includes('xlsx') &&
-        capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-6-keila-flow-only'&&capabilities?.keilaProductionReady===true;
-      const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
-      return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
-        postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
+      const ready=capabilities?.sucesso===true && formats.includes('html') &&
+        capabilities.attachments===false && capabilities.executiveHtmlReady===true;
+      return json({ok:true,enabled:true,ready,format:'html',formats:['html'],attachments:false,
         sectionPermissionsSupported:capabilities?.sectionPermissionsSupported===true,
-        templateConfigured:capabilities?.paperTemplateConfigured===true,
-        formats:formats.filter(x=>x==='pdf'||x==='xlsx'),
-        status:ready?(flag?'PDF/XLSX habilitados; validar entrega real em teste autorizado.':
-          'Gerador e timbrado anunciados pelo Apps Script; falta autorizar a ativação.'):
-          'Apps Script não confirmou PDF, Excel e papel timbrado configurado.'});
+        postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
+        status:ready?'HTML executivo disponível; envio sem PDF e sem Excel.':
+          'Apps Script ainda não confirmou o corpo HTML executivo.'});
     }catch(ex){
-      return json({ok:true,enabled:flag,ready:false,
+      return json({ok:true,enabled:true,ready:false,format:'html',attachments:false,
         status:'Falha na verificação do Apps Script: '+safe(err(ex))});
     }
   }
@@ -1232,7 +1245,14 @@ async function manualOfficial(payload: R) {
   }
   // Teste manual autorizado: nao depende da conclusao da conciliacao historica/recente.
   // Chave exclusiva por tentativa para permitir repetir testes no mesmo periodo.
-  const checkpoint = await state();
+  // A prévia pode ser gerada como parcial quando o checkpoint histórico ainda não existe.
+  // O envio manual real continua exigindo o checkpoint completo e válido.
+  let checkpoint:R;
+  try { checkpoint=await state(); }
+  catch(ex) {
+    if(!previewOnly) throw ex;
+    checkpoint={completed:false,last_error:err(ex)};
+  }
   const coverage = await recentCoverage(from,to);
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
   const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
@@ -1421,8 +1441,6 @@ const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typ
 // O envio exclusivo de Keila exige gerador de fluxo de Produção validado;
 // nunca depende de indicadores de satisfação ou avaliação de qualidade.
 async function requireKeilaGeneratorReady() {
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-  throw new Error('Envio Keila bloqueado: PDF e Excel não habilitados');
  const endpoint=validUrl();
  const res=await fetch(endpoint,{
   method:'POST',redirect:'follow',
@@ -1430,14 +1448,12 @@ async function requireKeilaGeneratorReady() {
   body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
   signal:AbortSignal.timeout(12000)
  });
- if(!res.ok)throw new Error('Gerador da Keila indisponível');
+ if(!res.ok)throw new Error('HTML executivo da Keila indisponível');
  const capability=await res.json().catch(()=>null) as R|null;
  const formats=Array.isArray(capability?.formats)?capability.formats:[];
- if(capability?.sucesso!==true || capability?.paperTemplateConfigured!==true ||
-    capability?.attachmentsVersion!=='arquem-6-keila-flow-only' ||
-     capability?.keilaProductionReady!==true ||
-    !formats.includes('pdf') || !formats.includes('xlsx'))
-  throw new Error('Envio Keila bloqueado: gerador PDF/Excel de Produção ainda não homologado');
+ if(capability?.sucesso!==true || !formats.includes('html') ||
+    capability?.attachments!==false || capability?.executiveHtmlReady!==true)
+  throw new Error('Envio Keila bloqueado: corpo HTML executivo ainda não homologado');
 }
 
 async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipients:R[]) {
@@ -1445,7 +1461,6 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
  const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&r.id===KEILA_PRODUCTION_FLOW_RECIPIENT_ID&&r.active===true&&norm(r.name)==='keila'&&
   r.scope==='management'&&norm(r.email)==='inteligencia.gerencia@arquem.com.br');
  if(matches.length!==1)throw new Error('Relatório de Produção: cadastro exclusivo de Keila não validado');
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')throw new Error('Relatório de Produção exige PDF e Excel habilitados');
  const rec=matches[0];
  const tasks=keilaFlowPeriods(today,hol);
  if(!tasks.length)return [];
@@ -1641,9 +1656,14 @@ async function dispatch(payload:R = {}) {
   const batchGroup=String(payload.batchGroup||'');
   if(batchGroup&&!['management','individual'].includes(batchGroup))
     return json({ok:false,error:'Lote inválido'},400);
-  const localHour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',hourCycle:'h23'}).format(new Date()));
-  if(batchGroup && localHour < (batchGroup==='management'?8:9))
-    return json({ok:true,skipped:'Aguardando horário do lote',batchGroup});
+  const localParts=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const localClock=Object.fromEntries(localParts.map(x=>[x.type,x.value]));
+  const localHour=Number(localClock.hour), localMinute=Number(localClock.minute);
+  // Regra operacional: o disparo automático oficial só pode ocorrer entre 09:00 e 09:59 (Brasília).
+  // Bloqueia também lotes administrativos às 08h e qualquer tentativa entre 10h e 18h.
+  if(localHour!==9)
+    return json({ok:true,skipped:'Fora da janela oficial de envio (09h00–09h59, horário de Brasília)',localTime:localClock.hour+':'+localClock.minute,batchGroup:batchGroup||null});
+
   const tasks = scheduledReports(today,hol,recipients).filter(t=>
     (!selectedIds.length||selectedIds.includes(String(t.r.id)))&&(!batchGroup||deliveryGroup(t.r)===batchGroup));
   const keilaFlow = selectedIds.length || batchGroup==='individual' ? [] : await dispatchKeilaProductionFlow(today,hol,recipients).catch(ex=>[{recipient:'Keila',status:'failed',error:err(ex)}]);
@@ -1684,7 +1704,7 @@ async function dispatch(payload:R = {}) {
     try {
       const exists = await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}&select=dispatch_key,status&limit=1`);
       if (exists.length) { results.push({ recipientId: id, kind: t.kind, skipped: 'Ja registrado; revisar status antes de retentar' }); continue; }
-      // Conteudo pronto evita recalcular HTML e dados dos anexos as 9h.
+      // Conteúdo preparado evita recalcular o HTML executivo às 9h.
       // O snapshot so pode ser usado se a conciliacao ainda estiver valida.
       if(handled>=MAX_DISPATCH_BATCH)break;
       const prepared=await cachedReport(t);
@@ -2104,6 +2124,9 @@ async function ticketChargeAction(payload:R,req:Request):Promise<Response>{
 // Relatório do meio-dia: duas mensagens parciais (Inteligência e equipe da Keila).
 // Usa o horário do apontamento original Movidesk; nunca mistura relatórios das 09h.
 async function dispatchNoonPartial() {
+ // Desativado pela política operacional: não há disparos automáticos entre 10h e 18h.
+ return json({ok:true,skipped:'Envio parcial do meio-dia desativado pela política de janela de envio'});
+ /* Mantido abaixo apenas como histórico de implementação; não é executado.
  const now=new Date();
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
  if(time<'12:00'||time>'12:09')return json({ok:true,skipped:'Fora da janela de envio do meio-dia',time});
@@ -2213,6 +2236,7 @@ async function dispatchNoonPartial() {
   }
  }
  return json({ok:results.every(x=>x.status!=='failed'&&x.status!=='blocked'),kind:'noon_partial',day:today,window:'09:00-11:50',latest,results});
+ */
 }
 
 async function handleRequest(req: Request): Promise<Response> {

@@ -1,47 +1,21 @@
 /**
- * ARQUEM · Extensão para o Apps Script atual de envio Gmail.
- * NÃO substituir a função doPost existente nem sua autenticação.
+ * ARQUEM · Módulo complementar dos relatórios executivos.
  *
- * Integração manual no Apps Script já implantado:
+ * Este arquivo integra o MESMO projeto Apps Script que
+ * central-auditoria-emails-completo.gs. Todas as rotinas internas usam o
+ * prefixo arquemExec para evitar colisões com funções do pacote principal.
+ * O doPost e a autenticação permanecem exclusivamente no arquivo principal.
+ * O gerador principal delega a criação dos anexos a
+ * arquemExecCreateReportAttachments_(); o HTML executivo é disponibilizado
+ * por arquemEmailHtmlExecutivo_().
  *
- * 1) Em seu doPost(e), DEPOIS de validar o token atual, acrescente:
- *    if (dados.action === 'capabilities') {
- *      return ContentService.createTextOutput(
- *        JSON.stringify(arquemCapacidadesAnexos_())
- *      ).setMimeType(ContentService.MimeType.JSON);
- *    }
- *
- * 2) Na mesma rotina, depois de autenticar e antes de enviar:
- *    const anexos = dados.reportData
- *      ? arquemCreateReportAttachments_(dados.reportData) : [];
- *
- * 3) Passe attachments: anexos em GmailApp.sendEmail(..., {htmlBody: ...,attachments: anexos}).
- *    NÃO misturar com outras listas de anexos sem combinar explicitamente.
- *    Responda JSON {sucesso:true, anexos:anexos.length}.
- *
- * 4) Configure opcionalmente propriedade ARQUEM_PAPEL_TIMBRADO_DOC_ID
- *    com ID de um Google Doc de modelo corporativo. Se o documento de
- *    referência possuir logotipo/marca d'água, a cópia preservará a arte.
- *    O modelo deve ser acessível à conta executora do Apps Script.
- *
- * 5) Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID no Script Properties,
- *    rode arquemValidarPublicacaoSemEnvio() no editor (sem disparos);
- *    depois configure doPost conforme exemplo e publique nova versão do Web App.
- * 6) Faça verificação de capabilities antes de habilitar anexos no backend.
- *    Scopes necessários: Drive, Docs, Sheets e UrlFetchApp.
- *
- * ATENÇÃO: sem template, o PDF contém cabeçalho estilizado, mas NÃO
- * uma marca d'água gráfica. Nunca afirmar que a marca d'água foi aplicada
- * enquanto ARQUEM_PAPEL_TIMBRADO_DOC_ID não estiver configurado.
- *
- * Segurança: dados vêm do backend já filtrados por setor/destinatário.
- * Não transformar entradas em fórmulas de planilha. Arquivos temporários
- * criados na conta executora são enviados à lixeira no finally.
+ * Não copiar um segundo doPost nem publicar este módulo isoladamente.
+ * A validação real ainda exige execução manual autorizada no Apps Script;
+ * este commit não executa Apps Script, Drive ou envio de e-mails.
  */
-
 /**
  * Teste local do Apps Script — não envia e-mail e não usa dados reais.
- * No editor do Apps Script, selecione arquemTesteAnexosSemEnvio e clique Executar.
+ * No editor do Apps Script, selecione arquemExecTesteAnexosSemEnvio e clique Executar.
  * O teste cria/exporta arquivos temporários e os envia à lixeira.
  * Exige permissões Drive, Docs, Sheets e UrlFetch.
  *
@@ -53,7 +27,7 @@
  * Valida o modelo timbrado, gera PDF/Excel de exemplo e NAO envia e-mails.
  * O registro de aprovacao perde validade se o modelo for editado depois.
  */
-function arquemValidarPublicacaoSemEnvio() {
+function arquemExecValidarPublicacaoSemEnvio() {
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!id)throw new Error('Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID antes de validar o papel timbrado.');
@@ -62,7 +36,7 @@ function arquemValidarPublicacaoSemEnvio() {
     throw new Error('O modelo de papel timbrado precisa ser um Google Docs acessivel.');
   const doc=DocumentApp.openById(id);
   if(!doc.getBody())throw new Error('Nao foi possivel ler o corpo do modelo de papel timbrado.');
-  const result=arquemTesteAnexosSemEnvio();
+  const result=arquemExecTesteAnexosSemEnvio();
   if(result.ok!==true || result.sent!==false || result.files.length!==2)
     throw new Error('Os anexos nao passaram na validacao sem envio.');
   props.setProperties({
@@ -78,11 +52,11 @@ function arquemValidarPublicacaoSemEnvio() {
  * Não chama qualquer serviço de envio de e-mail.
  * Só grava confirmação após PDF e XLSX reais terem sido gerados.
  */
-function arquemHomologarKeilaSemEnvio() {
+function arquemExecHomologarKeilaSemEnvio() {
   const props=PropertiesService.getScriptProperties();
-  const base=arquemValidarPublicacaoSemEnvio();
+  const base=arquemExecValidarPublicacaoSemEnvio();
   if(base.ok!==true || base.sent!==false)throw new Error('Validação corporativa não confirmada');
-  const keila=arquemTesteKeilaSemEnvio();
+  const keila=arquemExecTesteKeilaSemEnvio();
   if(keila.ok!==true || keila.sent!==false || !Array.isArray(keila.files) ||
      keila.files.length!==2 || keila.hasProductionFlow!==true ||
      keila.entradasSaidasOnly!==true)
@@ -92,7 +66,7 @@ function arquemHomologarKeilaSemEnvio() {
     ARQUEM_KEILA_FLOW_VALIDATED_TEMPLATE_ID:props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID') || '',
     ARQUEM_KEILA_FLOW_VALIDATED_VERSION:'arquem-6-keila-flow-only'
   },false);
-  return {ok:true,sent:false,productionReady:true,files:keila.files};
+  return {ok:true,sent:false,homologatedWithoutSend:true,productionReady:false,files:keila.files};
 }
 /**
  * Homologacao das permissoes individuais SEM envio de e-mail.
@@ -103,7 +77,7 @@ function arquemHomologarSecoesSemEnvio() {
   const props=PropertiesService.getScriptProperties();
   const template=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!template)throw new Error('Modelo timbrado obrigatorio para homologar as secoes.');
-  const approved=arquemValidarPublicacaoSemEnvio();
+  const approved=arquemExecValidarPublicacaoSemEnvio();
   if(approved.ok!==true || approved.sent!==false)
     throw new Error('Anexos corporativos ainda nao homologados.');
   const packet={
@@ -118,7 +92,7 @@ function arquemHomologarSecoesSemEnvio() {
     activities:[{name:'Atividade demonstrativa',minutes:480}],
     tickets:[]
   };
-  const files=arquemCreateReportAttachments_(packet);
+  const files=arquemExecCreateReportAttachments_(packet);
   if(!Array.isArray(files)||files.length!==2)throw new Error('Anexos personalizados incompletos.');
   const pdf=files.find(x=>x.getContentType()==='application/pdf');
   const excel=files.find(x=>String(x.getName()).endsWith('.xlsx'));
@@ -136,7 +110,7 @@ function arquemHomologarSecoesSemEnvio() {
  * Retornado pelo doPost apos a validacao do segredo existente.
  * Nao anuncia anexos como prontos so porque o ID do modelo existe.
  */
-function arquemCapacidadesAnexos_() {
+function arquemExecCapacidadesAnexos_() {
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   const checkedId=props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_TEMPLATE_ID');
@@ -155,7 +129,7 @@ function arquemCapacidadesAnexos_() {
     props.getProperty('ARQUEM_SECTIONS_VALIDATED_TEMPLATE_ID')===id &&
     Number.isFinite(sectionsAt) &&
     sectionsAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
-  return {sucesso:true,attachmentsVersion:'arquem-6-keila-flow-only',formats:['pdf','xlsx'],
+  return {sucesso:true,format:'html',formats:['html'],attachments:false,
     postCloseAdjustmentsSupported:ready&&props.getProperty('ARQUEM_TIMING_VALIDATED_VERSION')==='arquem-post-close-v1',
     sectionPermissionsSupported,
     csatNotesReady:ready &&
@@ -176,7 +150,7 @@ function arquemCapacidadesAnexos_() {
  * Usa dados fictícios e nunca chama doPost, MailApp ou GmailApp.
  * Gera PDF e XLSX temporários, confere os arquivos e os descarta.
  */
-function arquemTesteKeilaSemEnvio() {
+function arquemExecTesteKeilaSemEnvio() {
   const packet={
     schema:'arquem-mail-v1',
     title:'Homologação — Entradas e Saídas da Produção — Keila',
@@ -203,7 +177,7 @@ function arquemTesteKeilaSemEnvio() {
   if(Object.keys(safePacket.productionFlow).sort().join(',')!=='entered,exited' ||
      JSON.stringify(safePacket).includes('101001') || JSON.stringify(safePacket).includes('Cliente demonstrativo'))
     throw new Error('Keila: pacote ainda contém dados individuais de movimentação.');
-  const attachments=arquemCreateReportAttachments_(packet);
+  const attachments=arquemExecCreateReportAttachments_(packet);
   if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
   const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
   const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
@@ -238,7 +212,7 @@ function arquemTesteCSATSemEnvio() {
     metrics:{minutes:120,appointments:3,tickets:3},csat:{excelente:2,total:3,csatPercent:66.67},
     csatRatings:ratings,collaborators:[],daily:[],customers:[],activities:[],tickets:[],forecastVariances:[]
   };
-  const files=arquemCreateReportAttachments_(packet);
+  const files=arquemExecCreateReportAttachments_(packet);
   if(!Array.isArray(files)||files.length!==2 ||
     !files.some(x=>x.getContentType()==='application/pdf'&&x.getBytes().length>2000) ||
     !files.some(x=>x.getName().endsWith('.xlsx')&&x.getBytes().length>1500))
@@ -251,7 +225,7 @@ function arquemTesteCSATSemEnvio() {
  */
 function arquemHomologarCSATSemEnvio() {
   const props=PropertiesService.getScriptProperties();
-  const corp=arquemValidarPublicacaoSemEnvio();
+  const corp=arquemExecValidarPublicacaoSemEnvio();
   if(corp.ok!==true||corp.sent!==false)throw new Error('Papel timbrado corporativo não validado');
   const check=arquemTesteCSATSemEnvio();
   if(check.ok!==true||check.sent!==false||check.positiveNotes!==2)
@@ -263,7 +237,7 @@ function arquemHomologarCSATSemEnvio() {
   },false);
   return {ok:true,sent:false,csatNotesReady:true,files:check.files};
 }
-function arquemTesteAnexosSemEnvio() {
+function arquemExecTesteAnexosSemEnvio() {
   const packet={
     schema:'arquem-mail-v1',title:'Relatório de validação — Produção',
     from:'2026-11-02',to:'2026-11-08',partial:true,historicalIncomplete:true,
@@ -279,10 +253,10 @@ function arquemTesteAnexosSemEnvio() {
       {name:'Outra empresa demonstrativa',minutes:1820,tickets:3,appointments:22}],
     activities:[{name:'Correção',minutes:3200},{name:'Melhoria',minutes:2762}]
   };
-  if(arquemH_(3964)!=='66:04:00' ||
-     Math.abs(arquemExcelHora_(3964)*1440-3964)>0.000001)
+  if(arquemExecH_(3964)!=='66:04:00' ||
+     Math.abs(arquemExecExcelHora_(3964)*1440-3964)>0.000001)
     throw new Error('Formato de horas incorreto');
-  const files=arquemCreateReportAttachments_(packet);
+  const files=arquemExecCreateReportAttachments_(packet);
   if(files.length!==2)throw new Error('Esperados 2 anexos');
   const pdf=files.find(b=>b.getContentType()==='application/pdf');
   const xlsx=files.find(b=>b.getName().endsWith('.xlsx'));
@@ -301,7 +275,7 @@ function arquemHomologarAjustesSemEnvio() {
       {date:'2026-11-10',person:'Pessoa demonstrativa',ticketId:'101901',previousMinutes:60,currentMinutes:90,deltaMinutes:30,observedAt:'2026-11-12T12:00:00Z',inCurrentPeriod:false},
       {date:'2026-11-10',person:'Pessoa demonstrativa',ticketId:'101902',previousMinutes:60,currentMinutes:30,deltaMinutes:-30,observedAt:'2026-11-12T12:00:00Z',inCurrentPeriod:false}
     ]}};
-  const files=arquemCreateReportAttachments_(packet);
+  const files=arquemExecCreateReportAttachments_(packet);
   if(files.length!==2||!files.some(x=>x.getContentType()==='application/pdf'&&x.getBytes().length>2000)||!files.some(x=>x.getName().endsWith('.xlsx')&&x.getBytes().length>1500))throw new Error('Ajustes posteriores: arquivos não homologados');
   PropertiesService.getScriptProperties().setProperty('ARQUEM_TIMING_VALIDATED_VERSION','arquem-post-close-v1');
   const result={ok:true,sent:false,postCloseAdjustmentsSupported:true,files:files.map(x=>({name:x.getName(),bytes:x.getBytes().length}))};
@@ -316,13 +290,13 @@ function arquemHomologarAjustesSemEnvio() {
  * const data=JSON.parse(e.postData.contents);
  * if(!validarTokenDoProjeto_(data.token)) return respostaDeErroExistente_();
  * if(data.action==='capabilities') return ContentService.createTextOutput(
- *   JSON.stringify(arquemCapacidadesAnexos_())
+ *   JSON.stringify(arquemExecCapacidadesAnexos_())
  * ).setMimeType(ContentService.MimeType.JSON);
  *
  * // Depois, no bloco de envio já autorizado:
- * const anexos=data.reportData?arquemCreateReportAttachments_(data.reportData):[];
+ * const anexos=data.reportData?arquemExecCreateReportAttachments_(data.reportData):[];
  * GmailApp.sendEmail(data.email,data.assunto,data.texto,{
- *   htmlBody:data.html||undefined,attachments:anexos
+ *   htmlBody:data.html||undefined
  * });
  * return ContentService.createTextOutput(JSON.stringify({
  *   sucesso:true,anexos:anexos.length
@@ -332,13 +306,13 @@ function arquemHomologarAjustesSemEnvio() {
  * Não copie funções de autenticação fictícias deste comentário.
  */
 // Politica corporativa: retirar identificadores tecnicos antes de criar anexos.
-function arquemSanearPacote_(value) {
+function arquemExecSanearPacote_(value) {
   if(typeof value==='string')
     return value.replace(/\b(?:supabase|vercel|google\s+apps\s+script|postgresql|postgres)\b/gi,'plataforma interna');
-  if(Array.isArray(value))return value.map(arquemSanearPacote_);
+  if(Array.isArray(value))return value.map(arquemExecSanearPacote_);
   if(value && typeof value==='object'){
     const safe={};
-    Object.keys(value).forEach(k=>safe[k]=arquemSanearPacote_(value[k]));
+    Object.keys(value).forEach(k=>safe[k]=arquemExecSanearPacote_(value[k]));
     return safe;
   }
   return value;
@@ -351,14 +325,18 @@ function arquemPrepararPacoteKeila_(packet) {
   const safe=Object.assign({},packet);
   safe.productionFlow={entered,exited};
   safe.metrics={entered,exited};
+  // O relatório de fluxo da Keila é estritamente agregado: não transportar
+  // destaques, riscos, recomendações ou planos de ação de outros relatórios.
   ['collaborators','daily','tickets','customers','activities','forecastVariances',
-   'productionWorkload','productionQuality','csatRatings','timing'].forEach(k=>safe[k]=[]);
+   'productionWorkload','productionQuality','csatRatings','timing','riskMatrix',
+   'actionPlan','recommendations'].forEach(k=>safe[k]=[]);
+  delete safe.csat;
   safe.reportSections={daily_detail:false,customers:false,activities:false};
   return safe;
 }
-function arquemCreateReportAttachments_(packet) {
+function arquemExecCreateReportAttachments_(packet) {
   if (!packet || packet.schema !== 'arquem-mail-v1') throw new Error('Pacote de relatório inválido');
-  packet=arquemSanearPacote_(packet);
+  packet=arquemExecSanearPacote_(packet);
   // Defense in depth: even a stale or malformed sender must not leak revoked
   // sections in PDF tables, Excel tabs, charts, or serialized attachments.
   const permissions=packet.reportSections||{};
@@ -382,9 +360,9 @@ function arquemCreateReportAttachments_(packet) {
     throw new Error('Quantidade total de linhas excede o limite seguro dos anexos');
   const keep = [];
   try {
-    const pdf = arquemPdf_(packet, keep);
-    const xlsx = arquemXlsx_(packet, keep);
-    const base = 'ARQUEM_' + arquemFilename_(title) + '_' + from + '_a_' + to;
+    const pdf = arquemExecPdf_(packet, keep);
+    const xlsx = arquemExecXlsx_(packet, keep);
+    const base = 'ARQUEM_' + arquemExecFilename_(title) + '_' + from + '_a_' + to;
     pdf.setName(base + '.pdf');
     xlsx.setName(base + '.xlsx');
     const bytes=pdf.getBytes().length+xlsx.getBytes().length;
@@ -395,37 +373,37 @@ function arquemCreateReportAttachments_(packet) {
   }
 }
 
-function arquemFilename_(str) {
+function arquemExecFilename_(str) {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,55);
 }
-function arquemCell_(v) {
+function arquemExecCell_(v) {
   const s = String(v == null ? '' : v);
   // Sheets string cells can contain formula-looking text; neutralize it.
   return /^[=+\-@\t\r]/.test(s) ? "'" + s : s.slice(0,600);
 }
-function arquemH_(minutes) {
+function arquemExecH_(minutes) {
   const m = Math.max(0,Math.round(Number(minutes)||0));
   return String(Math.floor(m/60)).padStart(2,'0') +
     ':' + String(m%60).padStart(2,'0') + ':00';
 }
 // Excel: número em frações de dia, não texto. Permite SOMA e mantém
 // horas acumuladas acima de 24h com o formato [h]:mm:ss.
-function arquemExcelHora_(minutes) {
+function arquemExecExcelHora_(minutes) {
   return Math.max(0,Math.round(Number(minutes)||0))/1440;
 }
-function arquemFormatarHoras_(sheet,columns,totalRows) {
+function arquemExecFormatarHoras_(sheet,columns,totalRows) {
   if(!totalRows)return;
   columns.forEach(col=>sheet.getRange(2,col,totalRows,1).setNumberFormat('[h]:mm:ss'));
 }
-function arquemAddHeading_(body, str, style) {
+function arquemExecAddHeading_(body, str, style) {
   const p = body.appendParagraph(String(str));
   p.setHeading(style || DocumentApp.ParagraphHeading.HEADING2);
   p.editAsText().setForegroundColor('#173b65');
   return p;
 }
 // Papel timbrado: tabelas legiveis em impressao e na tela.
-function arquemEstilizarTabelaPdf_(table) {
+function arquemExecEstilizarTabelaPdf_(table) {
   const rows=table.getNumRows();
   for(let i=0;i<rows;i++){
     const row=table.getRow(i);
@@ -440,7 +418,193 @@ function arquemEstilizarTabelaPdf_(table) {
   }
   return table;
 }
-function arquemPdf_(p, keep) {
+/**
+ * Camada visual executiva ARQUEM — PDF e Excel.
+ * Usa exclusivamente métricas presentes no pacote; não cria indicadores,
+ * faixas de risco, responsáveis ou prazos que não tenham vindo da origem.
+ */
+function arquemMetricasExecutivas_(p) {
+  const m=p.metrics||{};
+  if(p.productionFlow){
+    const e=Number(p.productionFlow.entered)||0, s=Number(p.productionFlow.exited)||0;
+    return [
+      ['ENTRADAS',String(e)],['SAÍDAS',String(s)],
+      ['SALDO DO PERÍODO',String(e-s)],['PERÍODO',String(p.from||'')+' a '+String(p.to||'')]
+    ];
+  }
+  const hours=Number(m.minutes)||0;
+  const quality=Array.isArray(p.productionQuality)?p.productionQuality:[];
+  const ratings=quality.reduce((n,x)=>n+(Number(x.ratings)||0),0);
+  const excellent=quality.reduce((n,x)=>n+(Number(x.excellent)||0),0);
+  return [
+    ['HORAS APONTADAS',arquemExecH_(hours)],
+    ['APONTAMENTOS',String(Number(m.appointments)||0)],
+    ['CHAMADOS TRABALHADOS',String(Number(m.tickets)||0)],
+    ['COLABORADORES',String((Array.isArray(p.collaborators)&&p.collaborators.length?p.collaborators:quality).length)]
+  ];
+}
+function arquemAddExecutivePdfOverview_(body,p) {
+  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8', amber='#F2A900';
+  const title=body.appendParagraph('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
+  title.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  title.editAsText().setBold(true).setFontSize(10).setForegroundColor(teal);
+  const heading=body.appendParagraph(String(p.title||'Relatório Executivo de Auditoria'));
+  heading.setHeading(DocumentApp.ParagraphHeading.TITLE);
+  heading.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  heading.editAsText().setBold(true).setFontSize(22).setForegroundColor(navy);
+  const period=body.appendParagraph('PERÍODO  '+String(p.from||'')+'  A  '+String(p.to||'')+
+    (p.partial?'   •   DADOS PARCIAIS':''));
+  period.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  period.editAsText().setFontSize(10).setForegroundColor('#52677D');
+  const cards=arquemMetricasExecutivas_(p);
+  const table=body.appendTable([cards.map(x=>x[0]),cards.map(x=>x[1])]);
+  for(let r=0;r<2;r++)for(let c=0;c<cards.length;c++){
+    const cell=table.getCell(r,c);
+    cell.setBackgroundColor(r===0?navy:pale);
+    const tx=cell.editAsText();
+    tx.setFontSize(r===0?8:15).setBold(true).setForegroundColor(r===0?'#FFFFFF':blue);
+    cell.setVerticalAlignment(DocumentApp.VerticalAlignment.CENTER);
+  }
+  body.appendParagraph('');
+  if(p.partial||p.historicalIncomplete){
+    const note=body.appendParagraph('ATENÇÃO  •  Há limitações de cobertura ou sincronização neste período; interpretar os resultados conforme as observações metodológicas.');
+    note.editAsText().setBold(true).setForegroundColor(amber);
+  }
+  let chartData=null, chartTitle='', flowChart=false;
+  if(p.productionFlow){
+    flowChart=true;
+    chartTitle='Participação de entradas e saídas da Produção';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Fluxo')
+      .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
+      .addRow(['Entradas',Number(p.productionFlow.entered)||0])
+      .addRow(['Saídas',Number(p.productionFlow.exited)||0]).build();
+  } else if((p.customers||[]).length>1){
+    chartTitle='Distribuição de horas por empresa';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Empresa')
+      .addColumn(Charts.ColumnType.NUMBER,'Horas');
+    p.customers.slice(0,8).forEach(x=>chartData.addRow([String(x.name||'Empresa'),Number(x.minutes||0)/60]));
+    chartData=chartData.build();
+  } else if((p.activities||[]).length>1){
+    chartTitle='Distribuição de horas por atividade';
+    chartData=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'Atividade')
+      .addColumn(Charts.ColumnType.NUMBER,'Horas');
+    p.activities.slice(0,8).forEach(x=>chartData.addRow([String(x.name||'Atividade'),Number(x.minutes||0)/60]));
+    chartData=chartData.build();
+  }
+  if(chartData){
+    const builder=flowChart?Charts.newPieChart():Charts.newBarChart();
+    builder.setDataTable(chartData).setDimensions(560,270).setTitle(chartTitle);
+    if(flowChart){
+      builder.setOption('pieHole',0.62).setOption('pieSliceText','percentage')
+        .setOption('legend',{position:'right'}).setOption('colors',[blue,teal]);
+    } else builder.setLegendPosition(Charts.Position.NONE);
+    body.appendImage(builder.build().getAs('image/png'));
+  }
+  if(Array.isArray(p.riskMatrix)&&p.riskMatrix.length){
+    arquemExecAddHeading_(body,'Matriz de riscos');
+    const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
+      ...p.riskMatrix.slice(0,30).map(x=>[String(x.risk||''),String(x.probability||''),
+        String(x.impact||''),String(x.level||''),String(x.evidence||''),String(x.action||''),
+        String(x.owner||''),String(x.dueDate||'')])];
+    arquemExecEstilizarTabelaPdf_(body.appendTable(riskRows));
+  }
+  if(Array.isArray(p.actionPlan)&&p.actionPlan.length){
+    arquemExecAddHeading_(body,'Plano de ação');
+    const actionRows=[['Ação','Prioridade','Responsável','Prazo','Status','Resultado esperado'],
+      ...p.actionPlan.slice(0,50).map(x=>[String(x.action||''),String(x.priority||''),
+        String(x.owner||''),String(x.dueDate||''),String(x.status||''),String(x.expectedResult||'')])];
+    arquemExecEstilizarTabelaPdf_(body.appendTable(actionRows));
+  }
+  if(Array.isArray(p.recommendations)&&p.recommendations.length){
+    arquemExecAddHeading_(body,'Análise e recomendações');
+    p.recommendations.slice(0,12).forEach(x=>body.appendListItem(String(x.text||x)));
+  }
+  body.appendHorizontalRule();
+  const section=body.appendParagraph('VISÃO EXECUTIVA E DETALHAMENTO');
+  section.setHeading(DocumentApp.ParagraphHeading.HEADING1);
+  section.editAsText().setForegroundColor(navy).setBold(true);
+}
+function arquemAddExecutiveExcelDashboard_(ss,p) {
+  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8', white='#FFFFFF';
+  const sh=ss.insertSheet('Painel Executivo',0);
+  sh.setHiddenGridlines(true);
+  sh.setColumnWidths(1,8,125);
+  sh.setColumnWidth(1,190);
+  sh.setColumnWidth(2,150);
+  sh.getRange('A1:H1').merge().setValue('ARQUEM SISTEMAS  |  CENTRAL DE AUDITORIA');
+  sh.getRange('A1:H1').setBackground(navy).setFontColor(white).setFontWeight('bold').setFontSize(12)
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.setRowHeight(1,30);
+  sh.getRange('A2:H2').merge().setValue(String(p.title||'Relatório Executivo de Auditoria'));
+  sh.getRange('A2:H2').setBackground(blue).setFontColor(white).setFontWeight('bold').setFontSize(18)
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.setRowHeight(2,42);
+  sh.getRange('A3:H3').merge().setValue('Período: '+String(p.from||'')+' a '+String(p.to||'')+
+    (p.partial?'  |  DADOS PARCIAIS':''));
+  sh.getRange('A3:H3').setBackground(pale).setFontColor(blue).setFontSize(10)
+    .setHorizontalAlignment('center');
+  const cards=arquemMetricasExecutivas_(p);
+  cards.forEach((card,i)=>{
+    const col=1+i*2;
+    sh.getRange(5,col,1,2).merge().setValue(card[0]);
+    sh.getRange(6,col,2,2).merge().setValue(card[1]);
+    sh.getRange(5,col,1,2).setBackground(navy).setFontColor(white).setFontWeight('bold')
+      .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
+    sh.getRange(6,col,2,2).setBackground(i%2?teal:blue).setFontColor(white).setFontWeight('bold')
+      .setFontSize(18).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  });
+  sh.setRowHeights(5,1,28);sh.setRowHeights(6,2,26);
+  sh.getRange('A9:H9').merge().setValue('INDICADORES E DISTRIBUIÇÃO');
+  sh.getRange('A9:H9').setBackground(navy).setFontColor(white).setFontWeight('bold');
+  let rows=[], chartRange=null, chartTitle='';
+  if(p.productionFlow){
+    rows=[['Fluxo','Quantidade'],['Entradas',Number(p.productionFlow.entered)||0],['Saídas',Number(p.productionFlow.exited)||0]];
+    chartTitle='Entradas x Saídas da Produção';
+  } else if((p.customers||[]).length){
+    rows=[['Empresa','Horas'],...p.customers.slice(0,12).map(x=>[String(x.name||''),Number(x.minutes||0)/60])];
+    chartTitle='Horas por empresa';
+  } else if((p.activities||[]).length){
+    rows=[['Atividade','Horas'],...p.activities.slice(0,12).map(x=>[String(x.name||''),Number(x.minutes||0)/60])];
+    chartTitle='Horas por atividade';
+  }
+  if(rows.length){
+    sh.getRange(11,1,rows.length,2).setValues(rows);
+    sh.getRange(11,1,1,2).setBackground(teal).setFontColor(white).setFontWeight('bold');
+    if(rows.length>1){
+      const chart=sh.newChart().setChartType(p.productionFlow?Charts.ChartType.PIE:Charts.ChartType.BAR)
+        .addRange(sh.getRange(11,1,rows.length,2)).setPosition(11,4,0,0)
+        .setOption('title',chartTitle)
+        .setOption('legend',p.productionFlow?{position:'right'}:{position:'none'})
+        .setOption('height',300).setOption('width',620)
+        .setOption('pieHole',p.productionFlow?0.62:0)
+        .setOption('pieSliceText',p.productionFlow?'percentage':'none')
+        .setOption('colors',[blue,teal]).build();
+      sh.insertChart(chart);
+    }
+  }
+  // Reserva espaço abaixo do gráfico do painel antes das seções de risco/ação.
+  let row=rows.length>1?27:15;
+  if(p.riskMatrix && Array.isArray(p.riskMatrix) && p.riskMatrix.length){
+    sh.getRange(row,1,1,8).merge().setValue('MATRIZ DE RISCOS');
+    sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
+    const riskRows=[['Risco','Probabilidade','Impacto','Nível','Evidência','Tratamento','Responsável','Prazo'],
+      ...p.riskMatrix.slice(0,30).map(x=>[x.risk,x.probability,x.impact,x.level,x.evidence,x.action,x.owner,x.dueDate])];
+    sh.getRange(row,1,riskRows.length,8).setValues(riskRows);
+    sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');row+=riskRows.length+1;
+  }
+  if(p.actionPlan && Array.isArray(p.actionPlan) && p.actionPlan.length){
+    sh.getRange(row,1,1,8).merge().setValue('PLANO DE AÇÃO');
+    sh.getRange(row,1,1,8).setBackground(navy).setFontColor(white).setFontWeight('bold');row++;
+    const actions=[['Ação','Prioridade','Responsável','Prazo','Status','Evidência','Resultado esperado','Observações'],
+      ...p.actionPlan.slice(0,50).map(x=>[x.action,x.priority,x.owner,x.dueDate,x.status,x.evidence,x.expectedResult,x.notes])];
+    sh.getRange(row,1,actions.length,8).setValues(actions);
+    sh.getRange(row,1,1,8).setBackground(teal).setFontColor(white).setFontWeight('bold');
+  }
+  sh.getRange('A1:H40').setVerticalAlignment('middle').setWrap(true);
+  sh.setFrozenRows(3);
+}
+
+function arquemExecPdf_(p, keep) {
   const prop=PropertiesService.getScriptProperties().getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID');
   let file;
   if (prop) file=DriveApp.getFileById(prop).makeCopy('ARQUEM_relatorio_temporario_'+Date.now());
@@ -454,15 +618,13 @@ function arquemPdf_(p, keep) {
     body.appendParagraph('CENTRAL DE AUDITORIA  |  RELATÓRIO GERENCIAL').editAsText().setForegroundColor('#218c89');
     body.appendHorizontalRule();
   }
-  arquemAddHeading_(body,p.title,DocumentApp.ParagraphHeading.HEADING1);
-  body.appendParagraph('Referência: '+p.from+' a '+p.to+
-    (p.partial?'  |  DADOS PARCIAIS — sincronização em andamento':''));
+  arquemAddExecutivePdfOverview_(body,p);
   const m=p.metrics||{};
-  arquemAddHeading_(body,'Resumo executivo');
+  arquemExecAddHeading_(body,'Resumo executivo');
   if(p.productionFlow){
     const flow=p.productionFlow;
     // Uma única tabela, com os dois totais, evita duplicidade visual no resumo.
-    arquemEstilizarTabelaPdf_(body.appendTable([
+    arquemExecEstilizarTabelaPdf_(body.appendTable([
       ['ENTRADAS','SAÍDAS'],
       [String(Number(flow.entered)||0),String(Number(flow.exited)||0)]
     ]));
@@ -471,14 +633,11 @@ function arquemPdf_(p, keep) {
       .addColumn(Charts.ColumnType.NUMBER,'Quantidade')
       .addRow(['Entradas',Number(flow.entered)||0])
       .addRow(['Saídas',Number(flow.exited)||0]).build();
-    const chart=Charts.newBarChart().setDataTable(chartData)
-      .setDimensions(560,260).setTitle('Entradas x Saídas da Produção')
-      .setLegendPosition(Charts.Position.NONE).build();
-    body.appendImage(chart.getAs('image/png'));
+    // O gráfico de rosca já aparece no painel executivo; evita duplicar a visualização.
     doc.saveAndClose();
     return DriveApp.getFileById(file.getId()).getAs(MimeType.PDF);
   }else{
-    body.appendParagraph('Horas apontadas: '+arquemH_(m.minutes)+'  |  Apontamentos: '+
+    body.appendParagraph('Horas apontadas: '+arquemExecH_(m.minutes)+'  |  Apontamentos: '+
       (m.appointments||0)+'  |  Chamados trabalhados: '+(m.tickets||0));
   }
   if(p.historicalIncomplete){
@@ -486,13 +645,13 @@ function arquemPdf_(p, keep) {
     warning.editAsText().setForegroundColor('#a36618').setBold(true);
   }
   if(p.productionFlow && Array.isArray(p.productionWorkload)){
-    arquemAddHeading_(body,'Equipe · horas e apontamentos');
+    arquemExecAddHeading_(body,'Equipe · horas e apontamentos');
     const lines=[['Colaborador','Horas','Apontamentos']];
     p.productionWorkload.slice(0,100).forEach(x=>lines.push([
-      String(x.name||''),arquemH_(x.hoursMinutes),String(x.appointments||0)]));
-    arquemEstilizarTabelaPdf_(body.appendTable(lines));
+      String(x.name||''),arquemExecH_(x.hoursMinutes),String(x.appointments||0)]));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(lines));
   } else if(p.productionQuality){
-    arquemAddHeading_(body,'Qualidade dos colaboradores');
+    arquemExecAddHeading_(body,'Qualidade dos colaboradores');
     const qs=p.productionQuality;
     const ratings=qs.reduce((sum,x)=>sum+Number(x.ratings||0),0);
     const excellent=qs.reduce((sum,x)=>sum+Number(x.excellent||0),0);
@@ -501,21 +660,21 @@ function arquemPdf_(p, keep) {
     body.appendParagraph('Notas 1–7: abaixo do padrão; 8–10: excelente. Sem avaliações não representa nota zero.');
     const lines=[['Colaborador','Horas','Apontamentos','Avaliações','Excelentes','Média']];
     qs.slice(0,100).forEach(x=>lines.push([
-      String(x.name||''),arquemH_(x.hoursMinutes),String(x.appointments||0),
+      String(x.name||''),arquemExecH_(x.hoursMinutes),String(x.appointments||0),
       String(x.ratings||0),String(x.excellent||0),
       x.average==null?'Sem avaliações':Number(x.average).toFixed(2)
     ]));
-    arquemEstilizarTabelaPdf_(body.appendTable(lines));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(lines));
   } else if ((p.collaborators||[]).length) {
-    arquemAddHeading_(body,'Colaboradores · horas e jornada');
+    arquemExecAddHeading_(body,'Colaboradores · horas e jornada');
     const lines=[['Colaborador','Setor','Horas','Meta mínima','Jornada','Falta mínimo','Falta jornada']];
     p.collaborators.slice(0,70).forEach(x=>lines.push([
-      String(x.name||''),String(x.sector||''),arquemH_(x.minutes),arquemH_(x.minimumMinutes),
-      arquemH_(x.targetMinutes),arquemH_(x.minimumGap),arquemH_(x.targetGap)]));
-    arquemEstilizarTabelaPdf_(body.appendTable(lines));
+      String(x.name||''),String(x.sector||''),arquemExecH_(x.minutes),arquemExecH_(x.minimumMinutes),
+      arquemExecH_(x.targetMinutes),arquemExecH_(x.minimumGap),arquemExecH_(x.targetGap)]));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(lines));
   }
   if ((p.csatRatings||[]).length) {
-    arquemAddHeading_(body,'CSAT do Suporte · notas por atendimento');
+    arquemExecAddHeading_(body,'CSAT do Suporte · notas por atendimento');
     const items=p.csatRatings,stat=p.csat||{};
     body.appendParagraph('Notas positivas: 8 a 10. Avaliações detalhadas: '+items.length+
       ' | Positivas: '+(stat.excelente||0)+
@@ -524,29 +683,29 @@ function arquemPdf_(p, keep) {
     items.forEach(x=>rows.push([String(x.date||''),'#'+String(x.ticketId||''),
       String(x.collaborator||''),String(x.channel||''),String(x.score??''),String(x.source||'')]));
     const table=body.appendTable(rows);
-    arquemEstilizarTabelaPdf_(table);
+    arquemExecEstilizarTabelaPdf_(table);
     items.forEach((x,i)=>{
       const id=String(x.ticketId||'');
       if(/^\d+$/.test(id))table.getCell(i+1,1).editAsText().setLinkUrl('https://arquem.movidesk.com/Ticket/Edit/'+id);
     });
   }
   if ((p.daily||[]).length) {
-    arquemAddHeading_(body,'Horas por colaborador · dia a dia');
+    arquemExecAddHeading_(body,'Horas por colaborador · dia a dia');
     const rows=[['Data','Colaborador','Setor','Horas','Jornada ref.','Meta mínima ref.']];
     p.daily.slice(0,90).forEach(x=>rows.push([
       String(x.date||''),String(x.person||''),String(x.sector||''),
-      arquemH_(x.minutes),arquemH_(x.referenceMinutes),arquemH_(x.minimumMinutes)
+      arquemExecH_(x.minutes),arquemExecH_(x.referenceMinutes),arquemExecH_(x.minimumMinutes)
     ]));
-    arquemEstilizarTabelaPdf_(body.appendTable(rows));
+    arquemExecEstilizarTabelaPdf_(body.appendTable(rows));
     if(p.daily.length>90)body.appendParagraph('Exibindo os primeiros 90 de '+p.daily.length+' registros diários agrupados.');
   }
   if ((p.customers||[]).length){
-    arquemAddHeading_(body,'Empresas que mais consomem tempo');
-    arquemEstilizarTabelaPdf_(body.appendTable([['Empresa','Horas','Chamados']].concat(
-      p.customers.slice(0,30).map(x=>[String(x.name||''),arquemH_(x.minutes),String(x.tickets||0)]))));
+    arquemExecAddHeading_(body,'Empresas que mais consomem tempo');
+    arquemExecEstilizarTabelaPdf_(body.appendTable([['Empresa','Horas','Chamados']].concat(
+      p.customers.slice(0,30).map(x=>[String(x.name||''),arquemExecH_(x.minutes),String(x.tickets||0)]))));
   }
   if ((p.tickets||[]).length){
-    arquemAddHeading_(body,p.productionFlow?'Chamados movimentados na Produção':'Chamados que exigem atenção');
+    arquemExecAddHeading_(body,p.productionFlow?'Chamados movimentados na Produção':'Chamados que exigem atenção');
     const ticketRows=p.tickets.slice(0,65);
     if(p.productionFlow && p.tickets.length>65)body.appendParagraph('PDF: os primeiros 65 eventos aparecem abaixo. O Excel contém até 450 movimentações; os totais consolidados consideram todo o período.');
     const ticketTable=body.appendTable([['Chamado','Cliente','Responsável','Status','Tempo']].concat(
@@ -554,7 +713,7 @@ function arquemPdf_(p, keep) {
         '#'+String(x.id||''),String(x.client||''),String(x.owner||''),
         String(x.status||''),String(x.ageDays==null?'—':x.ageDays+' dias')
       ])));
-    arquemEstilizarTabelaPdf_(ticketTable);
+    arquemExecEstilizarTabelaPdf_(ticketTable);
     ticketRows.forEach((x,i)=>{
       const id=String(x.id||'');
       if(/^\d+$/.test(id)){
@@ -566,58 +725,51 @@ function arquemPdf_(p, keep) {
     body.appendParagraph('Clique no número do chamado no PDF para abrir o Movidesk.');
   }
   if(p.timing){
-    arquemAddHeading_(body,'Posição dos apontamentos e ajustes posteriores');
+    arquemExecAddHeading_(body,'Posição dos apontamentos e ajustes posteriores');
     body.appendParagraph(String(p.timing.notice||''));
     const adjustments=p.timing.adjustments||[];
     if(adjustments.length){
       const rows=[['Data do trabalho','Colaborador / chamado','Antes → atual','Diferença','Identificado em']];
       adjustments.slice(0,100).forEach(x=>rows.push([
         String(x.date||''),String(x.person||'')+' / #'+String(x.ticketId||''),
-        arquemH_(x.previousMinutes)+' → '+arquemH_(x.currentMinutes),
-        (x.deltaMinutes<0?'-':'+')+arquemH_(Math.abs(x.deltaMinutes)),
+        arquemExecH_(x.previousMinutes)+' → '+arquemExecH_(x.currentMinutes),
+        (x.deltaMinutes<0?'-':'+')+arquemExecH_(Math.abs(x.deltaMinutes)),
         Utilities.formatDate(new Date(x.observedAt),'America/Sao_Paulo','dd/MM/yyyy HH:mm')
       ]));
-      arquemEstilizarTabelaPdf_(body.appendTable(rows));
+      arquemExecEstilizarTabelaPdf_(body.appendTable(rows));
       body.appendParagraph('Identificado na atualização dos dados; a data exata do lançamento não é fornecida. As horas permanecem na data original do trabalho e não são somadas novamente ao dia atual.');
       if(adjustments.length>100)body.appendParagraph('Exibidos 100 de '+adjustments.length+' ajustes.');
     }
   }
-  arquemAddHeading_(body,'Observações metodológicas');
+  arquemExecAddHeading_(body,'Observações metodológicas');
   body.appendParagraph(p.productionFlow?
     'Contagens de chamados distintos por direção; um chamado pode entrar e sair no mesmo período. Finalizações não são transferências. Verifique a cobertura da sincronização.':
     'Dados da Central de Auditoria/Movidesk sincronizados. Horas apontadas não são controle de ponto. A ausência de registros não comprova ausência de trabalho. Categorias de risco podem se sobrepor.');
   doc.saveAndClose();
   return DriveApp.getFileById(file.getId()).getAs(MimeType.PDF);
 }
-function arquemXlsx_(p, keep) {
+function arquemExecXlsx_(p, keep) {
   const ss=SpreadsheetApp.create('ARQUEM_planilha_temporaria_'+Date.now());
   keep.push(ss.getId());
   const first=ss.getSheets()[0]; first.setName('Resumo');
-  arquemSheet_(first,
+  arquemAddExecutiveExcelDashboard_(ss,p);
+  arquemExecSheet_(first,
     ['Indicador','Resultado'],
     (p.productionFlow?[
       ['Relatório',p.title],['Início',p.from],['Fim',p.to],
       ['Entradas',Number(p.productionFlow.entered)||0],
       ['Saídas',Number(p.productionFlow.exited)||0]
     ]:[['Relatório',p.title],['Início',p.from],['Fim',p.to],
-     ['Horas apontadas',arquemExcelHora_(p.metrics&&p.metrics.minutes)],
+     ['Horas apontadas',arquemExecExcelHora_(p.metrics&&p.metrics.minutes)],
      ['Apontamentos',Number(p.metrics&&p.metrics.appointments)||0],
      ['Chamados trabalhados',Number(p.metrics&&p.metrics.tickets)||0],
      ['Conciliação',p.partial?'Dados parciais':'Dados disponíveis'],
      ['Histórico',p.historicalIncomplete?'Comparativo anual PRELIMINAR':'Verificar cobertura']]));
   if(!p.productionFlow)first.getRange('B4').setNumberFormat('[h]:mm:ss');
   if(p.productionFlow){
-    const chart=first.newChart().setChartType(Charts.ChartType.BAR)
-      .addRange(first.getRange(5,1,2,2)).setPosition(9,4,0,0)
-      .setOption('title','Entradas x Saídas da Produção')
-      .setOption('legend',{position:'none'}).build();
-    first.insertChart(chart);
+    // O gráfico executivo de rosca já está no Painel Executivo.
+    // Evita duplicar um gráfico de barras no Resumo.
     SpreadsheetApp.flush();
-    const exportUrl='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(ss.getId())+
-      '/export?mimeType='+encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    const exportResponse=UrlFetchApp.fetch(exportUrl,{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
-    if(exportResponse.getResponseCode()!==200)throw new Error('Exportação XLSX Keila falhou: HTTP '+exportResponse.getResponseCode());
-    return exportResponse.getBlob().setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
   if(p.productionFlow){
     const flow=p.productionFlow;
@@ -630,7 +782,7 @@ function arquemXlsx_(p, keep) {
     const sections=[['Entradas',moves.filter(m=>m.direction==='entry')],
       ['Saídas',moves.filter(m=>m.direction==='exit')],['Movimentações',moves]];
     sections.forEach(pair=>{
-      const rows=pair[1],sheet=arquemCreateSheet_(ss,pair[0],headers,rows.map(toRow));
+      const rows=pair[1],sheet=arquemExecCreateSheet_(ss,pair[0],headers,rows.map(toRow));
       if(rows.length){
         const refs=rows.map(m=>[SpreadsheetApp.newRichTextValue().setText('#'+m.id)
           .setLinkUrl('https://arquem.movidesk.com/Ticket/Edit/'+m.id).build()]);
@@ -641,16 +793,16 @@ function arquemXlsx_(p, keep) {
   }
   if(!p.productionFlow){
   if(p.productionFlow && Array.isArray(p.productionWorkload)){
-    const work=arquemCreateSheet_(ss,'Equipe Produção',
+    const work=arquemExecCreateSheet_(ss,'Equipe Produção',
       ['Colaborador','Horas apontadas','Apontamentos'],
-      p.productionWorkload.map(x=>[x.name,arquemExcelHora_(x.hoursMinutes),Number(x.appointments)||0]));
-    arquemFormatarHoras_(work,[2],p.productionWorkload.length);
+      p.productionWorkload.map(x=>[x.name,arquemExecExcelHora_(x.hoursMinutes),Number(x.appointments)||0]));
+    arquemExecFormatarHoras_(work,[2],p.productionWorkload.length);
   }
   if(p.productionQuality){
     const qs=p.productionQuality;
-    const quality=arquemCreateSheet_(ss,'Qualidade',
+    const quality=arquemExecCreateSheet_(ss,'Qualidade',
       ['Colaborador','Horas apontadas','Apontamentos','Avaliações','Notas excelentes (8–10)','Média','Índice qualidade'],
-      qs.map(x=>[x.name,arquemExcelHora_(x.hoursMinutes),Number(x.appointments)||0,
+      qs.map(x=>[x.name,arquemExecExcelHora_(x.hoursMinutes),Number(x.appointments)||0,
         Number(x.ratings)||0,Number(x.excellent)||0,
         x.average==null?'Sem avaliações':Number(x.average),
         Number(x.ratings)>0?Number(x.excellent)/Number(x.ratings):'Sem avaliações']));
@@ -659,14 +811,14 @@ function arquemXlsx_(p, keep) {
       quality.getRange(2,7,qs.length,1).setNumberFormat('0.00%');
     }
   }
-  const people=arquemCreateSheet_(ss,'Colaboradores',
+  const people=arquemExecCreateSheet_(ss,'Colaboradores',
     ['Colaborador','Setor','Horas','Mínimo','Jornada','Falta mínimo','Falta jornada','Origem'],
-    (p.productionQuality?[]:(p.collaborators||[])).map(x=>[x.name,x.sector,arquemExcelHora_(x.minutes),arquemExcelHora_(x.minimumMinutes),
-     arquemExcelHora_(x.targetMinutes),arquemExcelHora_(x.minimumGap),arquemExcelHora_(x.targetGap),x.ruleSource||'Padrão']));
-  arquemFormatarHoras_(people,[3,4,5,6,7],p.productionQuality?0:(p.collaborators||[]).length);
+    (p.productionQuality?[]:(p.collaborators||[])).map(x=>[x.name,x.sector,arquemExecExcelHora_(x.minutes),arquemExecExcelHora_(x.minimumMinutes),
+     arquemExecExcelHora_(x.targetMinutes),arquemExecExcelHora_(x.minimumGap),arquemExecExcelHora_(x.targetGap),x.ruleSource||'Padrão']));
+  arquemExecFormatarHoras_(people,[3,4,5,6,7],p.productionQuality?0:(p.collaborators||[]).length);
   if((p.csatRatings||[]).length){
     const items=p.csatRatings;
-    const sheet=arquemCreateSheet_(ss,'CSAT - Notas',
+    const sheet=arquemExecCreateSheet_(ss,'CSAT - Notas',
       ['Data','Chamado','Colaborador','Canal','Nota','Classificação','Fonte','Link Movidesk'],
       items.map(x=>[x.date,'#'+x.ticketId,x.collaborator,x.channel,Number(x.score),
         Number(x.score)>=8?'Positiva (8–10)':'Abaixo do padrão (1–7)',x.source,
@@ -680,13 +832,13 @@ function arquemXlsx_(p, keep) {
   }
   const authorizedSections=p.reportSections||{};
   if(authorizedSections.daily_detail!==false){
-  const daySheet=arquemCreateSheet_(ss,'Dia a dia',
+  const daySheet=arquemExecCreateSheet_(ss,'Dia a dia',
     ['Data','Colaborador','Setor','Horas','Jornada','Mínimo','Situação'],
-    (p.daily||[]).map(x=>[x.date,x.person,x.sector,arquemExcelHora_(x.minutes),
-      arquemExcelHora_(x.referenceMinutes),arquemExcelHora_(x.minimumMinutes),x.status]));
-  arquemFormatarHoras_(daySheet,[4,5,6],(p.daily||[]).length);
+    (p.daily||[]).map(x=>[x.date,x.person,x.sector,arquemExecExcelHora_(x.minutes),
+      arquemExecExcelHora_(x.referenceMinutes),arquemExecExcelHora_(x.minimumMinutes),x.status]));
+  arquemExecFormatarHoras_(daySheet,[4,5,6],(p.daily||[]).length);
   }
-  const ticketSheet=arquemCreateSheet_(ss,'Chamados',
+  const ticketSheet=arquemExecCreateSheet_(ss,'Chamados',
     ['Chamado','Cliente','Responsável','Status','Idade (dias)','Link Movidesk'],
     (p.tickets||[]).map(x=>['#'+String(x.id||''),x.client,x.owner,x.status,x.ageDays,x.url]));
   if ((p.tickets||[]).length) {
@@ -702,10 +854,10 @@ function arquemXlsx_(p, keep) {
     ticketSheet.getRange(2,6,rows.length,1).setFontColor('#2467a8');
   }
   if(authorizedSections.customers!==false){
-  const cust=arquemCreateSheet_(ss,'Empresas',
+  const cust=arquemExecCreateSheet_(ss,'Empresas',
     ['Empresa','Horas','Chamados','Apontamentos'],
-    (p.customers||[]).map(x=>[x.name,arquemExcelHora_(x.minutes),x.tickets,x.appointments]));
-  arquemFormatarHoras_(cust,[2],(p.customers||[]).length);
+    (p.customers||[]).map(x=>[x.name,arquemExecExcelHora_(x.minutes),x.tickets,x.appointments]));
+  arquemExecFormatarHoras_(cust,[2],(p.customers||[]).length);
   if((p.customers||[]).length>1){
     // Chart values use numeric hours to preserve comparability; displayed HHhMM remains in the table.
     cust.getRange(1,5).setValue('Horas (numérico)');
@@ -722,10 +874,10 @@ function arquemXlsx_(p, keep) {
   }
   }
   if(authorizedSections.activities!==false){
-    const acts=arquemCreateSheet_(ss,'Atividades',
+    const acts=arquemExecCreateSheet_(ss,'Atividades',
       ['Atividade','Horas'],
-      (p.activities||[]).map(x=>[x.name,arquemExcelHora_(x.minutes)]));
-    arquemFormatarHoras_(acts,[2],(p.activities||[]).length);
+      (p.activities||[]).map(x=>[x.name,arquemExecExcelHora_(x.minutes)]));
+    arquemExecFormatarHoras_(acts,[2],(p.activities||[]).length);
   }
   // Defesa adicional: um relatório personalizado nunca pode exportar uma aba
   // cuja autorização foi revogada, mesmo se a montagem da planilha mudar.
@@ -763,7 +915,7 @@ function arquemXlsx_(p, keep) {
     }
   }
   if(p.timing&&!p.productionFlow){
-    const timingSheet=arquemCreateSheet_(ss,'Posição dos dados',['Informação','Descrição'],[
+    const timingSheet=arquemExecCreateSheet_(ss,'Posição dos dados',['Informação','Descrição'],[
       ['Data do trabalho',String(p.timing.notice||'')],
       ['Identificação dos ajustes','Data de identificação na atualização dos dados. Não comprova quando a pessoa lançou o apontamento.'],
       ['Acumulados','As horas permanecem na data original e não são somadas novamente ao dia atual.']
@@ -771,13 +923,13 @@ function arquemXlsx_(p, keep) {
     timingSheet.getRange('B2:B4').setWrap(true);timingSheet.setColumnWidth(2,500);
     const changes=p.timing.adjustments||[];
     if(changes.length){
-      const sh=arquemCreateSheet_(ss,'Ajustes posteriores',
+      const sh=arquemExecCreateSheet_(ss,'Ajustes posteriores',
         ['Data do trabalho','Colaborador','Chamado','Antes','Atual','Diferença','Identificado em','Tratamento'],
-        changes.map(x=>[x.date,x.person,'#'+x.ticketId,arquemExcelHora_(x.previousMinutes),arquemExcelHora_(x.currentMinutes),
-          (x.deltaMinutes<0?'-':'+')+arquemH_(Math.abs(x.deltaMinutes)),
+        changes.map(x=>[x.date,x.person,'#'+x.ticketId,arquemExecExcelHora_(x.previousMinutes),arquemExecExcelHora_(x.currentMinutes),
+          (x.deltaMinutes<0?'-':'+')+arquemExecH_(Math.abs(x.deltaMinutes)),
           Utilities.formatDate(new Date(x.observedAt),'America/Sao_Paulo','dd/MM/yyyy HH:mm'),
           x.inCurrentPeriod?'Incluído no período deste relatório':'Atualiza o período original; não somar ao dia atual']));
-      arquemFormatarHoras_(sh,[4,5],changes.length);
+      arquemExecFormatarHoras_(sh,[4,5],changes.length);
       if(sh.getLastRow()!==changes.length+1)throw new Error('Ajustes posteriores: planilha incompleta');
     }
   }
@@ -793,23 +945,23 @@ function arquemXlsx_(p, keep) {
   return response.getBlob().setContentType(
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
-function arquemCreateSheet_(ss,title,headers,rows){
+function arquemExecCreateSheet_(ss,title,headers,rows){
   const sh=ss.insertSheet(title);
-  return arquemSheet_(sh,headers,rows);
+  return arquemExecSheet_(sh,headers,rows);
 }
-function arquemSheet_(sh,headers,rows){
-  const head=headers.map(arquemCell_);
+function arquemExecSheet_(sh,headers,rows){
+  const head=headers.map(arquemExecCell_);
   sh.getRange(1,1,1,head.length).setValues([head]);
-  sh.getRange(1,1,1,head.length).setBackground('#173b65')
+  sh.getRange(1,1,1,head.length).setBackground('#082B55')
     .setFontColor('#ffffff').setFontWeight('bold').setFontSize(11);
   sh.setRowHeight(1,34);
   sh.setHiddenGridlines(true);
   sh.setFrozenRows(1);
   if(rows.length){
-    const data=rows.map(r=>headers.map((_,i)=>typeof r[i]==='number'?r[i]:arquemCell_(r[i])));
+    const data=rows.map(r=>headers.map((_,i)=>typeof r[i]==='number'?r[i]:arquemExecCell_(r[i])));
     sh.getRange(2,1,data.length,headers.length).setValues(data);
     sh.getRange(2,1,data.length,headers.length)
-      .setBackgrounds(data.map((_,i)=>Array(headers.length).fill(i%2===0?'#f2f6fc':'#ffffff')))
+      .setBackgrounds(data.map((_,i)=>Array(headers.length).fill(i%2===0?'#EAF2F8':'#ffffff')))
       .setVerticalAlignment('middle').setFontSize(10);
     // Filtros para localizar chamados, setores, colaboradores e atividades rapidamente.
     sh.getRange(1,1,data.length+1,headers.length).createFilter();
@@ -822,3 +974,183 @@ function arquemSheet_(sh,headers,rows){
 }
 
 
+
+
+/**
+ * Monta o resumo executivo HTML para o corpo do e-mail.
+ * Recebe o pacote estruturado real. O corpo não inclui links ou anexos.
+ */
+function arquemEmailHtmlExecutivo_(packet, links) {
+  let p=arquemExecSanearPacote_(packet||{});
+  // Aplicar as permissões por seção também no corpo HTML.
+  const permissions=p.reportSections||{};
+  if(permissions.daily_detail===false)p.daily=[];
+  if(permissions.customers===false)p.customers=[];
+  if(permissions.activities===false)p.activities=[];
+  if(p.productionFlow)p=arquemPrepararPacoteKeila_(p);
+  const l={};
+  const navy='#082B55', blue='#124A83', teal='#08A6B8', pale='#EAF2F8';
+  const esc=function(v){
+    return String(v===null||v===undefined?'':v).replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  };
+  const cards=arquemMetricasExecutivas_(p);
+  const cardHtml=cards.map(function(x){
+    return '<td style="padding:6px;width:25%;vertical-align:top"><div style="background:'+navy+
+      ';color:#fff;padding:10px 8px;text-align:center;font:700 11px Arial,sans-serif">'+esc(x[0])+
+      '</div><div style="background:'+pale+';color:'+blue+
+      ';padding:15px 8px;text-align:center;font:700 20px Arial,sans-serif">'+esc(x[1])+
+      '</div></td>';
+  }).join('');
+  let flowHtml='';
+  if(p.productionFlow){
+    const entered=Number(p.productionFlow.entered)||0, exited=Number(p.productionFlow.exited)||0;
+    const total=entered+exited, entryPct=total?entered/total*100:0, exitPct=total?exited/total*100:0;
+    flowHtml='<h3 style="color:'+blue+'">Composição das movimentações</h3>'+
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">'+
+      '<tr><td width="'+entryPct+'%" style="height:15px;background:'+blue+'"></td>'+
+      '<td width="'+exitPct+'%" style="height:15px;background:'+teal+'"></td></tr></table>'+
+      '<p style="font:12px Arial,sans-serif;color:#26384A">Entradas: '+esc(entered)+' ('+entryPct.toFixed(1)+'%)'+
+      ' &nbsp; | &nbsp; Saídas: '+esc(exited)+' ('+exitPct.toFixed(1)+'%)'+
+      ' &nbsp; | &nbsp; Saldo: '+esc(entered-exited)+'</p>';
+  }
+  const highlights=[];
+  if(p.productionFlow){
+    highlights.push('Entradas no período: '+p.productionFlow.entered);
+    highlights.push('Saídas no período: '+p.productionFlow.exited);
+  }
+  (Array.isArray(p.riskMatrix)?p.riskMatrix:[]).slice(0,5).forEach(function(x){
+    const label=String(x.risk||'Risco registrado');
+    const level=x.level?' (nível: '+String(x.level)+')':'';
+    highlights.push('Risco identificado: '+label+level);
+  });
+  (Array.isArray(p.actionPlan)?p.actionPlan:[]).slice(0,5).forEach(function(x){
+    const details=[x.owner?'responsável: '+x.owner:'',x.dueDate?'prazo: '+x.dueDate:'']
+      .filter(Boolean).join(' | ');
+    highlights.push('Ação: '+esc(String(x.action||'Ação registrada')+(details?' — '+details:'')));
+  });
+  (Array.isArray(p.recommendations)?p.recommendations:[]).slice(0,5).forEach(function(x){
+    highlights.push('Recomendação: '+String(x.text||x));
+  });
+  const riskChartData=Array.isArray(p.riskMatrix)?p.riskMatrix.filter(function(x){return Number(x.count)>0;}).slice(0,5):[];
+  const riskChartMax=Math.max(1,...riskChartData.map(function(x){return Number(x.count)||0;}));
+  const riskChartHtml=riskChartData.length?
+    '<h3 style="color:'+blue+'">Distribuição dos riscos</h3>'+
+    '<table role="presentation" width="100%" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:12px">'+
+    riskChartData.map(function(x){
+      const value=Number(x.count)||0,width=Math.max(3,value/riskChartMax*100);
+      return '<tr><td style="width:42%;color:#26384A">'+esc(x.risk)+'</td>'+
+        '<td style="width:48%"><div style="background:'+pale+';height:12px;width:100%">'+
+        '<div style="background:'+teal+';height:12px;width:'+width.toFixed(1)+'%"></div></div></td>'+
+        '<td style="width:10%;text-align:right;font-weight:bold;color:'+blue+'">'+esc(value)+'</td></tr>';
+    }).join('')+'</table>':
+    '<h3 style="color:'+blue+'">Distribuição dos riscos</h3><p style="color:#52677D">Sem ocorrências classificadas para o gráfico neste período.</p>';
+  const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
+    highlights.map(x=>'<li style="padding:3px 0">'+esc(x)+'</li>').join('')+'</ul>':
+    '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
+  const mainTickets=Array.isArray(p.mainTickets)?p.mainTickets.slice(0,12):[];
+  const ticketRows=mainTickets.map(function(x){
+    const url=/^https:\/\/arquem\.movidesk\.com\/Ticket\/Edit\/\d+$/.test(String(x.url||''))?String(x.url):'';
+    return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+
+      (url?'<a href="'+esc(url)+'" style="color:'+blue+'">#'+esc(x.id)+'</a>':'#'+esc(x.id))+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.subject||'Sem assunto')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.owner||'Não informado')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.status||'Não informado')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.sla||'Sem SLA')+' / '+esc(Number(x.ageDays)||0)+' dia(s)</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.risk||'Em acompanhamento')+'</td></tr>';
+  }).join('');
+  const ticketsHtml='<h3 style="color:'+blue+'">Principais chamados em aberto</h3>'+
+    (ticketRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Chamado</th><th align="left" style="padding:8px">Assunto</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Status</th><th align="left" style="padding:8px">SLA / inatividade</th><th align="left" style="padding:8px">Risco</th></tr>'+ticketRows+'</table>':'<p style="color:#52677D">Nenhum chamado em aberto elegível foi identificado na base consultada.</p>');
+  const risks=Array.isArray(p.riskMatrix)?p.riskMatrix.slice(0,10):[];
+  const riskRows=risks.map(function(x){
+    return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.risk)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.level)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;text-align:center">'+esc(x.count)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.basis)+'</td></tr>';
+  }).join('');
+  const riskHtml='<h3 style="color:'+blue+'">Matriz de riscos</h3>'+
+    (riskRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Risco</th><th align="left" style="padding:8px">Nível</th><th style="padding:8px">Qtde.</th><th align="left" style="padding:8px">Critério</th></tr>'+riskRows+'</table>':'<p style="color:#52677D">Sem riscos classificados nos indicadores disponíveis.</p>');
+  const plans=Array.isArray(p.actionPlan)?p.actionPlan.slice(0,10):[];
+  const planRows=plans.map(function(x){
+    return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.action)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.priority)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.owner)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.dueDate)+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;text-align:center">'+esc(x.count)+'</td></tr>';
+  }).join('');
+  const actionHtml='<h3 style="color:'+blue+'">Plano de ação</h3>'+
+    (planRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Ação</th><th align="left" style="padding:8px">Prioridade sugerida</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Prazo</th><th style="padding:8px">Qtde.</th></tr>'+planRows+'</table><p style="font-size:11px;color:#60748c">Plano sugerido a partir dos indicadores; responsável e prazo dependem de validação da gestão.</p>':'<p style="color:#52677D">Não há ações pendentes derivadas dos indicadores disponíveis.</p>');
+  const recs=Array.isArray(p.recommendations)?p.recommendations.slice(0,10):[];
+  const recommendationHtml='<h3 style="color:'+blue+'">Análise e recomendações</h3>'+
+    (recs.length?'<ul style="padding-left:20px">'+recs.map(function(x){return '<li style="padding:3px 0">'+esc(x.text||x)+'</li>';}).join('')+'</ul>':'<p style="color:#52677D">Sem recomendações adicionais geradas pelos indicadores disponíveis.</p>');
+  const actions=[];
+  const timing=p.timing&&typeof p.timing==='object'?p.timing:null;
+  const timingEsc=function(v){return esc(v);};
+  const timingHtml=timing?(()=>{
+    const rows=Array.isArray(timing.adjustments)?timing.adjustments.slice(0,100):[];
+    const hh=function(n){
+      const value=Number(n)||0,sign=value<0?'-':'';
+      const abs=Math.abs(value);
+      return sign+Math.floor(abs/60)+'h'+String(abs%60).padStart(2,'0');
+    };
+    const date=function(v){
+      const value=String(v||'');
+      return /^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):value;
+    };
+    const table=rows.length?'<table width="100%" cellpadding="6" style="border-collapse:collapse;font-size:12px"><tr><th>Data</th><th>Colaborador / chamado</th><th>Antes → atual</th><th>Diferença</th><th>Identificado em</th></tr>'+
+      rows.map(function(x){return '<tr><td>'+timingEsc(date(x.date))+'</td><td>'+timingEsc(x.person)+' / #'+timingEsc(x.ticketId)+'</td><td>'+hh(x.previousMinutes)+' → '+hh(x.currentMinutes)+'</td><td>'+hh(x.deltaMinutes)+'</td><td>'+timingEsc(x.observedAt)+'</td></tr>';}).join('')+'</table>':'';
+    return '<div style="margin:18px 0;padding:14px;background:'+pale+';border-left:4px solid '+teal+'"><h3 style="color:'+blue+'">Posição dos apontamentos</h3><p>'+timingEsc(timing.notice||'')+'</p>'+table+
+      (Number(timing.adjustmentCount)>100?'<p>Exibidos 100 de '+esc(timing.adjustmentCount)+' ajustes.</p>':'')+'</div>';
+  })():'';
+  const caveat=(p.partial||p.historicalIncomplete)?
+    '<p style="background:#FFF4D6;color:#805B00;padding:10px"><b>Atenção:</b> existem limitações de cobertura ou sincronização no período.</p>':'';
+  return '<!doctype html><html><body style="margin:0;padding:20px;background:#F3F6FA">'+
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:760px;margin:auto;background:#fff;border-collapse:collapse">'+
+    '<tr><td style="background:'+navy+';padding:20px 24px;text-align:center;color:#fff;font:700 13px Arial,sans-serif;letter-spacing:1px">ARQUEM SISTEMAS | CENTRAL DE AUDITORIA</td></tr>'+
+    '<tr><td style="padding:22px 24px 8px"><div style="font:700 23px Arial,sans-serif;color:'+navy+'">'+
+    esc(p.title||'Relatório Executivo de Auditoria')+'</div><div style="padding-top:8px;color:#52677D;font:13px Arial,sans-serif">Período: '+
+    esc(p.from)+' a '+esc(p.to)+'</div></td></tr>'+
+    '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
+    cardHtml+'</tr></table></td></tr>'+
+    '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif">'+flowHtml+
+    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+riskChartHtml+
+    ticketsHtml+riskHtml+recommendationHtml+actionHtml+timingHtml+'</td></tr>'+
+    (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
+    '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
+    '</table></body></html>';
+}
+
+
+/** Teste isolado do HTML executivo; usa somente dados fictícios e não envia mensagens. */
+function arquemTesteEmailHtmlExecutivoSemEnvio() {
+  const sample={
+    title:'Relatório de Homologação',
+    from:'2026-11-02',to:'2026-11-08',
+    metrics:{minutes:120,appointments:4,tickets:3},
+    customers:[{name:'Cliente <teste>',minutes:60},{name:'Cliente B',minutes:60}],
+    recommendations:['Revisar a fila prioritária'],
+    riskMatrix:[{risk:'Fila crítica',level:'Alto'}],
+    actionPlan:[{action:'Revisar fila',owner:'Gestão',dueDate:'2026-11-10'}]
+  };
+  const html=arquemEmailHtmlExecutivo_(sample,{
+    pdfUrl:'https://example.invalid/relatorio.pdf',
+    xlsxUrl:'javascript:alert(1)'
+  });
+  const checks={
+    hasBrand:html.indexOf('ARQUEM SISTEMAS')>=0,
+    hasTitle:html.indexOf('Relatório de Homologação')>=0,
+    hasPeriod:html.indexOf('2026-11-02')>=0&&html.indexOf('2026-11-08')>=0,
+    hasCards:html.indexOf('HORAS APONTADAS')>=0&&html.indexOf('APONTAMENTOS')>=0,
+    escapesHtml:html.indexOf('Cliente &lt;teste&gt;')>=0,
+    hasNoDocumentLinks:html.indexOf('Abrir PDF')<0&&html.indexOf('Abrir Excel')<0&&
+      html.indexOf('relatorio.pdf')<0&&html.indexOf('javascript:')<0,
+    includesRisk:html.indexOf('Fila crítica')>=0,
+    includesAction:html.indexOf('Revisar fila')>=0
+  };
+  const failed=Object.keys(checks).filter(function(k){return !checks[k];});
+  const result={ok:failed.length===0,sent:false,checks:checks,failed:failed};
+  console.log(JSON.stringify(result));
+  if(failed.length)throw new Error('Falha no teste do HTML executivo: '+failed.join(', '));
+  return result;
+}

@@ -3,49 +3,44 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const script=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
-const template='1T7dKL5aJA6dPoAUmfmtV4_ywDNwgaAE9nGy62o59gLA';
-const modified=new Date('2026-11-10T13:00:00Z');
-function environment(){
- const map=new Map();
- const properties={getProperty:key=>map.get(key)||null,
-   setProperties:(values)=>{for(const [k,v] of Object.entries(values))map.set(k,v)}};
- const file={getMimeType:()=> 'application/vnd.google-apps.document', getLastUpdated:()=>modified};
- const context={PropertiesService:{getScriptProperties:()=>properties},
-   DriveApp:{getFileById:(id)=>{if(id!==template)throw Error('Not found');return file}},
-   DocumentApp:{openById:(id)=>{if(id!==template)throw Error('Not found');return {getBody:()=>({})}}},
-   MimeType:{GOOGLE_DOCS:'application/vnd.google-apps.document'},console,Date};
- vm.createContext(context);vm.runInContext(script,context);
- return {context,map,file};
-}
-test('capabilities blocked without configured or validated template',()=>{
- const {context,map}=environment();
- assert.equal(context.arquemCapacidadesAnexos_().paperTemplateConfigured,false);
- map.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID',template);
- assert.equal(context.arquemCapacidadesAnexos_().paperTemplateConfigured,false);
+const main=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
+const extension=await readFile(new URL('../apps-script/arquem-relatorios-anexos.gs',import.meta.url),'utf8');
+
+test('official Apps Script capability is HTML-only and authenticated',()=>{
+  const props=new Map([['MAIL_SECRET','test-secret']]);
+  const sent=[];
+  const context={
+    PropertiesService:{getScriptProperties:()=>({getProperty:key=>props.get(key)||null})},
+    ContentService:{MimeType:{JSON:'application/json'},createTextOutput:value=>({setMimeType(){return this},getContent(){return value}})},
+    MailApp:{getRemainingDailyQuota:()=>100,sendEmail:options=>sent.push(options)},
+    console,Date,JSON
+  };
+  vm.createContext(context);
+  vm.runInContext(extension,context);
+  vm.runInContext(main,context);
+  const call=token=>JSON.parse(context.doPost({postData:{contents:JSON.stringify({token,action:'capabilities'})}}).getContent());
+  const denied=call('wrong');
+  assert.equal(denied.sucesso,false);
+  const allowed=call('test-secret');
+  assert.equal(allowed.sucesso,true);
+  assert.deepEqual([...allowed.formats],['html']);
+  assert.equal(allowed.attachments,false);
+  assert.equal(allowed.executiveHtmlReady,true);
+  assert.equal(allowed.sectionPermissionsSupported,false);
+  assert.equal(allowed.postCloseAdjustmentsSupported,false);
+  assert.equal(sent.length,0);
 });
-test('validating PDF and Excel without email unlocks matching model',()=>{
- const {context,map}=environment();
- map.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID',template);
- context.arquemTesteAnexosSemEnvio=()=>({ok:true,sent:false,files:[
-   {name:'report.pdf'},{name:'report.xlsx'}]});
- const outcome=context.arquemValidarPublicacaoSemEnvio();
- assert.equal(outcome.sent,false);
- assert.equal(context.arquemCapacidadesAnexos_().paperTemplateConfigured,true);
- map.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID','different');
- assert.equal(context.arquemCapacidadesAnexos_().paperTemplateConfigured,false);
+
+test('HTML-only flow has no PDF or Excel attachment gate',()=>{
+  assert.match(main,/formats:\['html'\]/);
+  assert.match(main,/attachments:false/);
+  assert.doesNotMatch(main,/arquemExecCreateReportAttachments_\(dados\.reportData\)/);
+  assert.match(extension,/function arquemEmailHtmlExecutivo_\(/);
 });
-test('refuses to activate attachments after a failed dry run',()=>{
- const {context,map}=environment();
- map.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID',template);
- context.arquemTesteAnexosSemEnvio=()=>{throw Error('PDF export failed')};
- assert.throws(()=>context.arquemValidarPublicacaoSemEnvio(),/PDF export failed/);
- assert.equal(context.arquemCapacidadesAnexos_().paperTemplateConfigured,false);
-});
-test('requires two generated attachments and no outgoing email',()=>{
- const {context,map}=environment();
- map.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID',template);
- context.arquemTesteAnexosSemEnvio=()=>({ok:true,sent:true,files:[{},{}]});
- assert.throws(()=>context.arquemValidarPublicacaoSemEnvio(),/nao passaram/);
- assert.equal(context.arquemCapacidadesAnexos_().paperTemplateConfigured,false);
+
+test('HTML renderer contains no document download links',()=>{
+  const start=extension.indexOf('function arquemEmailHtmlExecutivo_');
+  const end=extension.indexOf('function arquemTesteEmailHtmlExecutivoSemEnvio',start);
+  const renderer=extension.slice(start,end);
+  assert.doesNotMatch(renderer,/Abrir PDF|Abrir Excel|pdfUrl|xlsxUrl/);
 });
