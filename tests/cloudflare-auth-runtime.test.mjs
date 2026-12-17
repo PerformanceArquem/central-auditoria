@@ -250,3 +250,11 @@ test("alertas de monitoria são servidos no Worker e excluem chats com chamados 
     assert.ok(calls.some(path => path.endsWith("/rest/v1/audit_direct_tickets")));
   } finally { mock.restoreAll(); }
 });
+
+test("painel principal só é exibido após autenticação bem-sucedida", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const startApp = html.match(/const startApp = \(\) => \{[\s\S]*?\n          \};/)?.[0] || "";
+  assert.match(startApp, /document\.body\.classList\.remove\('tm-locked'\)/);
+  assert.match(startApp, /document\.getElementById\('app'\)\?\.classList\.remove\('hide'\)/);
+  assert.ok(startApp.indexOf("document.getElementById('app')?.classList.remove('hide')") < startApp.indexOf("document.body.appendChild(script)"));
+});
