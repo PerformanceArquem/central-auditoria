@@ -209,6 +209,7 @@ test('structured report data takes precedence over legacy HTML so the executive 
   assert.match(html,/Relatório executivo novo/);
   assert.match(html,/Principais chamados em aberto/);
   assert.match(html,/Chamado de homologação/);
+  assert.match(html,/SLA \/ inatividade/);
   assert.match(html,/Matriz de riscos/);
   assert.match(html,/Análise e recomendações/);
   assert.match(html,/Plano de ação/);
