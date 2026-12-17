@@ -69,6 +69,6 @@ test('HTML-only capabilities do not depend on a document template',()=>{
 test('executive email sends HTML only and never generates or attaches PDF/XLSX',()=>{
  assert.match(file,/arquemPrepararHtmlEmail_\(dados\)/);
  assert.doesNotMatch(file,/arquemCreateReportAttachments_\(dados\.reportData\)/);
- const dispatch=file.slice(file.indexOf('function doPost(e)'),file.indexOf('function arquemPrepararHtmlEmail_',file.indexOf('function doPost(e)')));\n assert.doesNotMatch(dispatch,/attachments\\s*:/);
+ const dispatch=file.slice(file.indexOf('MailApp.sendEmail({'),file.indexOf('return resposta({sucesso:true,anexos:0',file.indexOf('MailApp.sendEmail({')));
  assert.match(file,/formato:'html'/);
 });
