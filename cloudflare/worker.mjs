@@ -770,6 +770,59 @@ async function auditProductionMetrics(request, env) {
   }
 }
 
+async function movideskReadProxy(request, env) {
+  if (request.method !== "GET") return json(405, { error: "Método não permitido" });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { error: access.error });
+  const token = String(env.MOVIDESK_TOKEN || "").trim();
+  if (!token) return json(503, { error: "Integração Movidesk não configurada no servidor." });
+  const incoming = new URL(request.url).searchParams;
+  const allowed = ["$select","$expand","$filter","$orderby","$top","$skip"];
+  const params = new URLSearchParams();
+  for (const key of allowed) {
+    const values = incoming.getAll(key);
+    if (values.length > 1) return json(400, { error: "Parâmetro inválido: " + key });
+    if (!values.length) continue;
+    const value = values[0];
+    if (value.length > 3000) return json(400, { error: "Parâmetro muito longo: " + key });
+    params.set(key, value);
+  }
+  const top = Number(params.get("$top") || 100), skip = Number(params.get("$skip") || 0);
+  if (!Number.isInteger(top) || top < 1 || top > 100 || !Number.isInteger(skip) || skip < 0 || skip > 1000000) {
+    return json(400, { error: "Paginação inválida" });
+  }
+  params.set("$top",String(top)); params.set("$skip",String(skip)); params.set("token",token);
+  const url = "https://api.movidesk.com/public/v1/tickets?" + params.toString();
+  try {
+    let response;
+    for (let attempt=0; attempt<2; attempt++) {
+      try {
+        response = await fetch(url,{method:"GET",headers:{Accept:"application/json"},signal:AbortSignal.timeout(attempt===0?12000:10000),redirect:"error"});
+        if (![429,502,503,504].includes(response.status) || attempt===1) break;
+      } catch (error) {
+        if (error?.name==="TimeoutError" || error?.name==="AbortError") {
+          if (attempt===1) return json(504,{error:"Tempo de resposta do Movidesk excedido. Tente novamente.",source:"movidesk",retryable:true});
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!response?.ok) {
+      console.warn("[movidesk-proxy]",JSON.stringify({upstreamStatus:response?.status||0}));
+      if (response?.status===429) return json(429,{error:"Limite de requisições do Movidesk atingido",source:"movidesk",retryable:true});
+      if (response?.status===401 || response?.status===403) return json(502,{error:"Movidesk recusou as credenciais configuradas no servidor",source:"movidesk"});
+      return json(502,{error:"Falha na consulta Movidesk",source:"movidesk"});
+    }
+    let data;
+    try { data=await response.json(); } catch { return json(502,{error:"Movidesk retornou JSON inválido ou incompleto",source:"movidesk",retryable:true}); }
+    if (!Array.isArray(data)) return json(502,{error:"Resposta inesperada da API Movidesk",source:"movidesk"});
+    return new Response(JSON.stringify(data),{status:200,headers:JSON_HEADERS});
+  } catch (error) {
+    console.warn("[movidesk-proxy]",JSON.stringify({failure:error?.name==="TimeoutError"||error?.name==="AbortError"?"timeout":"upstream"}));
+    return json(502,{error:"Falha de comunicação com a API Movidesk"});
+  }
+}
+
 async function emailDeliveryControlProxy(request, env) {
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Método não permitido' });
   const authorization = request.headers.get('Authorization') || '';
@@ -806,6 +859,7 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
   if (pathname === "/api/audit-production-metrics") return auditProductionMetrics(request, env);
+  if (pathname === "/api/movidesk") return movideskReadProxy(request, env);
   if (pathname === "/api/voice-reconciliation") {
     if (new URL(request.url).searchParams.get("action") === "directory") return voiceReconciliationDirectory(request, env);
   }
