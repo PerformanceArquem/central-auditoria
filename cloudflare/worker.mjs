@@ -227,7 +227,7 @@ async function ticketManagerSync(request, env) {
     if (body !== null) h['Content-Type'] = 'application/json';
     if (prefer) h.Prefer = prefer;
     const serialized = body === null ? undefined : JSON.stringify(body);
-    if (serialized !== undefined && new TextEncoder().encode(serialized).length > (path.startsWith('tm_state') ? 1000000 : 250000)) return json(413, { error: 'Dados excedem o limite seguro de transferência; cache local preservado' });
+    if (serialized !== undefined && new TextEncoder().encode(serialized).length > (path.startsWith('tm_state') ? 1000000 : 250000)) throw Object.assign(new Error('Dados excedem o limite seguro de transferência; cache local preservado'), { status: 413 });
     const response = await fetch(config.url + '/rest/v1/' + path, { method, headers: h, body: serialized, signal: AbortSignal.timeout(25000) });
     const raw = await response.text();
     let data = null; try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
@@ -280,8 +280,8 @@ async function ticketManagerSync(request, env) {
     }
     return json(400, { error: 'Ação não reconhecida ou método incorreto' });
   } catch (error) {
-    console.warn('[ticket-manager]', JSON.stringify({ action, failure: error?.name || 'upstream' }));
-    return json(502, { error: 'Falha ao acessar os dados compartilhados' });
+    console.warn('[ticket-manager]', JSON.stringify({ action, failure: error?.name || 'upstream', status: error?.status || null }));
+    return json(error?.status === 413 ? 413 : 502, { error: error?.status === 413 ? error.message : 'Falha ao acessar os dados compartilhados' });
   }
 }
 
