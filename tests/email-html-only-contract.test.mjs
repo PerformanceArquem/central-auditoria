@@ -40,3 +40,39 @@ test('executive HTML includes late-adjustment summary and excludes document link
   assert.match(block,/Posição dos apontamentos/);
   assert.doesNotMatch(block,/Abrir PDF|Abrir Excel/);
 });
+
+test('automatic email dispatch is restricted to 09h Brasília and noon partial is disabled',()=>{
+  const dispatchStart=edge.indexOf('async function dispatch(payload');
+  const dispatchEnd=edge.indexOf('async function isAdmin',dispatchStart);
+  const dispatch=edge.slice(dispatchStart,dispatchEnd);
+  assert.match(dispatch,/localHour!==9/);
+  assert.match(dispatch,/09h00–09h59/);
+  const noonStart=edge.indexOf('async function dispatchNoonPartial()');
+  const noonEnd=edge.indexOf('async function handleRequest',noonStart);
+  const noon=edge.slice(noonStart,noonEnd);
+  assert.match(noon,/Envio parcial do meio-dia desativado/);
+  assert.match(noon,/return json\(\{ok:true,skipped:/);
+});
+
+test('executive packet carries only evidence-based ticket risks and action items',()=>{
+  const start=edge.indexOf('function reportPacket(');
+  const end=edge.indexOf('async function sendMail(',start);
+  const packet=edge.slice(start,end);
+  assert.match(packet,/mainTickets:/);
+  assert.match(packet,/riskMatrix:/);
+  assert.match(packet,/actionPlan:/);
+  assert.match(packet,/tickets\.metrics\?\.overdue/);
+  assert.match(packet,/tickets\.metrics\?\.stalled/);
+});
+
+test('HTML renderer displays tickets, risk matrix, recommendations and action plan',()=>{
+  const start=renderer.indexOf('function arquemEmailHtmlExecutivo_');
+  const end=renderer.indexOf('function arquemTesteEmailHtmlExecutivoSemEnvio',start);
+  const block=renderer.slice(start,end);
+  for(const section of ['Principais chamados em aberto','Matriz de riscos','Análise e recomendações','Plano de ação']){
+    assert.ok(block.includes(section),section+' section must be rendered');
+  }
+  assert.match(block,/mainTickets/);
+  assert.match(block,/riskMatrix/);
+  assert.match(block,/actionPlan/);
+});
