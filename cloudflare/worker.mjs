@@ -634,9 +634,9 @@ async function voiceReconciliationPending(request, env) {
   if (!["report","recording"].includes(action)) return json(400, { ok: false, error: "Ação de reconciliação inválida." });
   if (action === "recording") {
     const callId = String(params.get("callId") || "");
-    if (!/^[1-9]\\d{0,14}$/.test(callId)) return json(400, { ok: false, error: "Identificador de ligação inválido." });
+    if (!/^[1-9]\d{0,14}$/.test(callId)) return json(400, { ok: false, error: "Identificador de ligação inválido." });
   } else {
-    const date = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) &&
+    const date = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
       !Number.isNaN(Date.parse(value + "T12:00:00Z")) &&
       new Date(value + "T12:00:00Z").toISOString().slice(0,10) === value;
     const start = String(params.get("start") || ""), end = String(params.get("end") || "");
