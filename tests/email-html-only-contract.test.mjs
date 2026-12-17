@@ -86,3 +86,18 @@ test('Apps Script capabilities report section and timing support only after real
   assert.match(block,/validated\.postCloseAdjustmentsSupported===true/);
   assert.doesNotMatch(block,/sectionPermissionsSupported:true|postCloseAdjustmentsSupported:true/);
 });
+
+
+test('preview_audit may return a partial preview without the historical checkpoint, while real sends stay blocked',()=>{
+  const start=edge.indexOf('async function manualOfficial(');
+  const end=edge.indexOf('// Disparo avulso explicitamente autorizado',start);
+  const block=edge.slice(start,end);
+  assert.match(block,/let checkpoint:R/);
+  assert.match(block,/catch\(ex\)\s*\{\s*if\(!previewOnly\) throw ex/);
+  assert.match(block,/checkpoint=\{completed:false,last_error:err\(ex\)\}/);
+  assert.match(block,/const partial = !checkpoint\.completed \|\| !coverage\.ready/);
+  const gateStart=edge.indexOf('async function requireProductionReady()');
+  const gateEnd=edge.indexOf('async function source(',gateStart);
+  assert.match(edge.slice(gateStart,gateEnd),/const s = await state\(\)/);
+  assert.match(edge.slice(gateStart,gateEnd),/s\.completed !== true/);
+});
