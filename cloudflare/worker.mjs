@@ -356,6 +356,28 @@ async function auditDirectComparisons(request, env) {
   }
 }
 
+async function emailDeliveryControlProxy(request, env) {
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'Método não permitido' });
+  const authorization = request.headers.get('Authorization') || '';
+  if (!/^Bearer [A-Za-z0-9._-]{1,16000}$/.test(authorization)) return json(401, { ok: false, error: 'Sessão expirada. Entre novamente.' });
+  let config; try { config = publicConfig(env); } catch { return json(503, { ok: false, error: 'Supabase indisponível' }); }
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || body.action !== 'email_delivery_control') return json(400, { ok: false, error: 'Ação não permitida' });
+  try {
+    const upstream = await fetch(config.url + '/functions/v1/audit-email-dispatch', {
+      method: 'POST',
+      headers: { apikey: config.key, Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000)
+    });
+    const responseBody = await upstream.text();
+    return new Response(responseBody, { status: upstream.status, headers: { 'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    console.warn('[email-delivery-proxy]', JSON.stringify({ failure: error?.name || 'network' }));
+    return json(503, { ok: false, error: 'Serviço de controle de e-mails indisponível' });
+  }
+}
+
 async function routeApi(request, env, pathname) {
   if (pathname === "/api/ticket-manager") {
     const url = new URL(request.url);
@@ -366,6 +388,7 @@ async function routeApi(request, env, pathname) {
   }
 
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
+  if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "Método não permitido" });
