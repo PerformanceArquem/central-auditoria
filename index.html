@@ -870,6 +870,7 @@
 #tabs .nav-folder[open]>.nav-chevron,#tabs .nav-folder[open]>summary .nav-chevron{transform:rotate(180deg)}
 #tabs .nav-folder-items{display:flex;flex-direction:column;gap:3px;padding:1px 7px 8px 17px}
 #tabs .nav-folder-items>button{width:100%;font-size:12.5px;text-align:left;min-height:37px;padding:9px 10px;white-space:normal}
+#tabs .nav-folder-items>button .nav-label{display:inline-block;flex:1 1 auto;min-width:0;text-align:left;color:inherit;white-space:normal}
 #tabs .nav-folder:has(button.on)>summary{color:#2055ad}
 @media(max-width:900px){
   #tabs{display:flex;flex-direction:column;align-items:stretch;max-height:55vh;overflow-y:auto;overflow-x:hidden;gap:3px}
@@ -942,7 +943,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
             <summary><span class="nav-folder-icon" aria-hidden="true">◈</span><span>Monitoramento</span><span class="nav-chevron" aria-hidden="true">⌄</span></summary>
             <div class="nav-folder-items">
               <button data-t="mgmt">▦ &nbsp;Visão geral</button>
-              <button data-t="alerts" class="nav-alerts">🎫 &nbsp;Ticket Manager · Chamados e pendências <span id="navAlarmCount" class="nav-count" aria-label="Alertas críticos">0</span></button>
+              <button data-t="alerts" class="nav-alerts"><span class="nav-label">🎫 Ticket Manager · Chamados e pendências</span><span id="navAlarmCount" class="nav-count" aria-label="Alertas críticos">0</span></button>
               <button data-t="live">◉ &nbsp;Tempo real</button>
             </div>
           </details>
