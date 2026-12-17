@@ -194,11 +194,11 @@ test("previsões: sinaliza atualidade da origem separadamente da geração do sn
 
 test("interface: exibe atualidade da origem e exporta evidências de defasagem", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const inlineScripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1]);
+  const inlineScripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
   const appScript = inlineScripts.find(script => script.includes("function renderForecastAudit()"));
   assert.ok(appScript, "script principal da auditoria de previsões encontrado");
   assert.doesNotThrow(() => new Script(appScript), "script principal deve manter sintaxe JavaScript válida");
-  assert.match(html, /<th>Atualidade da origem<\\/th>/);
+  assert.match(html, /<th>Atualidade da origem<\/th>/);
   assert.match(appScript, /forecastSnapshotFreshnessSummary/);
   assert.match(appScript, /p\\.freshness==='defasado'\\?'Defasado'/);
   assert.match(appScript, /Última sincronização/);
