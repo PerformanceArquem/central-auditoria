@@ -939,14 +939,14 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
      ...(Number(ticketMetrics.withoutSla)>0?[{risk:'Chamados sem SLA informado',level:'Moderado',count:Number(ticketMetrics.withoutSla),basis:'Data de SLA ausente na fonte importada'}]:[])
    ],
    actionPlan:[
-     ...(Number(tickets.metrics?.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',priority:'Crítica',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.overdue)}]:[]),
-     ...(Number(tickets.metrics?.stalled)>0?[{action:'Validar andamento e próximo passo dos chamados sem ação há 7 dias ou mais',priority:'Alta',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.stalled)}]:[]),
-     ...(Number(tickets.metrics?.withoutSla)>0?[{action:'Completar ou validar a previsão de SLA dos chamados sem data informada',priority:'Moderada',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(tickets.metrics.withoutSla)}]:[])
+     ...(Number(ticketMetrics.overdue)>0?[{action:'Revisar e tratar os chamados com SLA vencido',priority:'Crítica',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(ticketMetrics.overdue)}]:[]),
+     ...(Number(ticketMetrics.stalled)>0?[{action:'Validar andamento e próximo passo dos chamados sem ação há 7 dias ou mais',priority:'Alta',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(ticketMetrics.stalled)}]:[]),
+     ...(Number(ticketMetrics.withoutSla)>0?[{action:'Completar ou validar a previsão de SLA dos chamados sem data informada',priority:'Moderada',owner:'A definir pela gestão',dueDate:'A definir pela gestão',count:Number(ticketMetrics.withoutSla)}]:[])
    ],
    recommendations:[
-     ...(Number(tickets.metrics?.overdue)>0?['Priorizar a regularização dos chamados com SLA vencido.']:[]),
-     ...(Number(tickets.metrics?.stalled)>0?['Cobrar atualização dos chamados sem movimentação recente e registrar o próximo passo.']:[]),
-     ...(Number(tickets.metrics?.withoutSla)>0?['Validar o preenchimento das datas de SLA para melhorar a rastreabilidade.']:[])
+     ...(Number(ticketMetrics.overdue)>0?['Priorizar a regularização dos chamados com SLA vencido.']:[]),
+     ...(Number(ticketMetrics.stalled)>0?['Cobrar atualização dos chamados sem movimentação recente e registrar o próximo passo.']:[]),
+     ...(Number(ticketMetrics.withoutSla)>0?['Validar o preenchimento das datas de SLA para melhorar a rastreabilidade.']:[])
    ],
    activities:reportSectionOn(rec,'activities')?(data.activities||[]):[],forecastVariances:forecastRows
  };
