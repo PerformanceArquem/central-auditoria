@@ -247,3 +247,62 @@ test("Excel executive dashboard applies v2 fills and font through mocked spreads
   assert.ok(calls.some((x) => x[0] === "A9:H9" && x[1] === "setBackground" && x[2] === "#17365D"));
 });
 
+
+
+test("V3 HTML-only renderer presents executive sections using only supplied data", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const html = runtime.arquemEmailHtmlExecutivoV3_({
+    schema: "arquem-mail-v1",
+    title: "Painel <Executivo>",
+    from: "2026-12-01",
+    to: "2026-12-07",
+    metrics: { minutes: 480, appointments: 8, tickets: 5 },
+    comparison: { summary: "Volume estável", value: "sem variação calculada" },
+    queueMetrics: [
+      { queue: "Suporte", opened: 4, closed: 3, pending: 1, risk: 1 },
+      { queue: "Produção", opened: 2, closed: 2, pending: 0, risk: 0 }
+    ],
+    riskMatrix: [{ risk: "Previsão vencida", level: "Alto", action: "Revisão pela gestão" }],
+    tickets: [{ id: "T-100", sector: "Suporte", status: "Em andamento", owner: "Equipe A" }],
+    analysis: { summary: "Há uma pendência prioritária.", findings: "Previsão vencida identificada." },
+    recommendations: ["Revisar a fila prioritária"],
+    actionPlan: [{ action: "Revisar chamado", owner: "Gestão", dueDate: "2026-12-09", status: "Pendente" }]
+  });
+
+  assert.match(html, /PAINEL EXECUTIVO V3/);
+  assert.match(html, /Painel &lt;Executivo&gt;/);
+  assert.match(html, /EVOLUÇÃO DO PERÍODO/);
+  assert.match(html, /DESEMPENHO POR FILA/);
+  assert.match(html, /MATRIZ DE RISCOS/);
+  assert.match(html, /CHAMADOS QUE EXIGEM ATENÇÃO/);
+  assert.match(html, /ANÁLISE GERENCIAL/);
+  assert.match(html, /RECOMENDAÇÕES/);
+  assert.match(html, /PLANO DE AÇÃO/);
+  assert.match(html, /Revisão pela gestão/);
+  assert.match(html, /T-100/);
+  assert.doesNotMatch(html, /Abrir PDF|Abrir Excel|\.pdf|\.xlsx/i);
+  assert.doesNotMatch(html, /undefined|null/);
+});
+
+test("V3 HTML-only renderer omits unavailable sections instead of inventing metrics", () => {
+  const runtime = {};
+  vm.createContext(runtime);
+  vm.runInContext(bridgeSource, runtime, { filename: "arquem-relatorios-template-v2.gs" });
+  vm.runInContext(rendererSource, runtime, { filename: "arquem-relatorios-anexos.gs" });
+
+  const html = runtime.arquemEmailHtmlExecutivoV3_({
+    title: "Relatório sem detalhamento",
+    from: "2026-12-01",
+    to: "2026-12-01",
+    metrics: { minutes: 60, appointments: 1, tickets: 1 }
+  });
+
+  assert.match(html, /HORAS APONTADAS/);
+  assert.match(html, /RESUMO DO PERÍODO/);
+  assert.doesNotMatch(html, /DESEMPENHO POR FILA|MATRIZ DE RISCOS|PLANO DE AÇÃO/);
+  assert.doesNotMatch(html, /Abrir PDF|Abrir Excel/);
+});
