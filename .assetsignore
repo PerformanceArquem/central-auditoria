@@ -1,0 +1,18 @@
+# Keep the repository's web application assets, never publish server-side source.
+.api/
+api/
+cloudflare/
+server/
+lib/
+supabase/
+tests/
+docs/
+.github/
+.gitignore
+.assetsignore
+wrangler*
+package*.json
+README*
+*.md
+.env*
+.dev.vars*
