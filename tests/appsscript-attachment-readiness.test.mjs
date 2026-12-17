@@ -26,8 +26,8 @@ test('official Apps Script capability is HTML-only and authenticated',()=>{
   assert.deepEqual([...allowed.formats],['html']);
   assert.equal(allowed.attachments,false);
   assert.equal(allowed.executiveHtmlReady,true);
-  assert.equal(allowed.sectionPermissionsSupported,true);
-  assert.equal(allowed.postCloseAdjustmentsSupported,true);
+  assert.equal(allowed.sectionPermissionsSupported,false);
+  assert.equal(allowed.postCloseAdjustmentsSupported,false);
   assert.equal(sent.length,0);
 });
 
