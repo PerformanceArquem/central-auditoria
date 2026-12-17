@@ -1,18 +1,36 @@
-# Keep the repository's web application assets, never publish server-side source.
-.api/
+# Static assets only. The repository root is used as the asset directory,
+# so every server-side, operational, CI and deployment area must stay private.
+.github/
+.git/
 api/
+alert-center/
+apps-script/
+audit-direct-report-preview
 cloudflare/
-server/
+config/
+docs/
 lib/
+ops/
+scripts/
+server/
 supabase/
 tests/
-docs/
-.github/
+node_modules/
+
+# Repository and deployment metadata are not browser assets.
+AGENTS.md
+README*
 .gitignore
 .assetsignore
 wrangler*
+vercel.json
 package*.json
-README*
 *.md
+*.sql
+*.toml
+*.yaml
+*.yml
+*.sh
+*.ps1
 .env*
 .dev.vars*
