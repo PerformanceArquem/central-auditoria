@@ -1,5 +1,6 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { publicConfig, routeApi } from "../cloudflare/worker.mjs";
 
 const env = {
@@ -115,4 +116,16 @@ test("rota ainda não portada não cai nos assets", async () => {
 
 test("valida formato de URL e chave pública", () => {
   assert.throws(() => publicConfig({ SUPABASE_URL: "http://evil.test", SUPABASE_ANON_KEY: "secret" }));
+});
+
+
+test("manifesto de assets exclui fontes e operações de backend", () => {
+  const ignore = readFileSync(new URL("../.assetsignore", import.meta.url), "utf8");
+  for (const path of [
+    ".github/", "api/", "alert-center/", "apps-script/", "cloudflare/",
+    "config/", "docs/", "lib/", "ops/", "scripts/", "server/",
+    "supabase/", "tests/", "*.sql", ".env*"
+  ]) {
+    assert.ok(ignore.split(/\\r?\\n/).includes(path), `padrão ausente em .assetsignore: ${path}`);
+  }
 });
