@@ -79,7 +79,7 @@ test('deleted tickets are excluded for boolean and string deletion flags', () =>
   assert.match(source, /const isDeletedTicket=\(value:unknown\)=>value===true\|\|norm\(value\)==='true';/);
   assert.match(source, /isDeletedTicket\(t\.isDeleted\)/);
   const isDeletedTicket = value => value === true || String(value ?? '').normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase() === 'true';
+    .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'true';
   for (const value of [true, 'true', ' TRUE ', 'True']) assert.equal(isDeletedTicket(value), true);
   for (const value of [false, 'false', null, undefined, '', 1, 'deleted']) assert.equal(isDeletedTicket(value), false);
 });
