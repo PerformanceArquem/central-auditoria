@@ -39,3 +39,24 @@ test('HTML-only policy does not bypass the delivery pause guard', () => {
   const sender = between('async function sendMail(', 'async function isAdmin(');
   assert.ok(sender.indexOf('assertEmailDeliveryEnabled(db)') < sender.indexOf('const res = await fetch(endpoint'));
 });
+
+test('executive HTML includes ticket risk matrix, priority list, recommendations and action plan', () => {
+  assert.match(source, /function ticketExecutiveHtml\(tickets:R\)/);
+  assert.match(source, /Matriz de riscos/);
+  assert.match(source, /Principais chamados para acompanhamento/);
+  assert.match(source, /Análise e recomendações/);
+  assert.match(source, /Plano de ação/);
+  assert.match(source, /A definir pela gestão/);
+  assert.match(source, /slaPaused:paused/);
+});
+
+test('all report rendering paths pass the real ticket snapshot into the executive section', () => {
+  const calls = [...source.matchAll(/reportEmailHtml\(/g)].map(m => m.index);
+  assert.ok(calls.length >= 8);
+  const rendered = calls.slice(1).map(index => {
+    const end = source.indexOf(');', index);
+    return source.slice(index, end < 0 ? index + 600 : end + 2);
+  });
+  assert.ok(rendered.every(call => /,tickets\)|,alerts\)/.test(call)),
+    'every report rendering call must pass its current ticket snapshot');
+});
