@@ -70,6 +70,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 const err = (x: unknown) => x instanceof Error ? x.message : String(x);
 const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const isDeletedTicket=(value:unknown)=>value===true||norm(value)==='true';
 const safe = (v: unknown) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, 140);
 const dateBR = (d = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-US', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(d);
@@ -344,7 +345,7 @@ async function ticketSource() {
 }
 type TicketAlert = {
   id:string;subject:string;status:string;owner:string;sector:string;
-  sla:string|null;lastAction:string|null;ageDays:number;url:string;
+  sla:string|null;lastAction:string|null;ageDays:number;url:string;slaPaused:boolean;
 };
 function ticketAlerts(rec:R,records:R[]) {
   const scope=String(rec.scope||'sector');
@@ -368,7 +369,7 @@ function ticketAlerts(rec:R,records:R[]) {
   for (const r of records) {
     const t=(r.payload&&typeof r.payload==='object'?r.payload:{}) as R;
     const status=String(t.status||'Não informado');
-    if(closedStatuses.has(norm(status))||r.closed_at_source||t.canceledIn||t.closedIn||t.isDeleted===true)continue;
+    if(closedStatuses.has(norm(status))||r.closed_at_source||t.canceledIn||t.closedIn||isDeletedTicket(t.isDeleted))continue;
     const ownerData=(t.owner && typeof t.owner==='object')?t.owner as R:{} as R;
     const owner=String(ownerData.businessName||ownerData.name||'Sem responsável');
     const sector=String(t.ownerTeam||'Sem setor');
@@ -387,11 +388,11 @@ function ticketAlerts(rec:R,records:R[]) {
     const lastRaw=String(t.lastActionDate||t.createdDate||r.created_at_source||'');
     const lastDate=/^\d{4}-\d{2}-\d{2}/.test(lastRaw)?lastRaw.slice(0,10):null;
     const ageDays=lastDate?Math.max(0,Math.floor((todayMs-Date.parse(lastDate+'T12:00:00Z'))/86400000)):0;
+    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     const alert:TicketAlert={id,subject:safe(t.subject)||'Sem assunto',
-      owner,sector,status,sla,lastAction:lastDate,ageDays,
+      owner,sector,status,sla,lastAction:lastDate,ageDays,slaPaused:paused,
       url:'https://arquem.movidesk.com/Ticket/Edit/'+id};
     active.push(alert);
-    const paused=t.slaSolutionDateIsPaused===true||String(t.slaSolutionDateIsPaused).toLowerCase()==='true';
     if(sla&&!paused&&sla<now)overdue.push(alert);
     if(!sla)withoutSla++;
     // Ausência de ação há >= 7 dias, não equivale necessariamente a falta de trabalho.
@@ -463,6 +464,56 @@ function ticketAlerts(rec:R,records:R[]) {
     preview:{overdue:overdue.slice(0,5).map(a=>({id:a.id,subject:a.subject,owner:a.owner,sector:a.sector,sla:a.sla,url:a.url})),
       stalled:stalled.slice(0,5).map(a=>({id:a.id,subject:a.subject,owner:a.owner,sector:a.sector,days:a.ageDays,url:a.url}))}
   };
+}
+
+
+function ticketExecutiveHtml(tickets:R):string {
+ const metrics=(tickets.metrics&&typeof tickets.metrics==='object'?tickets.metrics:{}) as R;
+ const rows=(Array.isArray(tickets.activeTickets)?tickets.activeTickets:[]) as TicketAlert[];
+ const today=dateBR();
+ const isOverdue=(t:TicketAlert)=>!!t.sla&&!t.slaPaused&&t.sla<today;
+ const isStalled=(t:TicketAlert)=>t.ageDays>=7;
+ const prioritized=[...rows].sort((a,b)=>{
+   const score=(t:TicketAlert)=>isOverdue(t)?3:isStalled(t)?2:!t.sla?1:0;
+   return score(b)-score(a)||(b.ageDays-a.ageDays)||String(a.id).localeCompare(String(b.id));
+ }).slice(0,10);
+ const count=(v:unknown)=>Math.max(0,Number(v)||0);
+ const open=count(metrics.open),overdue=count(metrics.overdue),stalled=count(metrics.stalled),withoutSla=count(metrics.withoutSla);
+ const card=(label:string,value:number,detail:string)=>'<td width="25%" valign="top" style="padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5fb;border:1px solid #dce6f2;border-radius:8px"><tr><td style="padding:11px"><div style="font-size:11px;color:#64748b">'+emailEsc(label)+'</div><div style="font-size:22px;font-weight:700;color:#102b51;margin:4px 0">'+value+'</div><div style="font-size:10px;color:#718096">'+emailEsc(detail)+'</div></td></tr></table></td>';
+ const risk=(label:string,value:number,level:string,detail:string)=>'<tr><td style="padding:9px;border-bottom:1px solid #e5ebf3;font-size:12px">'+emailEsc(label)+'</td><td style="padding:9px;border-bottom:1px solid #e5ebf3;text-align:center;font-weight:700">'+value+'</td><td style="padding:9px;border-bottom:1px solid #e5ebf3;font-size:12px">'+emailEsc(level)+'</td><td style="padding:9px;border-bottom:1px solid #e5ebf3;font-size:11px;color:#64748b">'+emailEsc(detail)+'</td></tr>';
+ const ticketRows=prioritized.map(t=>{
+   const riskLabel=isOverdue(t)?'SLA vencido':isStalled(t)?'Sem ação 7+ dias':!t.sla?'Sem SLA':'Acompanhar';
+   return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px"><a href="'+emailEsc(t.url)+'" style="color:#1c5dcc;font-weight:700">#'+emailEsc(t.id)+'</a></td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+emailEsc(t.subject)+'</td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:11px">'+emailEsc(t.owner)+'</td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:11px">'+emailEsc(t.status)+'</td><td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:11px">'+emailEsc(riskLabel)+'</td></tr>';
+ }).join('');
+ const recommendations:string[]=[];
+ if(overdue)recommendations.push('Priorizar os chamados com SLA vencido e registrar responsável e previsão de regularização.');
+ if(stalled)recommendations.push('Solicitar atualização dos chamados sem ação registrada há 7 dias ou mais e documentar o próximo andamento.');
+ if(withoutSla)recommendations.push('Revisar os chamados sem data de SLA e regularizar a previsão conforme a regra operacional.');
+ if(!recommendations.length)recommendations.push('Manter o acompanhamento periódico e revisar alterações de status e SLA.');
+ const actions=[
+   ...(overdue?[{finding:'SLA vencido',action:'Validar causa do atraso, definir prioridade e registrar nova previsão.',count:overdue}]:[]),
+   ...(stalled?[{finding:'Sem ação registrada há 7+ dias',action:'Cobrar atualização do responsável e registrar próximo passo.',count:stalled}]:[]),
+   ...(withoutSla?[{finding:'Sem data de SLA',action:'Avaliar e cadastrar previsão válida no chamado.',count:withoutSla}]:[])
+ ];
+ if(!actions.length)actions.push({finding:'Monitoramento preventivo',action:'Manter revisão periódica da fila e da qualidade dos registros.',count:open});
+ return '<section style="margin-top:28px;border-top:2px solid #dce6f4;padding-top:18px">'+
+ '<h2 style="font-size:19px;color:#102c4f;margin:0 0 10px">Resumo executivo de riscos dos chamados</h2>'+
+ '<p style="font-size:11px;color:#64748b">Fotografia atual dos chamados abertos no escopo do destinatário; não representa somente o período de apontamentos. As categorias podem se sobrepor e não devem ser somadas.</p>'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
+ card('Em aberto',open,'base atual')+card('SLA vencido',overdue,'SLA não pausado')+card('Sem ação 7+ dias',stalled,'última ação registrada')+card('Sem SLA',withoutSla,'data não informada')+
+ '</tr></table>'+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Matriz de riscos</h3>'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e9f2;border-collapse:collapse"><tr style="background:#f1f5fb"><th align="left" style="padding:9px;font-size:11px">Critério</th><th style="padding:9px;font-size:11px">Qtde.</th><th align="left" style="padding:9px;font-size:11px">Nível</th><th align="left" style="padding:9px;font-size:11px">Leitura</th></tr>'+
+ risk('SLA vencido',overdue,'Alto','Prazo de solução vencido, excluindo SLA pausado.')+
+ risk('Sem ação há 7+ dias',stalled,'Atenção','Necessita validação humana; ausência de registro não prova ausência de trabalho.')+
+ risk('Sem data de SLA',withoutSla,'Atenção','Previsão não cadastrada no snapshot atual.')+'</table>'+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Principais chamados para acompanhamento</h3>'+
+ (ticketRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e9f2"><tr style="background:#f1f5fb"><th align="left" style="padding:8px;font-size:10px">ID</th><th align="left" style="padding:8px;font-size:10px">Assunto</th><th align="left" style="padding:8px;font-size:10px">Responsável</th><th align="left" style="padding:8px;font-size:10px">Status</th><th align="left" style="padding:8px;font-size:10px">Risco</th></tr>'+ticketRows+'</table>':'<p style="font-size:12px;color:#64748b">Nenhum chamado aberto encontrado no escopo.</p>')+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Análise e recomendações</h3><ul style="padding-left:20px;font-size:12px;line-height:1.7;color:#334155">'+recommendations.map(x=>'<li>'+emailEsc(x)+'</li>').join('')+'</ul>'+
+ '<h3 style="font-size:15px;color:#17345d;margin:20px 0 8px">Plano de ação</h3>'+
+ '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e9f2"><tr style="background:#f1f5fb"><th align="left" style="padding:8px;font-size:10px">Achado</th><th align="left" style="padding:8px;font-size:10px">Ação recomendada</th><th align="left" style="padding:8px;font-size:10px">Responsável</th><th align="left" style="padding:8px;font-size:10px">Prazo</th></tr>'+
+ actions.map(a=>'<tr><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">'+emailEsc(a.finding)+' ('+a.count+')</td><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">'+emailEsc(a.action)+'</td><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">Gestão responsável</td><td style="padding:9px;border-top:1px solid #e8edf5;font-size:11px">A definir pela gestão</td></tr>').join('')+'</table>'+
+ '<p style="font-size:10px;color:#718096;margin-top:12px">Critérios baseados nos registros disponíveis no snapshot. Responsáveis e prazos não são presumidos; devem ser definidos pela gestão.</p></section>';
 }
 
 function directionOverviewCache() {
@@ -641,7 +692,7 @@ function workdays(from: string, to: string, ignored: Set<string>) {
 
 const emailEsc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));
 const displayDate=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):d;
-function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;exportData?:R;metrics:{appointments:number;tickets:number;minutes:number;days:number;people?:number;referenceTargetMinutes?:number;referenceMinimumMinutes?:number;targetGapMinutes?:number;minimumGapMinutes?:number}},from:string,to:string,kind:ReportKind,partial:boolean,manual:boolean,alertsHtml='',detailsHtml='',executiveHtml='',forecastHtml=''){
+function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;exportData?:R;metrics:{appointments:number;tickets:number;minutes:number;days:number;people?:number;referenceTargetMinutes?:number;referenceMinimumMinutes?:number;targetGapMinutes?:number;minimumGapMinutes?:number}},from:string,to:string,kind:ReportKind,partial:boolean,manual:boolean,alertsHtml='',detailsHtml='',executiveHtml='',forecastHtml='',ticketData?:R){
  const m=report.metrics;
  const targetPerDay=Number(rec.daily_target_minutes??480);
  const minPercent=Number(rec.minimum_percent??80);
@@ -696,7 +747,7 @@ function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;expor
  (report.teamJourneyHtml?'':'<div style="font-size:15px;color:#18385e;font-weight:700;margin:24px 0 12px">'+
    esc(rec.collaborator_name?'Destaques dos apontamentos':'Resumo por colaborador')+'</div>'+
    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5edf7;border-radius:8px;overflow:hidden">'+lines+'</table>')+
- detailsHtml+alertsHtml+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
+ detailsHtml+alertsHtml+(ticketData?ticketExecutiveHtml(ticketData):'')+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
  '<p style="font-size:11px;line-height:1.6;color:#64748b;margin:22px 0">Fonte: API Movidesk / Central de Auditoria. Registros importados; não substitui o ponto eletrônico e não comprova produtividade ou presença.</p>'+
  '</td></tr><tr><td style="background:#f4f7fb;border-top:1px solid #dce5f0;padding:20px 26px;color:#718096;font-size:11px">'+
  'ARQUEM SISTEMAS &nbsp;|&nbsp; Central de Auditoria &nbsp;|&nbsp; Mensagem automática, não responda</td></tr>'+
@@ -1077,39 +1128,9 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   let cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  // Anexos opcionais apenas para os cinco destinatários individuais definidos acima.
-  const attachmentlessRecipient = ATTACHMENTLESS_RECIPIENT_EMAILS.has(norm(email));
-  if(cleanReportData && !attachmentlessRecipient && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios para este destinatário; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData && !attachmentlessRecipient;
+  // Política HTML-only: nenhum relatório oficial gera ou anexa PDF/XLSX.
+  // O pacote continua sendo usado internamente para enriquecer o HTML, mas não é enviado ao Apps Script.
   const endpoint=validUrl();
-  if(withAttachments) {
-    // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
-    const cap=await fetch(endpoint,{
-      method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-      signal:AbortSignal.timeout(12000)
-    });
-    if(!cap.ok)throw new Error('Verificação de anexos indisponível (HTTP '+cap.status+')');
-    const capabilities=await cap.json().catch(()=>null) as R|null;
-    if(cleanReportData?.comparisons&&capabilities?.comparisonVersion!==COMPARISON_POLICY)
-      throw new Error('Comparativos ainda não homologados no PDF e Excel; envio suspenso.');
-    if(capabilities?.sucesso!==true || !Array.isArray(capabilities.formats) ||
-       !capabilities.formats.includes('pdf') || !capabilities.formats.includes('xlsx') ||
-       capabilities.paperTemplateConfigured!==true)
-      throw new Error('PDF/XLSX ainda não validados no Apps Script com papel timbrado');
-    if(cleanReportData?.zenviaVoice&&(capabilities.zenviaVoiceReady!==true||capabilities.zenviaVoiceVersion!=='arquem-voice-chat-v1'))
-      throw new Error('Voz e Chat ainda não homologados nos anexos; envio suspenso');
-    const sections=cleanReportData?.reportSections as R|undefined;
-    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
-      throw new Error('Gerador ainda não homologado para observações de ajustes posteriores ao fechamento');
-    const customSections=sections && typeof sections==='object' &&
-      ['daily_detail','customers','activities'].some(k=>sections[k]===false);
-    // Do not send restricted data through a legacy attachment generator.
-    if(customSections && capabilities.sectionPermissionsSupported!==true)
-      throw new Error('Envio bloqueado: Apps Script instalado não confirma suporte às seções personalizadas. Atualize e homologue os anexos.');
-  }
   await assertEmailDeliveryEnabled(db);
   if(previewOnly)return {subject:cleanSubject,html:cleanHtml,text:cleanText};
   // The dispatch reservation already exists. Preview/test probes never create tracking rows.
@@ -1121,18 +1142,13 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
-      texto: cleanText, html: cleanHtml, ...(cc.length?{cc}:{}),
-      ...(withAttachments?{reportData:cleanReportData}:{}) }),
+      texto: cleanText, html: cleanHtml, ...(cc.length?{cc}:{}) }),
     signal: AbortSignal.timeout(60000)
   });
   if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
-  // Caso o provedor aceite a mensagem mas não retorne anexos, registrar a
-  // divergência para auditoria. Não tentar reenviar automaticamente.
-  if(withAttachments && Number(result.anexos)!==2)
-    throw new Error('Entrega de PDF/XLSX não confirmada pelo Apps Script. Verificar Gmail antes de qualquer reenvio.');
   if(acknowledgement)await markReceiptDelivered(db,acknowledgement.dispatchKey)
     .catch(()=>console.error('Aceite do e-mail recebido; registro da confirmação de leitura precisa de conferência.'));
 }
@@ -1385,8 +1401,22 @@ async function manualOfficial(payload: R) {
   }
   // Teste manual autorizado: nao depende da conclusao da conciliacao historica/recente.
   // Chave exclusiva por tentativa para permitir repetir testes no mesmo periodo.
-  const checkpoint = await state();
-  const coverage = await recentCoverage(from,to);
+  let checkpoint:R;
+  try { checkpoint=await state(); }
+  catch(ex) {
+    // A prévia pode ser exibida como parcial quando o checkpoint histórico não existe.
+    // O caminho de envio continua bloqueado pela exigência original de state().
+    if(!previewOnly) throw ex;
+    checkpoint={completed:false,last_error:err(ex)};
+  }
+  let coverage:R;
+  try { coverage=await recentCoverage(from,to); }
+  catch(ex) {
+    // A prévia também deve sobreviver à ausência do checkpoint de conciliação recente.
+    // O envio manual permanece bloqueado: somente previewOnly pode degradar para parcial.
+    if(!previewOnly) throw ex;
+    coverage={ready:false,covered:false,fresh:false,lastError:err(ex)};
+  }
   const key = `manual-test:${id}:${kind}:${from}:${to}:${crypto.randomUUID()}`;
   const [appts,clients] = await Promise.all([source(from,to),clientSource()]);
   // Piloto manual autorizado: admin JWT + endereco fixo + confirmacao de UI.
@@ -1400,11 +1430,13 @@ async function manualOfficial(payload: R) {
   const partial = !checkpoint.completed || !coverage.ready;
   const empty = !report.metrics.appointments;
   // Prévia de auditoria não cria disparos, não acessa o Gmail e não muda agendamentos.
-  if (previewOnly) return json({ok:true,preview:true,release:RELEASE_ID,
+  if (previewOnly) return json({ok:true,preview:true,sent:false,format:'html',release:RELEASE_ID,
     recipient:target,kind,from,to,partial,empty,
     reportSections:reportSectionFlags(rec),
     metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
     directionOverview:overview.metrics,forecastPreview:forecast.rows,
+    html:reportEmailHtml(rec,report,from,to,kind,partial,false,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets),
+    text:report.text+overview.text+quality.text+'\\n\\n'+tickets.text+forecast.text,
     // Até cinco exemplos por categoria para conferência sem expor todos os dados.
     ticketPreview:tickets.preview
   });
@@ -1420,7 +1452,7 @@ async function manualOfficial(payload: R) {
   });
   if (!inserted?.length) return json({ ok: true, skipped: 'Relatorio ja reservado para envio' });
   try {
-    await sendMail(String(rec.email),subject,body,reportEmailHtml(rec,report,from,to,kind,partial,true,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html),
+    await sendMail(String(rec.email),subject,body,reportEmailHtml(rec,report,from,to,kind,partial,true,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets),
       reportPacket(rec,report,tickets,from,to,kind,partial,checkpoint.completed!==true,clients,forecast.rows),false,receiptContext(key,rec,from,to));
     await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`,{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
@@ -1468,7 +1500,7 @@ async function dispatchWeeklyPreliminary() {
         '02/11: FINADOS (FERIADO). DIAS ÚTEIS: 03, 04, 05 E 06/11.\n'+
         'HORAS E DIFERENÇAS PARA METAS PODEM MUDAR APÓS A CONCILIAÇÃO.\n'+
         'NÃO USAR ESTE DOCUMENTO PARA AVALIAÇÃO DEFINITIVA DE JORNADA OU PRODUTIVIDADE.\n\n';
-      const html=reportEmailHtml(r,report,from,to,'weekly',true,true,alerts.html,report.detailsHtml+quality.html,overview.html);
+      const html=reportEmailHtml(r,report,from,to,'weekly',true,true,alerts.html,report.detailsHtml+quality.html,overview.html,'',alerts);
       const inserted=await db('audit_email_sector_dispatches?on_conflict=dispatch_key',{
         method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},
         body:JSON.stringify({dispatch_key:key,recipient_id:id,report_kind:'weekly',
@@ -1477,7 +1509,7 @@ async function dispatchWeeklyPreliminary() {
       if(!inserted?.length){results.push({recipientId:id,status:'skipped',reason:'Outra execução reservou o envio'});continue;}
       try{
         await sendMail(String(r.email),subject,disclaimer+report.text+overview.text+quality.text+'\n\n'+alerts.text,html,
-          reportPacket(r,report,alerts,from,to,'weekly',true,true,clients),false,receiptContext(key,r,from,to));
+          reportPacket(r,report,alerts,from,to,'weekly',true,true,clients),false);
         await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
           method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
         });
@@ -1665,7 +1697,7 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
    if(!inserted?.length){results.push({recipient:'Keila',kind:task.kind,skipped:'Reserva já existente'});continue;}
    try{
     await sendMail(String(rec.email),reportSubject(rec,task.kind,task.from,task.to,{sector:'Produção',detail:'Rastreabilidade · '+REPORT_LABEL[task.kind]}),
-      content.text,content.html,{...content.packet,recipientId:rec.id} as R,false,receiptContext(key,rec,task.from,task.to));
+      content.text,content.html,{...content.packet,recipientId:rec.id} as R,false);
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
      method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -1728,8 +1760,8 @@ async function dispatchPreliminary(t:ScheduledReport,hol:Set<string>,clientsAndT
     const notice='RELATORIO PRELIMINAR - CONCILIACAO MOVIDESK EM ANDAMENTO. Os totais ainda podem mudar. Este documento NAO substitui o fechamento oficial.\\n\\n';
     await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{prefix:'[PRELIMINAR - DADOS PARCIAIS]'}),
       notice+report.text+overview.text+quality.text+'\\n\\n'+alerts.text,
-      reportEmailHtml(t.r,report,t.from,t.to,t.kind,true,true,alerts.html,report.detailsHtml+quality.html,overview.html),
-      reportPacket(t.r,report,alerts,t.from,t.to,t.kind,true,true,clients,[],quality),false,receiptContext(key,t.r,t.from,t.to));
+      reportEmailHtml(t.r,report,t.from,t.to,t.kind,true,true,alerts.html,report.detailsHtml+quality.html,overview.html,'',alerts),
+      reportPacket(t.r,report,alerts,t.from,t.to,t.kind,true,true,clients,[],quality),false);
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -1789,7 +1821,7 @@ async function prepareReports() {
     const subject=reportSubject(t.r,t.kind,t.from,t.to);
     const bodyText=report.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text;
     const bodyHtml=reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,
-      tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html);
+      tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets);
     // O cache expira antes do dia seguinte. A rotina de envio valida a cobertura novamente.
     const expires=new Date(Date.now()+90*60000).toISOString();
     await db('audit_email_prepared_reports?on_conflict=dispatch_key',{
@@ -1888,7 +1920,7 @@ async function dispatch(payload:R = {}) {
         handled++;
         try{
           await sendMail(String(t.r.email),String(prepared.subject),String(prepared.body_text),
-            String(prepared.body_html),{...(prepared.report_data as R),recipientId:t.r.id,reportKind:t.kind},false,receiptContext(key,t.r,t.from,t.to));
+            String(prepared.body_html),{...(prepared.report_data as R),recipientId:t.r.id,reportKind:t.kind},false);
           await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
             method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),
               provider_id:'gmail-apps-script'})
@@ -1938,8 +1970,8 @@ async function dispatch(payload:R = {}) {
       try {
         const label = t.includeDecember?'Anual e fechamento de dezembro':REPORT_LABEL[t.kind];
         await sendMail(String(t.r.email),reportSubject(t.r,t.kind,t.from,t.to,{detail:label}), report.text+annual.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
-          reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html),
-          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false,receiptContext(key,t.r,t.from,t.to));
+          reportEmailHtml(t.r,report,t.from,t.to,t.kind,false,false,tickets.html,report.detailsHtml+quality.html,annual.html+overview.html,forecast.html,tickets),
+          reportPacket(t.r,report,tickets,t.from,t.to,t.kind,false,false,clients,forecast.rows,quality),false);
         await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}`, {
           method: 'PATCH', body: JSON.stringify({ status: 'sent', sent_at: new Date().toISOString(), provider_id: 'gmail-apps-script' }) });
         results.push({ recipientId: id, kind: t.kind, status: 'sent', ...report.metrics });
@@ -1997,7 +2029,7 @@ async function directorPreview(payload:R):Promise<Response>{
  const tickets=ticketAlerts(rec,await ticketSource());
  const forecast=await optionalForecast(rec);
  const html=reportEmailHtml(rec,report,start,end,'weekly',false,false,tickets.html,
-   report.detailsHtml,'',forecast.html);
+   report.detailsHtml,'',forecast.html,tickets);
  const covered=await recentCoverage(start,end).catch(()=>({ready:false}));
  return json({
   ok:true,preview:true,start,end,generatedAt:new Date().toISOString(),partial:covered.ready!==true,
@@ -2540,7 +2572,7 @@ async function dispatchNoonPartial() {
    results.push({report:spec.code,status:'skipped',reason:'Reserva existente'});continue;
   }
   try{
-    await sendMail(String(rec.email),subject,textBody,html,packet,false,receiptContext(key,rec,today,today));
+    await sendMail(String(rec.email),subject,textBody,html,packet,false);
     await db('audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key),{
       method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script'})
     });
@@ -2570,7 +2602,7 @@ async function comparisonPreview(payload:R){
  const [comparisons,appts,hol,tickets,clients]=await Promise.all([comparisonData(rec,from,to),source(from,to,100000),holidays(),ticketSource(),clientSource()]);
  const report=buildReport(rec,appts,from,to,'weekly',hol,false,clients),alerts=ticketAlerts(rec,tickets);
  const section=renderComparisons(comparisons);
- const html=appendReportSection(reportEmailHtml(rec,report,from,to,'weekly',false,false,alerts.html,report.detailsHtml,'',''),section.html);
+ const html=appendReportSection(reportEmailHtml(rec,report,from,to,'weekly',false,false,alerts.html,report.detailsHtml,'','',alerts),section.html);
  const packet={...reportPacket(rec,report,alerts,from,to,'weekly',false,false,clients),comparisons};
  let files=[];
  if(payload.createFiles===true){
@@ -2599,7 +2631,7 @@ async function failedReportAction(payload:R) {
  const forecast=await optionalForecast(rec);
  const subject=reportSubject(rec,kind,from,to,{detail:REPORT_LABEL[kind]});
  const textBody=report.text+overview.text+quality.text+'\n\n'+alerts.text+forecast.text;
- const html=reportEmailHtml(rec,report,from,to,kind,false,false,alerts.html,report.detailsHtml+quality.html,overview.html,forecast.html);
+ const html=reportEmailHtml(rec,report,from,to,kind,false,false,alerts.html,report.detailsHtml+quality.html,overview.html,forecast.html,alerts);
  const packet=reportPacket(rec,report,alerts,from,to,kind,false,false,clients,forecast.rows,quality);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({policy:RETRY_POLICY,row,rec,subject,textBody,html,packet})));
  const reviewToken=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
@@ -2614,7 +2646,7 @@ async function failedReportAction(payload:R) {
  const claimed=await db(path+'&status=eq.failed&sent_at=is.null&error_message=eq.'+encodeURIComponent(String(row.error_message)),{
   method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'processing',last_attempt_at:new Date().toISOString(),attempt_count:Number(row.attempt_count||1)+1,error_message:'Reenvio administrativo em andamento; conferir provedor antes de repetir.'})});
  if(claimed.length!==1)return json({ok:false,error:'Registro já reservado por outra execução.'},409);
- try{await sendMail(String(rec.email),subject,textBody,html,packet,false,receiptContext(key,rec,from,to));}
+ try{await sendMail(String(rec.email),subject,textBody,html,packet,false);}
  catch(ex){
   await db(path+'&status=eq.processing',{method:'PATCH',body:JSON.stringify({status:'failed',error_message:err(ex).slice(0,300)})}).catch(()=>{});
   throw ex;

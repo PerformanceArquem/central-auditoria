@@ -1,0 +1,25 @@
+name: Validate HTML-only executive reports
+on:
+  push:
+    branches:
+      - homologacao/html-only-report-preview-main
+    paths:
+      - 'supabase/functions/audit-email-dispatch/index.ts'
+      - 'tests/html-only-report-contract.test.mjs'
+      - '.github/workflows/validate-html-only-report.yml'
+  pull_request:
+    paths:
+      - 'supabase/functions/audit-email-dispatch/index.ts'
+      - 'tests/html-only-report-contract.test.mjs'
+      - '.github/workflows/validate-html-only-report.yml'
+  workflow_dispatch:
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate HTML-only report contract
+        run: node --test tests/html-only-report-contract.test.mjs
