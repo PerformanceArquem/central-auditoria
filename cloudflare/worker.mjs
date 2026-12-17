@@ -503,7 +503,7 @@ async function auditProductionTriage(request, env) {
       if (batch.length < 500) {
         // Exclusões explícitas são uma regra de negócio independente do sinal payload.isDeleted.
         // Consultar em blocos pequenos evita URLs extensas e falha fechada se a lista não puder ser validada.
-        const candidateIds = [...new Set(rows.map(ticket => String(ticket?.ticket_id || ticket?.payload?.id || "").trim()).filter(id => /^\\d{1,12}$/.test(id)))];
+        const candidateIds = [...new Set(rows.map(ticket => String(ticket?.ticket_id || ticket?.payload?.id || "").trim()).filter(id => /^\d{1,12}$/.test(id)))];
         const explicitlyExcludedIds = new Set();
         for (let index = 0; index < candidateIds.length; index += 150) {
           const chunk = candidateIds.slice(index, index + 150);
