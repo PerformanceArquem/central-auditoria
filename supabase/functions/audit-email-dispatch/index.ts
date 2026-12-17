@@ -1079,7 +1079,6 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Política HTML-only: nenhum relatório oficial gera ou anexa PDF/XLSX.
   // O pacote continua sendo usado internamente para enriquecer o HTML, mas não é enviado ao Apps Script.
-  const withAttachments=false;
   const endpoint=validUrl();
   await assertEmailDeliveryEnabled(db);
   if(previewOnly)return {subject:cleanSubject,html:cleanHtml,text:cleanText};
@@ -1092,18 +1091,13 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
-      texto: cleanText, html: cleanHtml, ...(cc.length?{cc}:{}),
-      ...(withAttachments?{reportData:cleanReportData}:{}) }),
+      texto: cleanText, html: cleanHtml, ...(cc.length?{cc}:{}) }),
     signal: AbortSignal.timeout(60000)
   });
   if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
-  // Caso o provedor aceite a mensagem mas não retorne anexos, registrar a
-  // divergência para auditoria. Não tentar reenviar automaticamente.
-  if(withAttachments && Number(result.anexos)!==2)
-    throw new Error('Entrega de PDF/XLSX não confirmada pelo Apps Script. Verificar Gmail antes de qualquer reenvio.');
   if(acknowledgement)await markReceiptDelivered(db,acknowledgement.dispatchKey)
     .catch(()=>console.error('Aceite do e-mail recebido; registro da confirmação de leitura precisa de conferência.'));
 }
