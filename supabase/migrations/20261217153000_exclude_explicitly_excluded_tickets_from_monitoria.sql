@@ -1,7 +1,4 @@
--- Impede que tickets e ações explicitamente excluídos apareçam na seleção de chats para monitoria.
--- A estrutura deste projeto não possui audit_support_chat_times; a autoria continua
--- sendo validada na etapa de revisão, sem inventar vínculo ou descartar todos os candidatos.
--- Campo ausente/null mantém compatibilidade com registros legados.
+-- Exclui chamados e ações removidos, preservando a validação de autoria já existente.
 CREATE OR REPLACE FUNCTION public.audit_monitoria_chat_candidates_full(
  p_name text, p_from date, p_to date, p_list boolean DEFAULT false
 ) RETURNS jsonb
@@ -15,14 +12,12 @@ WITH input_ok AS (
    AND pg_catalog.length(p_name) BETWEEN 1 AND 160
    AND p_from IS NOT NULL AND p_to IS NOT NULL
    AND p_to>=p_from AND p_to-p_from<=366
-),
-appointments AS MATERIALIZED (
- SELECT a.ticket_id, max(a.appointment_date) AS appointment_date
+), appointments AS MATERIALIZED (
+ SELECT a.ticket_id,max(a.appointment_date) AS appointment_date
  FROM public.audit_direct_appointments a
  JOIN public.audit_direct_tickets t ON t.ticket_id=a.ticket_id
  CROSS JOIN input_ok
- WHERE a.is_valid IS TRUE
-   AND a.sector='Suporte'
+ WHERE a.sector='Suporte'
    AND a.collaborator_name=p_name
    AND a.appointment_date BETWEEN p_from AND p_to
    AND a.ticket_id ~ '^[0-9]{1,12}$'
@@ -37,8 +32,7 @@ appointments AS MATERIALIZED (
        AND r.collaborator_name=p_name
    )
  GROUP BY a.ticket_id
-),
-eligible AS MATERIALIZED (
+), eligible AS MATERIALIZED (
  SELECT a.ticket_id,a.appointment_date,counts.interactions
  FROM appointments a
  JOIN public.audit_direct_tickets t ON t.ticket_id=a.ticket_id
@@ -49,13 +43,23 @@ eligible AS MATERIALIZED (
        THEN t.payload->'actions' ELSE '[]'::jsonb END
    ) action
    WHERE pg_catalog.jsonb_typeof(action)='object'
-     AND coalesce(action->'isDeleted','false'::jsonb) <> 'true'::jsonb
+     AND coalesce(action->'isDeleted','false'::jsonb)
+       IN ('false'::jsonb,'null'::jsonb,'0'::jsonb,'""'::jsonb)
      AND pg_catalog.btrim(coalesce(
        nullif(action->>'description',''),action->>'htmlDescription',''
-     )) <> ''
+     ))<>''
  ) counts
  WHERE counts.interactions>=2
-   AND coalesce(t.payload->'isDeleted','false'::jsonb) <> 'true'::jsonb
+   AND EXISTS (
+     SELECT 1 FROM public.audit_support_chat_times c
+     WHERE c.ticket_id=a.ticket_id
+       AND pg_catalog.btrim(c.owner_name)=p_name
+   )
+   AND NOT EXISTS (
+     SELECT 1 FROM public.audit_support_chat_times c
+     WHERE c.ticket_id=a.ticket_id
+       AND pg_catalog.btrim(c.owner_name) IS DISTINCT FROM p_name
+   )
 )
 SELECT pg_catalog.jsonb_build_object(
  'valid',exists(SELECT 1 FROM input_ok),
