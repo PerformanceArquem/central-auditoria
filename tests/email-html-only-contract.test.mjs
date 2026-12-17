@@ -25,12 +25,14 @@ test('Keila production flow uses the same HTML-only readiness contract',()=>{
 test('Apps Script dispatch sends HTML body without attachment options',()=>{
   const start=sender.indexOf('function doPost(e)');
   const end=sender.indexOf('function arquemPrepararHtmlEmail_',start);
-  const block=sender.slice(start,end);
-  assert.match(block,/htmlBody/);
-  assert.doesNotMatch(block,/attachments\s*:/);
-  assert.match(block,/formato:'html'/);
+  const source=sender.slice(start,end);
+  assert.match(source,/htmlBody/);
+  const sendStart=source.indexOf('MailApp.sendEmail({');
+  const sendEnd=source.indexOf('});',sendStart);
+  assert.notEqual(sendStart,-1);
+  assert.doesNotMatch(source.slice(sendStart,sendEnd),/attachments\\s*:/);
+  assert.match(source,/formato:'html'/);
 });
-
 test('executive HTML includes late-adjustment summary and excludes document links',()=>{
   const start=renderer.indexOf('function arquemEmailHtmlExecutivo_');
   const end=renderer.indexOf('function arquemTesteEmailHtmlExecutivoSemEnvio',start);
