@@ -126,6 +126,6 @@ test("manifesto de assets exclui fontes e operações de backend", () => {
     "config/", "docs/", "lib/", "ops/", "scripts/", "server/",
     "supabase/", "tests/", "*.sql", ".env*"
   ]) {
-    assert.ok(ignore.split(/\\r?\\n/).includes(path), `padrão ausente em .assetsignore: ${path}`);
+    assert.ok(ignore.split(/\r?\n/).includes(path), `padrão ausente em .assetsignore: ${path}`);
   }
 });
