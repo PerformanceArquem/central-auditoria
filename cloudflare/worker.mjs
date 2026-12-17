@@ -206,12 +206,87 @@ async function monitoriaAlerts(request, env) {
   }
 }
 
+async function ticketManagerSync(request, env) {
+  const url = new URL(request.url);
+  const action = url.searchParams.get('action') || '';
+  if (!['GET','POST'].includes(request.method)) return json(405, { error: 'Método não permitido' });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { error: access.error });
+  let config;
+  try { config = publicConfig(env); } catch (error) { return json(503, { error: error.message }); }
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!key) return json(503, { error: 'Serviço administrativo não configurado' });
+  const headers = key.startsWith('sb_secret_') ? { apikey: key, Accept: 'application/json' } : { apikey: key, Authorization: 'Bearer ' + key, Accept: 'application/json' };
+  const db = async (path, method='GET', body=null, prefer='') => {
+    const h = { ...headers };
+    if (body !== null) h['Content-Type'] = 'application/json';
+    if (prefer) h.Prefer = prefer;
+    const serialized = body === null ? undefined : JSON.stringify(body);
+    if (serialized !== undefined && new TextEncoder().encode(serialized).length > (path.startsWith('tm_state') ? 1000000 : 250000)) return json(413, { error: 'Dados excedem o limite seguro de transferência; cache local preservado' });
+    const response = await fetch(config.url + '/rest/v1/' + path, { method, headers: h, body: serialized, signal: AbortSignal.timeout(25000) });
+    const raw = await response.text();
+    let data = null; try { data = raw ? JSON.parse(raw) : null; } catch { data = null; }
+    if (!response.ok) {
+      console.warn('[ticket-manager]', JSON.stringify({ action, upstreamStatus: response.status, upstreamCode: /^[A-Z0-9_]{1,16}$/.test(data?.code || '') ? data.code : null }));
+      throw new Error('Falha ao acessar os dados compartilhados (HTTP ' + response.status + ')');
+    }
+    return data;
+  };
+  try {
+    if (request.method === 'GET' && action === 'loadState') {
+      const rows = await db('tm_state?select=state,updated_at&id=eq.shared&limit=1');
+      return json(200, { state: rows?.[0]?.state || {}, updated_at: rows?.[0]?.updated_at || null });
+    }
+    if (request.method === 'GET' && action === 'loadTickets') {
+      const offset = Math.max(0, Math.min(1000000, Number.parseInt(url.searchParams.get('offset'), 10) || 0));
+      const limit = Math.max(1, Math.min(150, Number.parseInt(url.searchParams.get('limit'), 10) || 150));
+      const rows = await db('tm_tickets?select=data&order=id.asc&offset=' + offset + '&limit=' + limit);
+      return json(200, { tickets: Array.isArray(rows) ? rows.map(x => x.data) : [] });
+    }
+    if (request.method === 'GET' && action === 'changes') {
+      const since = url.searchParams.get('since') || '1970-01-01T00:00:00.000Z';
+      if (!Number.isFinite(Date.parse(since))) return json(400, { error: 'Data since inválida' });
+      const stamp = encodeURIComponent(new Date(since).toISOString());
+      const rows = await db('tm_tickets?select=data&updated_at=gt.' + stamp + '&order=updated_at.asc&limit=1000');
+      return json(200, { tickets: Array.isArray(rows) ? rows.map(x => x.data) : [] });
+    }
+    if (request.method === 'POST' && !['upsertTickets','saveState'].includes(action)) return json(400, { error: 'Ação não reconhecida ou método incorreto' });
+    if (request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'Envie um objeto JSON válido' });
+      if (action === 'upsertTickets') {
+        if (!Array.isArray(body.tickets) || !body.tickets.length || body.tickets.length > 5) return json(400, { error: 'Envie de 1 a 5 chamados por lote' });
+        const tickets = [];
+        for (const ticket of body.tickets) {
+          const id = String(ticket?.id ?? '').trim();
+          if (!id || id.length > 100 || !ticket || typeof ticket !== 'object' || Array.isArray(ticket)) return json(400, { error: 'Ticket inválido' });
+          tickets.push({ id, data: ticket, updated_at: new Date().toISOString() });
+        }
+        await db('tm_tickets?on_conflict=id', 'POST', tickets, 'resolution=merge-duplicates,return=minimal');
+        return json(200, { ok: true, count: tickets.length });
+      }
+      if (action === 'saveState') {
+        if (!body.state || typeof body.state !== 'object' || Array.isArray(body.state)) return json(400, { error: 'Configurações inválidas' });
+        const safe = {};
+        for (const [name, value] of Object.entries(body.state)) if (/^md_[a-z0-9_]+$/i.test(name) && !/token|key|secret|password|senha/i.test(name) && typeof value === 'string') safe[name] = value;
+        await db('tm_state?on_conflict=id', 'POST', [{ id: 'shared', state: safe, updated_at: new Date().toISOString() }], 'resolution=merge-duplicates,return=minimal');
+        return json(200, { ok: true });
+      }
+    }
+    return json(400, { error: 'Ação não reconhecida ou método incorreto' });
+  } catch (error) {
+    console.warn('[ticket-manager]', JSON.stringify({ action, failure: error?.name || 'upstream' }));
+    return json(502, { error: 'Falha ao acessar os dados compartilhados' });
+  }
+}
+
 async function routeApi(request, env, pathname) {
   if (pathname === "/api/ticket-manager") {
     const url = new URL(request.url);
     if (url.searchParams.get("monitoria") === "reviews" && url.searchParams.get("kind") === "alerts") {
       return monitoriaAlerts(request, env);
     }
+    return ticketManagerSync(request, env);
   }
 
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
