@@ -473,13 +473,13 @@ async function auditProductionTriage(request, env) {
     const rows = [];
     const now = new Date();
     const instant = now.getTime();
-    const norm = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
-    const typeOf = subject => /^\\s*(T[1-4])(?=\\D|$)/i.exec(String(subject || ""))?.[1]?.toUpperCase() || null;
+    const norm = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const typeOf = subject => /^\s*(T[1-4])(?=\D|$)/i.exec(String(subject || ""))?.[1]?.toUpperCase() || null;
     const name = value => String(value?.businessName || value?.name || value?.organization?.businessName || value?.organization?.name || "").trim();
     const dateTime = value => {
       const raw = String(value || "");
       if (!raw) return NaN;
-      return Date.parse(/[zZ]$|[+-]\\d\\d:\\d\\d$/.test(raw) ? raw : raw + "Z");
+      return Date.parse(/[zZ]$|[+-]\d\d:\d\d$/.test(raw) ? raw : raw + "Z");
     };
     for (let offset = 0; offset < 10000; offset += 500) {
       const url = new URL(config.url + "/rest/v1/audit_direct_tickets");
