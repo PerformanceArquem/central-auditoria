@@ -97,7 +97,7 @@ async function ticketLookup(request, env) {
   const serviceHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
   try {
     const auth = await fetch(config.url + "/auth/v1/user", {
-      headers: { apikey: serviceKey, Authorization: "Bearer " + bearer[1] },
+      headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
       signal, redirect: "error"
     });
     if (!auth.ok) return json(401, { error: "Sessão expirada" });
