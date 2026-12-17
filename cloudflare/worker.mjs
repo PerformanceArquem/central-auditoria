@@ -105,6 +105,7 @@ async function ticketLookup(request, env) {
     if (!auth.ok) return json(401, { error: "Sessão expirada" });
     const user = await auth.json();
     if (!user?.id) return json(401, { error: "Usuário inválido" });
+    diagnosticStage = "audit_users";
     const aclUrl = new URL(config.url + "/rest/v1/audit_users");
     aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
     const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "error" });
@@ -147,8 +148,9 @@ async function monitoriaAlerts(request, env) {
     ? { apikey: serviceKey }
     : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
   const signal = AbortSignal.timeout(12000);
+  let diagnosticStage = "auth";
   try {
-    const auth = await fetch(config.url + "/auth/v1/user", {
+    const auth = await fetch(config.url + "/auth/v1/user",
       headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
       signal, redirect: "follow"
     });
@@ -166,6 +168,7 @@ async function monitoriaAlerts(request, env) {
     const active = Array.isArray(profiles) ? profiles.filter(row => row.is_active === true) : [];
     if (!active.length) return json(403, { ok: false, error: "Acesso não autorizado" });
     const admin = active.some(row => String(row.role).toLowerCase() === "admin");
+    diagnosticStage = "audit_monitoria_alerts";
     const alertsUrl = new URL(config.url + "/rest/v1/audit_monitoria_alerts");
     const params = {
       select: "id,review_id,created_at,manager_user_id,sector,status,acknowledged_at,manager_feedback,audit_monitoria_reviews(channel,source_id,collaborator_name,score_suggested,critical_findings)",
@@ -184,6 +187,7 @@ async function monitoriaAlerts(request, env) {
     }).filter(Boolean))];
     let deletedIds = new Set();
     if (chatIds.length) {
+      diagnosticStage = "audit_direct_tickets_deleted_check";
       const ticketsUrl = new URL(config.url + "/rest/v1/audit_direct_tickets");
       ticketsUrl.search = new URLSearchParams({
         select: "ticket_id,payload",
@@ -201,8 +205,9 @@ async function monitoriaAlerts(request, env) {
       return !(review?.channel === "chat" && deletedIds.has(String(review.source_id)));
     });
     return json(200, { ok: true, alerts: activeAlerts, excludedDeleted: alerts.length - activeAlerts.length, mode: "polling", intervalSeconds: 15 });
-  } catch {
-    return json(503, { ok: false, error: "Não foi possível obter os alertas de monitoria" });
+  } catch (error) {
+    console.warn("[monitoria-alerts]", JSON.stringify({ stage: diagnosticStage, failure: error?.name || "upstream" }));
+    return json(503, { ok: false, error: "Não foi possível obter os alertas de monitoria", stage: diagnosticStage });
   }
 }
 
