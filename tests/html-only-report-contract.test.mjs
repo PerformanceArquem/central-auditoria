@@ -61,6 +61,9 @@ test('all report rendering paths pass the real ticket snapshot into the executiv
     'every report rendering call must pass its current ticket snapshot');
 });
 
-test('official report email paths do not request read receipts', () => {
-  assert.doesNotMatch(source, /receiptContext\(key,/);
+test('scheduled official reports do not request read receipts; manual test retains anonymous open tracking', () => {
+  const receiptCalls = [...source.matchAll(/receiptContext\(key,/g)];
+  assert.equal(receiptCalls.length, 1);
+  const manual = between('async function manualOfficial(payload: R)', '// Disparo avulso explicitamente autorizado');
+  assert.match(manual, /receiptContext\(key,rec,from,to\)/);
 });
