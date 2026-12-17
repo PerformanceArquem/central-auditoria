@@ -60,3 +60,7 @@ test('all report rendering paths pass the real ticket snapshot into the executiv
   assert.ok(rendered.every(call => /,tickets\)|,alerts\)/.test(call)),
     'every report rendering call must pass its current ticket snapshot');
 });
+
+test('official report email paths do not request read receipts', () => {
+  assert.doesNotMatch(source, /receiptContext\(key,/);
+});
