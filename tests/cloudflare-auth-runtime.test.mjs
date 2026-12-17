@@ -18,8 +18,8 @@ function authRequest(token = "valid.test.token") {
 function mockSupabaseUser(user, status = 200) {
   mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(String(url), env.SUPABASE_URL + "/auth/v1/user");
-    assert.equal(options.headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
-    assert.equal(options.headers.Authorization, "Bearer valid.test.token");
+    assert.equal(options.headers.get("apikey"), env.SUPABASE_PUBLISHABLE_KEY);
+    assert.equal(options.headers.get("authorization"), "Bearer valid.test.token");
     return Response.json(user, { status });
   });
 }
@@ -210,11 +210,11 @@ test("falha de rede registra categoria sanitizada e mantém resposta genérica",
 });
 
 test("alertas de monitoria são servidos no Worker e excluem chats com chamados excluídos", async () => {
-  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "service-role-test-only" };
+  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test-only" };
   const calls = [];
   mock.method(globalThis, "fetch", async (input, options = {}) => {
     const url = new URL(String(input));
-    const headers = options.headers || input.headers || {};
+    const headers = new Headers(options.headers || input.headers || {});
     calls.push(url.pathname);
     if (url.pathname.endsWith("/auth/v1/user")) {
       assert.equal(headers.apikey, env.SUPABASE_PUBLISHABLE_KEY);
@@ -222,8 +222,8 @@ test("alertas de monitoria são servidos no Worker e excluem chats com chamados 
       return Response.json({ id: "11111111-1111-4111-8111-111111111111" });
     }
     if (url.pathname.endsWith("/rest/v1/audit_users")) {
-      assert.equal(headers.apikey, "sb_secret_test-only");
-      assert.equal(headers.Authorization, undefined);
+      assert.equal(headers.get("apikey"), "sb_secret_test-only");
+      assert.equal(headers.get("authorization"), null);
       return Response.json([{ role: "admin", is_active: true }]);
     }
     if (url.pathname.endsWith("/rest/v1/audit_monitoria_alerts")) return Response.json([
