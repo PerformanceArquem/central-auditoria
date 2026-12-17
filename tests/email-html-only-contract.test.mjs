@@ -61,8 +61,8 @@ test('executive packet carries only evidence-based ticket risks and action items
   assert.match(packet,/mainTickets:/);
   assert.match(packet,/riskMatrix:/);
   assert.match(packet,/actionPlan:/);
-  assert.match(packet,/tickets\.metrics\?\.overdue/);
-  assert.match(packet,/tickets\.metrics\?\.stalled/);
+  assert.match(packet,/ticketMetrics\.overdue/);
+  assert.match(packet,/ticketMetrics\.stalled/);
 });
 
 test('HTML renderer displays tickets, risk matrix, recommendations and action plan',()=>{
