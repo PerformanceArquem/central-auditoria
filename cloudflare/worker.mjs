@@ -330,7 +330,7 @@ async function auditDirectComparisons(request, env) {
       return map.get(key);
     };
     for (const item of appointments.rows) {
-      const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(item.appointment_date || '');
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.appointment_date || '');
       if (!match) continue;
       const year = Number(match[1]), month = Number(match[2]), minutes = Number(item.duration_minutes) || 0, id = String(item.ticket_id || '').trim();
       for (const row of [bucket(monthly, year + '-' + month, year, month), bucket(annual, String(year), year)]) { row.minutes += minutes; row.entries += 1; if (id) row.ticketIds.add(id); }
