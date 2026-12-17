@@ -627,6 +627,149 @@ async function voiceReconciliationDirectory(request, env) {
   }
 }
 
+async function auditProductionMetrics(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const params = new URL(request.url).searchParams;
+  if (params.get("mode") === "triage") return auditProductionTriage(request, env);
+  if (params.get("mode") === "zenvia") {
+    return json(503, { ok: false, error: "Indicadores Zenvia permanecem desativados até a homologação do escopo de DIDs." });
+  }
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { ok: false, error: access.error });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!key) return json(503, { ok: false, error: "Configuração Supabase ausente no servidor." });
+  const headers = key.startsWith("sb_secret_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
+  const signal = AbortSignal.timeout(50000);
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: request.headers.get("Authorization") || "" },
+      signal, redirect: "error"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sessão inválida ou expirada" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { ok: false, error: "Usuário inválido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { ok: false, error: "Não foi possível validar seu perfil" });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some(row =>
+      String(row.role).toLowerCase() === "admin" && row.is_active !== false
+    )) return json(403, { ok: false, error: "Somente administradores podem consultar os indicadores consolidados" });
+
+    const zone = "America/Sao_Paulo";
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const addDays = (date, count) => new Date(Date.parse(date + "T12:00:00Z") + count * 86400000).toISOString().slice(0,10);
+    const from = today.slice(0,7) + "-01", previousTo = addDays(from,-1), previousFrom = previousTo.slice(0,7) + "-01";
+    const norm = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+    const name = value => typeof value === "string" ? value : String(value?.businessName || value?.name || "");
+    const isClosed = value => /fechad|concluid|resolvid|encerrad|cancelad|finalizad/.test(norm(value));
+    const days = (a,b) => Math.max(0,Math.floor((Date.parse(b+"T12:00:00Z")-Date.parse(a+"T12:00:00Z"))/86400000));
+    const dateOnly = value => String(value || "").slice(0,10);
+    async function readAll(table, columns, filters = {}) {
+      const all = [];
+      for (let offset=0; offset<20000; offset+=1000) {
+        const url = new URL(config.url + "/rest/v1/" + table);
+        url.search = new URLSearchParams({ select: columns, order: table === "audit_direct_tickets" ? "ticket_id.asc" : "appointment_key.asc", limit:"1000", offset:String(offset), ...filters });
+        const response = await fetch(url,{headers,signal,redirect:"error"});
+        if (!response.ok) {
+          console.warn("[audit-production-metrics]",JSON.stringify({table,status:response.status}));
+          throw new Error("Consulta dos indicadores indisponível");
+        }
+        const page = await response.json();
+        if (!Array.isArray(page)) throw new Error("Resposta inválida dos indicadores");
+        all.push(...page);
+        if (page.length < 1000) return all;
+      }
+      throw new Error("Limite de leitura atingido; reduza a janela do relatório");
+    }
+    const [tickets,appointments,sync] = await Promise.all([
+      readAll("audit_direct_tickets","ticket_id,payload,created_at_source,closed_at_source,last_update_source",{"payload->>ownerTeam":"eq.Produção - CPO"}),
+      readAll("audit_direct_appointments","appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes"),
+      readAll("audit_recent_reconcile_state","completed,last_error,last_success_at,period_start,period_end",{job_name:"eq.movidesk_recent_reconcile"})
+    ]);
+    const known = new Map(tickets.map(ticket=>[String(ticket.ticket_id),ticket]));
+    const relevant = appointments.filter(row=>/\bproducao\b|\bcpo\b/.test(norm(row.sector))||known.has(String(row.ticket_id)));
+    const appByTicket = new Map();
+    for (const row of relevant) {
+      const id=String(row.ticket_id), item=appByTicket.get(id)||{minutes:0,entries:0,last:""};
+      item.minutes+=Math.max(0,Number(row.duration_minutes)||0); item.entries++;
+      if (row.appointment_date>item.last) item.last=row.appointment_date;
+      appByTicket.set(id,item);
+    }
+    const details = new Map(known);
+    const productionTickets = tickets.map(ticket=>{
+      const p=ticket.payload||{},id=String(ticket.ticket_id),created=dateOnly(ticket.created_at_source||p.createdDate);
+      const updated=dateOnly(ticket.last_update_source||p.lastUpdate)||created;
+      const client=Array.isArray(p.clients)?p.clients[0]:null;
+      return {id,subject:String(p.subject||"Sem assunto"),category:String(p.category||p.serviceFirstLevel||"Geral"),
+        client:name(client?.organization)||name(client)||"Não informado",owner:name(p.owner)||"Não atribuído",
+        status:String(p.status||"—"),created,updated,sla:dateOnly(p.slaSolutionDate||p.dueDate||p.forecastDate||p.expectedDate),
+        closed:isClosed(p.status)||Boolean(ticket.closed_at_source),history:appByTicket.get(id)};
+    });
+    function aggregate(start,end) {
+      const subset=relevant.filter(row=>row.appointment_date>=start&&row.appointment_date<=end);
+      let minutes=0;const people=new Map(),byTicket=new Map(),dates=new Map(),daily=new Map();
+      for (const row of subset) {
+        const m=Math.max(0,Number(row.duration_minutes)||0),person=name(row.collaborator_name)||"Não informado";
+        const id=String(row.ticket_id),day=String(row.appointment_date);minutes+=m;
+        const p=people.get(person)||{name:person,minutes:0,appointments:0,tickets:new Set()};
+        p.minutes+=m;p.appointments++;p.tickets.add(id);people.set(person,p);
+        const t=byTicket.get(id)||{id,minutes:0,appointments:0,collaborators:new Set()};
+        t.minutes+=m;t.appointments++;t.collaborators.add(person);byTicket.set(id,t);
+        const d=daily.get(day+"|"+person)||{date:day,person,minutes:0};d.minutes+=m;daily.set(day+"|"+person,d);
+        dates.set(day,(dates.get(day)||0)+1);
+      }
+      let workdays=0;for(let d=start;d<=end;d=addDays(d,1)){const w=new Date(d+"T12:00:00Z").getUTCDay();if(w>0&&w<6)workdays++;}
+      const peopleRows=[...people.values()].map(p=>({...p,tickets:p.tickets.size})).sort((a,b)=>b.minutes-a.minutes);
+      const tasks=[...byTicket.values()].map(t=>({...t,collaborators:[...t.collaborators].join(", "),
+        subject:details.get(t.id)?.payload?.subject||"Sem assunto",category:details.get(t.id)?.payload?.category||"Geral",
+        status:details.get(t.id)?.payload?.status||"—"})).sort((a,b)=>b.minutes-a.minutes);
+      const dailyRows=[...daily.values()].sort((a,b)=>b.date.localeCompare(a.date)||b.minutes-a.minutes).slice(0,150).map(d=>{
+        const w=new Date(d.date+"T12:00:00Z").getUTCDay(),workday=w>0&&w<6,referenceMinutes=workday?480:0,minimumMinutes=workday?384:0;
+        return {...d,workday,referenceMinutes,minimumMinutes,percent:referenceMinutes?Math.round(d.minutes/referenceMinutes*100):null,
+          minimumGap:workday?Math.max(0,minimumMinutes-d.minutes):null,journeyGap:workday?Math.max(0,referenceMinutes-d.minutes):null,
+          extraMinutes:workday?Math.max(0,d.minutes-referenceMinutes):null,
+          status:!workday?"Dia não útil":d.minutes<minimumMinutes?"Abaixo do mínimo":d.minutes<referenceMinutes?"Dentro do mínimo":"Jornada atingida"};
+      });
+      return {minutes,appointments:subset.length,tickets:byTicket.size,people:people.size,workingDays:workdays,
+        minutesPerWorkday:workdays?Math.round(minutes/workdays):0,peopleRows,tasks,dailyRows,dates};
+    }
+    const current=aggregate(from,today),previous=aggregate(previousFrom,previousTo);
+    const open=productionTickets.filter(t=>!t.closed),overdue=open.filter(t=>t.sla&&t.sla<today);
+    const stalled=open.filter(t=>t.updated&&days(t.updated,today)>=7),old=open.filter(t=>t.created&&days(t.created,today)>=90);
+    const withoutForecast=open.filter(t=>t.created&&days(t.created,today)>=30&&!t.sla);
+    const withoutAppointment=open.filter(t=>!t.history?.last||days(t.history.last,today)>=30);
+    const alert=t=>({id:t.id,subject:t.subject,client:t.client,owner:t.owner,status:t.status,sla:t.sla,
+      ageDays:days(t.updated||t.created,today),daysWithoutAction:days(t.updated||t.created,today)});
+    const legacy=t=>({...alert(t),ageDays:days(t.created,today),lastAppointment:t.history?.last||null,
+      noAppointmentEver:!t.history?.last,daysWithoutAppointment:t.history?.last?days(t.history.last,today):null,withoutForecast:!t.sla});
+    const projects=current.tasks.filter(t=>/projeto|melhoria|integrac|desenvolv/i.test(norm(t.subject+" "+t.category))).slice(0,30);
+    const weekdays=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"],weekdayStats=new Map(),dayCounts=new Map();
+    for(const [date,count] of current.dates){const w=new Date(date+"T12:00:00Z").getUTCDay();weekdayStats.set(w,(weekdayStats.get(w)||0)+count);}
+    for(let d=from;d<=today;d=addDays(d,1)){const w=new Date(d+"T12:00:00Z").getUTCDay();dayCounts.set(w,(dayCounts.get(w)||0)+1);}
+    const syncRow=sync[0]||{};
+    return json(200,{ok:true,from,to:today,previousFrom,previousTo,current:{...current,dates:undefined},
+      previous:{...previous,dates:undefined,dailyRows:undefined,tasks:undefined},
+      alertMetrics:{open:open.length,overdue:overdue.length,stalled:stalled.length,withoutSla:open.filter(t=>!t.sla).length},
+      alerts:{overdue:overdue.slice(0,35).map(alert),stalled:stalled.slice(0,35).map(alert)},projects,gaps:[],hourly:[],
+      weekdays:weekdays.map((weekday,i)=>({weekday,count:weekdayStats.get(i)||0,days:dayCounts.get(i)||0,
+        average:dayCounts.get(i)?Number(((weekdayStats.get(i)||0)/dayCounts.get(i)).toFixed(1)):0})),
+      dailyRows:current.dailyRows,
+      legacyAlerts:{counts:{old90:old.length,withoutForecast30:withoutForecast.length,withoutAppointment30:withoutAppointment.length,withoutAction7:stalled.length},
+        old:old.slice(0,100).map(legacy),withoutForecast:withoutForecast.slice(0,100).map(legacy),
+        withoutAppointment:withoutAppointment.slice(0,100).map(legacy),withoutAction:stalled.slice(0,100).map(legacy)},
+      partial:syncRow.completed!==true||Boolean(syncRow.last_error),generatedAt:new Date().toISOString(),
+      source:"Supabase — apontamentos e chamados consolidados",
+      limitations:"Horários intradiários não disponíveis nas tabelas consolidadas; picos e intervalos não são inferidos."});
+  } catch(error) {
+    console.warn("[audit-production-metrics]",JSON.stringify({failure:error?.name==="AbortError"?"timeout":"upstream"}));
+    return json(502,{ok:false,error:"Não foi possível atualizar os indicadores da Produção. Tente novamente."});
+  }
+}
+
 async function emailDeliveryControlProxy(request, env) {
   if (request.method !== 'POST') return json(405, { ok: false, error: 'Método não permitido' });
   const authorization = request.headers.get('Authorization') || '';
@@ -662,7 +805,7 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
-  if (pathname === "/api/audit-production-metrics") return auditProductionTriage(request, env);
+  if (pathname === "/api/audit-production-metrics") return auditProductionMetrics(request, env);
   if (pathname === "/api/voice-reconciliation") {
     if (new URL(request.url).searchParams.get("action") === "directory") return voiceReconciliationDirectory(request, env);
   }
