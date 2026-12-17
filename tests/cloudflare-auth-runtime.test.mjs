@@ -129,3 +129,33 @@ test("manifesto de assets exclui fontes e operações de backend", () => {
     assert.ok(ignore.split(/\r?\n/).includes(path), `padrão ausente em .assetsignore: ${path}`);
   }
 });
+
+
+test("consulta individual exige segredo administrativo no servidor", async () => {
+  const response = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=123"), env, "/api/audit-ticket-lookup");
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /não configurada/);
+});
+
+test("consulta individual valida método e identificador antes de acessar o banco", async () => {
+  const method = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=123", { method: "POST" }), env, "/api/audit-ticket-lookup");
+  assert.equal(method.status, 405);
+  const invalid = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=abc", { headers: { Authorization: "Bearer valid.test.token" } }), env, "/api/audit-ticket-lookup");
+  assert.equal(invalid.status, 400);
+});
+
+test("consulta individual exige sessão e bloqueia não administradores", async () => {
+  const securedEnv = { ...env, SUPABASE_SERVICE_ROLE_KEY: "service-role-test-only" };
+  mock.method(globalThis, "fetch", async (url) => {
+    const target = String(url);
+    if (target.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
+    if (target.includes("/rest/v1/audit_users")) return Response.json([{ role: "agent", is_active: true }]);
+    throw new Error("Rota inesperada");
+  });
+  try {
+    const noToken = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=123"), securedEnv, "/api/audit-ticket-lookup");
+    assert.equal(noToken.status, 401);
+    const denied = await routeApi(new Request("https://hml.test/api/audit-ticket-lookup?id=123", { headers: { Authorization: "Bearer valid.test.token" } }), securedEnv, "/api/audit-ticket-lookup");
+    assert.equal(denied.status, 403);
+  } finally { mock.restoreAll(); }
+});
