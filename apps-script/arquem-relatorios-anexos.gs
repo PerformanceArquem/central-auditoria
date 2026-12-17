@@ -1044,10 +1044,11 @@ function arquemEmailHtmlExecutivo_(packet, links) {
       '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.subject||'Sem assunto')+'</td>'+
       '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.owner||'Não informado')+'</td>'+
       '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.status||'Não informado')+'</td>'+
+      '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.sla||'Sem SLA')+' / '+esc(Number(x.ageDays)||0)+' dia(s)</td>'+
       '<td style="padding:8px;border-bottom:1px solid #e8edf5;font-size:12px">'+esc(x.risk||'Em acompanhamento')+'</td></tr>';
   }).join('');
   const ticketsHtml='<h3 style="color:'+blue+'">Principais chamados em aberto</h3>'+
-    (ticketRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Chamado</th><th align="left" style="padding:8px">Assunto</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Status</th><th align="left" style="padding:8px">Risco</th></tr>'+ticketRows+'</table>':'<p style="color:#52677D">Nenhum chamado em aberto elegível foi identificado na base consultada.</p>');
+    (ticketRows?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr style="background:'+pale+'"><th align="left" style="padding:8px">Chamado</th><th align="left" style="padding:8px">Assunto</th><th align="left" style="padding:8px">Responsável</th><th align="left" style="padding:8px">Status</th><th align="left" style="padding:8px">SLA / inatividade</th><th align="left" style="padding:8px">Risco</th></tr>'+ticketRows+'</table>':'<p style="color:#52677D">Nenhum chamado em aberto elegível foi identificado na base consultada.</p>');
   const risks=Array.isArray(p.riskMatrix)?p.riskMatrix.slice(0,10):[];
   const riskRows=risks.map(function(x){
     return '<tr><td style="padding:8px;border-bottom:1px solid #e8edf5">'+esc(x.risk)+'</td>'+
