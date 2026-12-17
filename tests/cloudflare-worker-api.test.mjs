@@ -68,3 +68,32 @@ test("produção: consulta estado de reconciliação usando coluna de ordenaçã
   assert.ok(stateQuery, "consulta do estado de reconciliação foi executada");
   assert.equal(stateQuery.searchParams.get("order"), "job_name.asc");
 });
+
+test("Movidesk: falha fechada quando o segredo do servidor não está configurado", async t => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  };
+  globalThis.fetch = async input => {
+    const url = new URL(typeof input === "string" ? input : input.url);
+    requested.push(url);
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    throw new Error("Não deve consultar Movidesk sem segredo configurado");
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const request = new Request("https://hml.test/api/movidesk?$top=10", {
+    headers: { Authorization: "Bearer test.access.token" }
+  });
+  const response = await routeApi(request, env, "/api/movidesk");
+  assert.equal(response.status, 503);
+  assert.equal(requested.length, 1);
+  assert.equal(requested[0].pathname, "/auth/v1/user");
+});
