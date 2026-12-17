@@ -1033,6 +1033,19 @@ function arquemEmailHtmlExecutivo_(packet, links) {
   (Array.isArray(p.recommendations)?p.recommendations:[]).slice(0,5).forEach(function(x){
     highlights.push('Recomendação: '+String(x.text||x));
   });
+  const riskChartData=Array.isArray(p.riskMatrix)?p.riskMatrix.filter(function(x){return Number(x.count)>0;}).slice(0,5):[];
+  const riskChartMax=Math.max(1,...riskChartData.map(function(x){return Number(x.count)||0;}));
+  const riskChartHtml=riskChartData.length?
+    '<h3 style="color:'+blue+'">Distribuição dos riscos</h3>'+
+    '<table role="presentation" width="100%" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:12px">'+
+    riskChartData.map(function(x){
+      const value=Number(x.count)||0,width=Math.max(3,value/riskChartMax*100);
+      return '<tr><td style="width:42%;color:#26384A">'+esc(x.risk)+'</td>'+
+        '<td style="width:48%"><div style="background:'+pale+';height:12px;width:100%">'+
+        '<div style="background:'+teal+';height:12px;width:'+width.toFixed(1)+'%"></div></div></td>'+
+        '<td style="width:10%;text-align:right;font-weight:bold;color:'+blue+'">'+esc(value)+'</td></tr>';
+    }).join('')+'</table>':
+    '<h3 style="color:'+blue+'">Distribuição dos riscos</h3><p style="color:#52677D">Sem ocorrências classificadas para o gráfico neste período.</p>';
   const list=highlights.length?'<ul style="padding-left:20px;margin:8px 0">'+
     highlights.map(x=>'<li style="padding:3px 0">'+esc(x)+'</li>').join('')+'</ul>':
     '<p style="color:#52677D">Não há destaques adicionais estruturados neste pacote.</p>';
@@ -1101,7 +1114,7 @@ function arquemEmailHtmlExecutivo_(packet, links) {
     '<tr><td style="padding:12px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
     cardHtml+'</tr></table></td></tr>'+
     '<tr><td style="padding:8px 24px 18px;color:#26384A;font:14px/1.55 Arial,sans-serif">'+flowHtml+
-    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+
+    '<h3 style="color:'+blue+'">Destaques do período</h3>'+caveat+list+riskChartHtml+
     ticketsHtml+riskHtml+recommendationHtml+actionHtml+timingHtml+'</td></tr>'+
     (actions.length?'<tr><td style="padding:0 24px 22px;text-align:center">'+actions.join('')+'</td></tr>':'')+
     '<tr><td style="background:'+pale+';padding:14px 24px;text-align:center;color:#52677D;font:11px Arial,sans-serif">ARQUEM SISTEMAS • Central de Auditoria</td></tr>'+
