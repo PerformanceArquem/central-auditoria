@@ -987,11 +987,11 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
               </div>
 
             <div class="card" id="executiveReportCard" style="margin-top:20px;border-top:4px solid #173c6e">
-              <div class="mh"><div><div class="eyebrow">DIREÇÃO · TODOS OS SETORES</div><h2>Relatório Executivo Semanal</h2><p>Prévia do e-mail com indicadores, gráficos e exportação da planilha Excel. A consulta não envia e-mails.</p></div></div>
+              <div class="mh"><div><div class="eyebrow">DIREÇÃO · TODOS OS SETORES</div><h2>Relatório Executivo Semanal</h2><p>Prévia do e-mail com indicadores e gráficos. O conteúdo é apresentado no corpo da mensagem; a consulta não envia e-mails.</p></div></div>
               <div class="row noprint" style="align-items:end;gap:12px;flex-wrap:wrap">
                 <div class="fg"><label for="executiveDate">Semana de referência</label><input id="executiveDate" type="date"></div>
                 <button type="button" class="b" id="executiveLoad">Gerar prévia executiva</button>
-                <button type="button" class="s" id="executiveExcel" disabled>Exportar Excel (.xlsx)</button>
+                <button type="button" class="s hide" id="executiveExcel" disabled>Exportar Excel (.xlsx)</button>
               </div>
               <p class="subtle" id="executiveStatus" role="status">Somente leitura. Nenhum disparo ou cadastro de destinatário será alterado.</p>
               <div id="executiveResult" class="hide">
@@ -1000,7 +1000,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                 <div id="executiveBars" style="display:grid;gap:9px"></div>
                 <h3 style="margin-top:22px">Prévia do e-mail para a Direção</h3>
                 <iframe id="executiveEmailFrame" title="Prévia do e-mail executivo" sandbox="" style="width:100%;height:880px;border:1px solid #dde6f2;border-radius:10px;background:#f1f5fb"></iframe>
-                <p class="subtle">O Excel é exportado localmente pelo navegador autenticado, contendo indicadores, setores, colaboradores, evolução diária, chamados com SLA vencido e sem andamento. O envio como anexo ainda depende da confirmação de compatibilidade do serviço Gmail.</p>
+                <p class="subtle">Relatório exibido no corpo do e-mail, sem geração ou envio de arquivos anexos.</p>
               </div>
             </div>
             </div>
@@ -1025,7 +1025,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
    <div class="fg" id="imCustomWrap" style="display:none"><label for="imCustomSector">Setor</label>
     <select id="imCustomSector"></select></div>
    <button type="button" class="b" id="imLoad">↻ Gerar relatório</button>
-   <button type="button" class="s" id="imExcel" disabled>Exportar Excel</button>
+   <button type="button" class="s hide" id="imExcel" disabled>Exportar Excel</button>
   </div>
   <p class="subtle" role="status" id="imStatus">Escolha período e escopo. Somente consulta; nenhum e-mail será enviado.</p>
   <p class="subtle">A classificação de impacto é operacional: <b>consumo de horas e pendências atuais</b>, não prejuízo financeiro ou criticidade contratual comprovada.</p>
@@ -1065,9 +1065,9 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
  <div class="card">
   <h3>Monitor de envios e integridade da sincronização</h3>
   <p class="subtle">Consulta administrativa. Exibe mensagens confirmadas pelo provedor, falhas e tentativas pendentes, sem realizar novos envios.</p>
-  <div class="row noprint" style="align-items:center"><button type="button" class="s" id="imDispatchRefresh">↻ Consultar envios</button> <button type="button" class="s" id="imAttachmentsCheck">Verificar PDF e Excel (sem envio)</button></div>
+  <div class="row noprint" style="align-items:center"><button type="button" class="s" id="imDispatchRefresh">↻ Consultar envios</button></div>
   <p id="imDispatchStatus" class="subtle" role="status">Clique para verificar o histórico recente de disparos.</p>
-  <p id="imAttachmentsStatus" class="subtle" role="status">Anexos PDF/XLSX: aguardando validação da integração Gmail.</p>
+  <p id="imAttachmentsStatus" class="subtle" role="status">Relatórios no corpo do e-mail; anexos PDF/Excel desativados.</p>
   <p class="subtle" style="margin:7px 0 14px">
    Para ativar os anexos: <a href="https://github.com/PerformanceArquem/central-auditoria/blob/main/apps-script/arquem-relatorios-anexos.gs" target="_blank" rel="noopener noreferrer">abrir extensão do Apps Script</a>,
    executar <code>arquemTesteAnexosSemEnvio</code>, cadastrar o modelo Google Docs timbrado e validar o retorno antes de habilitar o envio.
@@ -1278,12 +1278,12 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
   </div>
   <p class="subtle" id="sqPeakStatus" role="status">Carregue o comparativo para visualizar os dados.</p>
   <div id="sqPeakKpis" class="kpis"></div>
-  <h4 style="margin:18px 0 10px">Picos de início por horário</h4>
+  <h4 style="margin:18px 0 10px">Horários de início (não disponíveis na base atual)</h4>
   <div id="sqHourlyBars" style="display:grid;gap:8px"></div>
-  <p class="subtle">O gráfico apresenta os horários em que os colaboradores iniciaram mais apontamentos, e não horários de entrada dos contatos.</p>
+  <p class="subtle">A base sincronizada contém a data, mas não o horário inicial/final dos apontamentos. Não há dados suficientes para montar este gráfico.</p>
   <h4 style="margin-top:18px">Comparativo por dia da semana</h4>
   <div class="tw"><table id="sqWeekdayTable"><thead><tr><th>Dia</th><th>Apontamentos no período</th><th>Dias úteis da referência</th><th>Média por dia</th><th>Minutos apontados</th></tr></thead><tbody></tbody></table></div>
-  <h4 style="margin-top:18px">Lacunas entre apontamentos por colaborador</h4>
+  <h4 style="margin-top:18px">Intervalos entre apontamentos (não calculáveis na base atual)</h4>
   <p class="subtle"><b>Lacuna não é ociosidade comprovada.</b> A contagem abrange somente intervalos internos, entre o fim de um apontamento e o início do próximo, no mesmo dia. Almoço, pausas e atividades sem ticket podem estar incluídos. Períodos antes do primeiro e depois do último apontamento não entram na soma.</p>
   <div class="tw"><table id="sqGapsPeople"><thead><tr><th>Colaborador</th><th>Dias com registros</th><th>Apontamentos</th><th>Tempo coberto (intervalos)</th><th>Tempo entre registros</th><th>Lacunas ≥ 10 min</th><th>Maior lacuna</th></tr></thead><tbody></tbody></table></div>
   <h4 style="margin-top:18px">Maiores intervalos sem registro</h4>
@@ -1403,7 +1403,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
         <tbody id="emailReleaseRows"><tr><td colspan="8">Nenhum cadastro carregado.</td></tr></tbody>
       </table>
     </div>
-    <details style="margin-top:12px;padding:12px;border:1px solid #d6e1f0;border-radius:10px;background:#f8faff"><summary style="cursor:pointer;font-weight:600">O que está incluído nos relatórios existentes?</summary><div style="padding:10px 0 0;line-height:1.7"><p><b>Gerenciais e setoriais:</b> consolidados por setor, chamados, apontamentos, produtividade, atrasos, comparativos e indicadores que o gerador oficial disponibiliza conforme o perfil do destinatário.</p><p><b>Fluxo da Produção:</b> entradas e saídas, horas e qualidade, restrito ao cadastro autorizado.</p><p><b>Seções configuráveis:</b> detalhamento diário, empresas com maior consumo de horas e distribuição por atividades (no Excel). As seleções são aplicadas no conteúdo correspondente do e-mail e dos anexos pela Edge Function atualizada.</p><p><b>Demais gráficos e indicadores:</b> continuam vinculados ao relatório geral. A seleção individual desses itens ainda não foi implementada.</p><p><b>Segurança:</b> esta tela administra o cadastro de permissões. A aplicação efetiva no envio automático e manual depende também da validação da Edge Function.</p></div></details><p class="subtle" style="margin-top:10px">Entradas e saídas da Produção: liberação exclusiva para o cadastro da Keila e dependente das validações do relatório. Cobranças recorrentes não são habilitadas neste módulo.</p>
+    <details style="margin-top:12px;padding:12px;border:1px solid #d6e1f0;border-radius:10px;background:#f8faff"><summary style="cursor:pointer;font-weight:600">O que está incluído nos relatórios existentes?</summary><div style="padding:10px 0 0;line-height:1.7"><p><b>Gerenciais e setoriais:</b> consolidados por setor, chamados, apontamentos, produtividade, atrasos, comparativos e indicadores que o gerador oficial disponibiliza conforme o perfil do destinatário.</p><p><b>Fluxo da Produção:</b> entradas e saídas, horas e qualidade, restrito ao cadastro autorizado.</p><p><b>Seções configuráveis:</b> detalhamento diário, empresas com maior consumo de horas e distribuição por atividades (no Excel). As seleções são aplicadas diretamente ao conteúdo do e-mail.</p><p><b>Demais gráficos e indicadores:</b> continuam vinculados ao relatório geral. A seleção individual desses itens ainda não foi implementada.</p><p><b>Segurança:</b> esta tela administra o cadastro de permissões. A aplicação efetiva no envio automático e manual depende também da validação da Edge Function.</p></div></details><p class="subtle" style="margin-top:10px">Entradas e saídas da Produção: liberação exclusiva para o cadastro da Keila e dependente das validações do relatório. Cobranças recorrentes não são habilitadas neste módulo.</p>
   </div>
   <div id="emailAdminPanel" class="hide">
     <p id="emailAdminStatus" role="status" class="coverage-note">Aguardando abertura.</p>
@@ -1447,14 +1447,6 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
         <table><thead><tr><th>Setor</th><th>Colaborador</th><th>Último apontamento importado</th><th>Apontamentos</th><th>Observação</th></tr></thead>
           <tbody id="emailCoverageRows"><tr><td colspan="5">Consultando Supabase...</td></tr></tbody></table>
       </div>
-    </div>
-    <div class="card noprint" id="emailAttachmentReadinessCard" style="margin-top:16px;border-left:4px solid #218c89;background:#f7fbfa">
-      <div class="row" style="align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <div><h3 style="margin:0 0 5px">PDF e Excel · validação dos anexos</h3>
-          <p class="subtle" style="margin:0">Consulta segura ao gerador oficial para verificar se o modelo timbrado e os formatos PDF/XLSX foram homologados. Não gera anexos nem envia e-mails.</p></div>
-        <button type="button" class="s" id="emailAttachmentCheckButton" onclick="emailAttachmentCheck()">Verificar disponibilidade</button>
-      </div>
-      <p id="emailAttachmentCheckStatus" class="coverage-note" role="status">Verificação ainda não executada nesta sessão.</p>
     </div>
     <div class="card" id="emailOfficialManualPanel" style="margin-top:16px;border-left:4px solid #2457d6;background:#f8faff">
       <h3>Enviar relatório manual de teste</h3>
@@ -1685,7 +1677,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                         <li>
                             Em qualquer tabela: <b>clique no título da coluna para ordenar</b>
                             e use <b>“Colunas ▾”</b>
-                            para mostrar ou esconder colunas. O Excel e o PDF saem como você deixou a tabela.
+                            para mostrar ou esconder colunas. A visualização da tabela respeita as colunas selecionadas.
                         </li>
                     </ul>
                 </details>
@@ -5272,7 +5264,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
             '<label style="white-space:nowrap"><input type="checkbox" data-release-frequency="'+field+'" '+(x[field]===true?'checked ':'')+(!x.active?'disabled ':'')+'> '+label+'</label>'
           ).join('')+'</div></td>'+
         '<td>'+(flowEligible?'Somente rastreabilidade da Produção':('<div style="display:grid;gap:5px">'+
-          [['daily_detail','Dia a dia'],['customers','Empresas por horas'],['activities','Atividades / Excel']].map(([field,label])=>
+          [['daily_detail','Dia a dia'],['customers','Empresas por horas'],['activities','Atividades']].map(([field,label])=>
             '<label style="white-space:nowrap"><input type="checkbox" data-release-section="'+field+'" '+(x.report_sections?.[field]!==false?'checked ':'')+(!x.active?'disabled ':'')+'> '+label+'</label>'
           ).join('')+'</div>'))+'</td>'+
         '<td>'+(flowEligible?'Não se aplica':'<label><input type="checkbox" data-release-code="general" '+(general?'checked ':'')+(!x.active?'disabled ':'')+'> Liberado</label>')+'</td>'+
@@ -5602,7 +5594,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
      '<td>'+hhmm(p.gapMinutes)+'</td><td>'+peakNumber(p.gapsOver10m)+'</td><td>'+hhmm(p.longestGapMinutes)+'</td></tr>'));
    table('sqGapsDetails',(d.gaps||[]).map(p=>'<tr><td>'+escape(p.person)+'</td><td>'+displayDate(p.date)+'</td><td>'+
      escape(p.from)+'</td><td>'+escape(p.to)+'</td><td>'+hhmm(p.minutes)+'</td></tr>'));
-   peakMsg('Dados: '+displayDate(d.from)+' a '+displayDate(d.to)+'. '+peakNumber(d.daysWithRecords)+' dia(s) com registros. Semana e mês usam os apontamentos do Movidesk, excluindo fins de semana e feriados.');
+   peakMsg('Dados: '+displayDate(d.from)+' a '+displayDate(d.to)+'. '+peakNumber(d.daysWithRecords)+' dia(s) com registros. Comparativo por dia da semana usa datas reais e exclui fins de semana e feriados. '+(d.limitation||''));
  }
  async function loadPeaks(){
    el('sqPeakRefresh').disabled=true;peakMsg('Consultando horários e intervalos sincronizados...');
