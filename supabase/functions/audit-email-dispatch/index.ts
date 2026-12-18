@@ -908,7 +908,7 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
     '<h3 style="font-size:14px;color:#17345d">Volume de apontamentos</h3>'+
     detailTable(['Colaborador','Lançamentos','Chamados','Clientes','Dias','Média/dia','Dias não úteis'],emailTeam.map(x=>
       [x.name,String(x.entries),String(x.tickets),String(x.clients),String(x.days),x.averageMinutes===null?'—':duration(x.averageMinutes),duration(x.offMinutes)]))+
-    (journey.length>emailTeam.length?'<p style="font-size:12px">Mostrando '+emailTeam.length+' de '+journey.length+' colaboradores. Consulte o Excel, quando disponível, para mais detalhes.</p>':''):
+    (journey.length>emailTeam.length?'<p style="font-size:12px">Mostrando '+emailTeam.length+' de '+journey.length+' colaboradores. Consulte a Central de Auditoria para mais detalhes.</p>':''):
       '<p style="font-size:12px">Sem apontamentos importados nos setores vinculados.</p>'):'';
   const extraRows=extra.map(a=>{
     const d=String(a.appointment_date||'').slice(0,10);
@@ -929,7 +929,7 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
           showJourneyPercent(x.percent),x.referenceMinutes?duration(x.targetGap):'—',x.status])):
       detailTable(['Colaborador','Data','Horas'],daily.slice(0,emailDailyLimit).map(x=>[x.name,displayDate(x.day),duration(x.minutes)]))):
       '<p style="font-size:12px">Sem apontamentos importados.</p>')+
-    (daily.length>emailDailyLimit?'<p style="font-size:12px">Resumo no e-mail: '+emailDailyLimit+' de '+daily.length+' linhas. Consulte o Excel, quando disponível, para mais detalhes.</p>':''):'')+
+    (daily.length>emailDailyLimit?'<p style="font-size:12px">Resumo no e-mail: '+emailDailyLimit+' de '+daily.length+' linhas. Consulte a Central de Auditoria para mais detalhes.</p>':''):'')+
     (reportSectionOn(rec,'customers')?'<h3 style="color:#17345d;font-size:15px;margin-top:24px">Empresas com maior consumo de horas</h3>'+ 
     (companies.length?detailTable(['Empresa','Tempo','Chamados'],companies.map(x=>[x.name,duration(x.minutes),String(x.tickets)])):
       '<p style="font-size:12px">Sem empresas identificadas.</p>'):'')+
@@ -958,7 +958,7 @@ function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportK
     ...(scopedManagement ? [
       journeyNote,
       ...emailTeam.map(x=>`${safe(x.name)} | ${safe(x.sector)} | ${duration(x.minutes)} apontadas | jornada ${duration(x.targetMinutes)} | mínimo ${duration(x.minimumMinutes)} | ${showJourneyPercent(x.percent)} | faltam ${duration(x.minimumGap)} para o mínimo e ${duration(x.targetGap)} para a jornada | ${x.status}`),
-      ...(journey.length>emailTeam.length?[`Mostrando ${emailTeam.length} de ${journey.length} colaboradores. Consulte o Excel, quando disponível, para mais detalhes.`]:[]),
+      ...(journey.length>emailTeam.length?[`Mostrando ${emailTeam.length} de ${journey.length} colaboradores. Consulte a Central de Auditoria para mais detalhes.`]:[]),
       ...(!journey.length?['Sem apontamentos importados nos setores vinculados.']:[])
     ] : selected.length ? [
       `Meta mínima de referência . ${duration(journeyGaps.referenceMinimumMinutes)}`,
@@ -1124,7 +1124,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Política HTML-only: nenhum relatório oficial gera ou anexa PDF/XLSX.
-  // O pacote continua sendo usado internamente para enriquecer o HTML, mas não é enviado ao Apps Script.
+  // O pacote é usado somente para enriquecer o HTML e nunca é enviado ao Apps Script.
   const endpoint=validUrl();
   await assertEmailDeliveryEnabled(db);
   if(previewOnly)return {subject:cleanSubject,html:cleanHtml,text:cleanText};
@@ -1139,6 +1139,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
+  if (result.anexos !== 0) throw new Error('Envio bloqueado: anexos PDF/Excel estão desativados.');
 
 }
 async function isAdmin(req: Request) {
@@ -1839,7 +1840,7 @@ async function dispatch(payload:R = {}) {
     try {
       const exists = await db(`audit_email_sector_dispatches?dispatch_key=eq.${encodeURIComponent(key)}&select=dispatch_key,status&limit=1`);
       if (exists.length) { results.push({ recipientId: id, kind: t.kind, skipped: 'Ja registrado; revisar status antes de retentar' }); continue; }
-      // Conteudo pronto evita recalcular HTML e dados dos anexos as 9h.
+      // Conteudo pronto evita recalcular HTML e dados do relatório às 9h.
       // O snapshot so pode ser usado se a conciliacao ainda estiver valida.
       if(handled>=MAX_DISPATCH_BATCH)break;
       const prepared=await cachedReport(t);
