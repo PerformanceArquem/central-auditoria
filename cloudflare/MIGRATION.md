@@ -76,8 +76,28 @@ Essas rotas estão mapeadas no Worker de homologação atual. O código publicad
 - [x] Branch isolada criada: `migration/cloudflare-workers-homologation`.
 - [x] Inventário inicial GitHub / Vercel / Cloudflare / Supabase (somente leitura).
 - [x] Confirmação de que o Worker de homologação aponta para o Supabase existente.
-- [ ] Trazer o código implantado do Worker para controle de versão e reconciliá-lo com os fontes do repositório.
-- [ ] Completar os adaptadores e eliminar respostas 501 das rotas necessárias.
+- [x] Capturar o Worker implantado como snapshot versionado em `cloudflare/worker.baseline.mjs` (bundle gerado; ainda não é a fonte modular definitiva).
+- [x] Smoke test da interface: a página inicial respondeu e apresentou o título esperado.
+- [x] Smoke test de configuração pública: `/api/public-config` respondeu com a URL do projeto Supabase existente e chave publicável configurada; nenhum valor de chave foi registrado.
+- [x] Teste negativo de segurança: seis rotas protegidas (`ticket-manager`, `audit-ticket-lookup`, `audit-forecast-variances`, `audit-direct-comparisons`, `audit-production-metrics` e `movidesk`) rejeitaram chamadas sem sessão com HTTP 401, sem retornar dados.
+- [ ] Comparar a lógica de autenticação do bundle com a versão-fonte e criar testes autenticados em homologação.
+- [ ] Completar/adaptar handlers auxiliares ainda não roteados (incluindo rastreabilidade de Produção e prévia direta), conforme uso confirmado.
 - [ ] Validar bindings e segredos necessários, sem expor valores.
-- [ ] Executar testes de homologação sem envio de e-mail.
+- [ ] Executar testes funcionais de homologação sem envio de e-mail.
 - [ ] Validar domínio e plano de rollback antes de qualquer mudança de tráfego.
+
+
+## Inventário seguro de variáveis (somente nomes)
+
+A comparação de nomes de variáveis do ambiente de produção Vercel com os bindings do Worker foi feita sem solicitar descriptografia nem exibir valores.
+
+- O Worker já tem `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SERVICE_ROLE_KEY`; a URL foi conferida contra o projeto Supabase existente.
+- O Worker também tem `MOVIDESK_TOKEN` e `ZENVIA_ACCESS_TOKEN`.
+- `SUPABASE_ANON_KEY` não está como binding separado, mas a configuração pública do Worker usa a chave publicável já existente.
+- `SUPABASE_ALLOWED_EMAILS` existe na Vercel; o bundle atual do Worker usa uma regra explícita de conta autorizada. Essa diferença deve ser reconciliada com o código-fonte antes de trocar o mecanismo.
+- `ZENVIA_URA_SCOPE_CONFIRMED` existe na Vercel, mas não está no Worker. A reconciliação de voz permanece explicitamente desabilitada no bundle; não copiar o sinalizador como atalho para habilitá-la.
+- As variáveis `POSTGRES_*` são credenciais de integração/ligação direta, e não são necessárias para o fluxo REST atual da aplicação. Não copiá-las nem criar um segundo banco.
+- `AUDIT_ACCESS_KEY` e chaves de IA são usadas por handler auxiliar de estimativa, que não está entre as rotas chamadas pelo HTML atual. Não publicar nem habilitar esse handler sem validar necessidade e controles.
+- A lista de variáveis da Vercel contém configurações de Preview associadas a branches antigas; não tratá-las como configuração de produção nem copiá-las em lote.
+
+Os testes HTTP 401 são intencionais: demonstram que as rotas protegidas não entregam dados sem autenticação. A autenticação real, perfis administrativos e operações de gravação ainda exigem homologação com uma sessão válida; nenhum token foi solicitado ou exposto.
