@@ -1,4 +1,4 @@
-/* Relatório de Triagem da Inteligência. Exportação e envio manual de relatório. */
+/* Relatório de Triagem da Inteligência. Prévia e envio HTML manual. */
 (()=>{
  const el=id=>document.getElementById(id),safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const date=x=>x?new Date(x).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}):'—';
@@ -6,7 +6,7 @@
  let loaded=false,loading=false,items=[],current=[];
  const selectedIds=new Set();
  const visibleSelected=()=>current.filter(x=>selectedIds.has(String(x.id)));
- const exportItems=()=>el('itExportSelected').checked?visibleSelected():current;
+ const previewItems=()=>el('itPreviewSelected').checked?visibleSelected():current;
  const syncSelection=()=>{
   const count=visibleSelected().length;
   el('itSelectedCount').textContent=count+' de '+current.length+' chamados filtrados selecionados';
@@ -104,7 +104,7 @@
    el('itEmailTo').replaceChildren(...result.recipients.map(({name,email})=>new Option(name+' · '+email,email)));
    await loadCopies().catch(()=>{copyContacts=[];copySelected.clear();renderCopies();el('itEmailCcChoices').textContent='Lista indisponível. Feche e reabra o painel para tentar novamente.';});
    panel.classList.remove('hide');
-   el('itEmailStatus').textContent='A prévia usa os chamados da exportação atual.';
+   el('itEmailStatus').textContent='A prévia usa os chamados da seleção atual.';
   });
   if(panel.classList.contains('hide')&&el('itEmailStatus').textContent)status(el('itEmailStatus').textContent);
  }
@@ -112,9 +112,9 @@
   return runEmail(async()=>{
    invalidateEmail();
    const version=emailVersion;
-   const ids=exportItems().map(x=>String(x.id));
-   if(!ids.length)throw Error('Nenhum chamado nesta seleção de exportação.');
-   el('itEmailStatus').textContent='Gerando prévia e validando PDF e Excel...';
+   const ids=previewItems().map(x=>String(x.id));
+   if(!ids.length)throw Error('Nenhum chamado nesta seleção.');
+   el('itEmailStatus').textContent='Gerando prévia HTML do e-mail...';
    const preview=await emailAction('triage_manual_preview',{ids,to:el('itEmailTo').value,cc:copyEmails()});
    if(version!==emailVersion)return;
    emailSnapshot=preview.snapshotId;
@@ -126,13 +126,13 @@
   });
  }
  function sendEmail(){
-  if(!emailSnapshot||!window.confirm('Enviar o e-mail com os destinatários e anexos desta prévia?'))return;
+  if(!emailSnapshot||!window.confirm('Enviar o e-mail com o conteúdo HTML desta prévia?'))return;
   const snapshotId=emailSnapshot;
   return runEmail(async()=>{
    emailSnapshot=null;
    el('itEmailStatus').textContent='Confirmando envio...';
    const result=await emailAction('triage_manual_send',{snapshotId});
-   el('itEmailStatus').textContent=result.status==='already_sent'?'Este relatório já foi enviado para esse destinatário.':'E-mail enviado com PDF e Excel.';
+   el('itEmailStatus').textContent=result.status==='already_sent'?'Este relatório já foi enviado para esse destinatário.':'E-mail enviado com o relatório no corpo da mensagem.';
   });
  }
  const toggleVisible=checked=>{current.forEach(x=>checked?selectedIds.add(String(x.id)):selectedIds.delete(String(x.id)));paint()};
@@ -150,12 +150,6 @@
   return items.filter(x=>chosen.has(ageBucket(Number(x.queueDays)))&&(!t||x.type===t)&&
    (!q||norm([x.id,x.subject,x.client,x.status].join(' ')).includes(q)));
  };
- const outputColumns=[
-  ['Chamado',x=>x.id],['Tipo',x=>x.type],['Cliente',x=>x.client],['Assunto',x=>x.subject],
-  ['Dias na triagem',x=>x.queueDays],['Entrada na triagem',x=>date(x.queueSince)],
-  ['Abertura',x=>date(x.opened)],['Idade total (dias)',x=>x.ageDays??''],
-  ['Previsão',x=>date(x.forecast)],['Status',x=>x.status],
-  ['Próxima etapa',x=>x.nextStep],['Link Movidesk',x=>x.url]];
  function paint(){
   paintAgeLabel();
   current=selected();
@@ -187,33 +181,6 @@
    status('Fonte: Movidesk sincronizado · '+current.length+' chamado(s) após filtros · Última sincronização entre os registros: '+date(last)+'.');
   }catch(e){status('Falha na consulta: '+e.message)}
   finally{loading=false;el('itRefresh').disabled=false}
- }
- const rows=data=>data.map(x=>outputColumns.map(([,f])=>f(x)));
- const exportGuard=()=>{
-  const data=exportItems();
-  if(!data.length)status(el('itExportSelected').checked?'Selecione ao menos um chamado filtrado para exportar.':'Não há chamados para exportar.');
-  return data;
- };
- function excel(){
-  const data=exportGuard();if(!data.length)return;
-  if(!window.XLSX){status('Exportação Excel indisponível: biblioteca não carregada.');return}
-  const sheet=XLSX.utils.aoa_to_sheet([outputColumns.map(x=>x[0]),...rows(data)]);
-  sheet['!cols']=[{wch:12},{wch:7},{wch:35},{wch:70},{wch:18},{wch:22},{wch:15},{wch:18},{wch:16},{wch:20},{wch:32},{wch:55}];
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheet,'Inteligência - Triagem');
-  XLSX.writeFile(wb,'triagem-inteligencia-'+new Date().toISOString().slice(0,10)+'.xlsx');
- }
- function pdf(){
-  const data=exportGuard();if(!data.length)return;
-  const C=window.jspdf?.jsPDF;
-  if(!C){status('Exportação PDF indisponível: biblioteca não carregada.');return}
-  const doc=new C({orientation:'landscape'});
-  doc.setFontSize(15);doc.text('ARQUEM | Auditoria da Triagem da Inteligência',14,17);
-  doc.setFontSize(9);doc.text('Aguardando avaliação da Produção · dias na fila desde última movimentação · '+new Date().toLocaleDateString('pt-BR'),14,24);
-  const body=data.map(x=>[x.id,x.type,x.client,x.subject,x.queueDays,date(x.queueSince),date(x.forecast),x.status]);
-  if(typeof doc.autoTable!=='function'){status('Exportação PDF indisponível: tabela não carregada.');return}
-  doc.autoTable({startY:29,head:[['Chamado','Tipo','Cliente','Assunto','Dias na fila','Entrada','Previsão','Status']],
-   body,styles:{fontSize:7,overflow:'linebreak'},headStyles:{fillColor:[23,59,101]},columnStyles:{3:{cellWidth:85}},margin:12});
-  doc.save('triagem-inteligencia-'+new Date().toISOString().slice(0,10)+'.pdf');
  }
  window.intelligenceTriageInit=()=>{
   if(!loaded){
