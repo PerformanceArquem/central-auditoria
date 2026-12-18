@@ -1,6 +1,15 @@
 name: Publish isolated Intelligence triage mail extension
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/cloudflare-production-readiness
+    paths:
+      - apps-script/intelligence-triage-mail.gs
+      - scripts/install-triage-extension.mjs
+      - tests/triage-daily.test.mjs
+      - tests/triage-mail-idempotency.test.mjs
+      - .github/workflows/deploy-intelligence-triage.yml
 permissions:
   contents: read
 concurrency:
