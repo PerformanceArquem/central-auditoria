@@ -143,6 +143,33 @@ test("Movidesk test uses a single GET and does not expose the saved token", asyn
   }
 });
 
+test("manual sync proxy calls the existing incremental function with the user session", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/functions/v1/movidesk-incremental-sync")) {
+      return Response.json({ ok: true, mode: "sync_next", read: 2, saved: 2 });
+    }
+    throw new Error("unexpected request " + String(url));
+  };
+  try {
+    const response = await integrationSettingsHandler(request("POST", {
+      action: "sync_movidesk"
+    }, { Authorization: "Bearer user-session-token" }), ENV, verifyAllowed);
+    const result = await json(response);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.operation.read, 2);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].options.method, "POST");
+    assert.equal(JSON.parse(calls[0].options.body).action, "sync_next");
+    assert.equal(calls[0].options.headers.apikey, ENV.SUPABASE_PUBLISHABLE_KEY);
+    assert.equal(calls[0].options.headers.Authorization, "Bearer user-session-token");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Supabase connection test is read-only", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -168,9 +195,11 @@ test("Supabase connection test is read-only", async () => {
 test("UI and migration keep secrets out of browser-facing structures", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const migration = await readFile(new URL("../supabase/migrations/20261218193000_integration_settings_vault.sql", import.meta.url), "utf8");
+  const incremental = await readFile(new URL("../supabase/functions/movidesk-incremental-sync/index.ts", import.meta.url), "utf8");
+  const recent = await readFile(new URL("../supabase/functions/movidesk-recent-appointments/index.ts", import.meta.url), "utf8");
   assert.match(html, /id="integrationMovideskToken" type="password"/);
   assert.match(html, /id="integrationZenviaToken" type="password"/);
-  assert.match(html, /Credenciais protegidas pelo Supabase Vault/);
+  assert.match(html, /Credenciais protegidas pelo Supabase Vault/);\n  assert.match(html, /integrationMovideskSync/);
   assert.match(migration, /alter table public\.integration_secret_registry enable row level security/i);
   assert.match(migration, /revoke all on function public\.integration_secret_get/i);
   assert.match(migration, /grant execute on function public\.integration_secret_get\(text\) to service_role/i);
