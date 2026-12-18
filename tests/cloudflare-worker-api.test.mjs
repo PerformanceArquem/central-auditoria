@@ -330,7 +330,7 @@ test("interface: painel de integração Zenvia usa campo protegido e ações exp
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /id="integrationAdminCard"/);
   assert.match(html, /id="integrationZenviaToken" type="password"/);
-  assert.match(html, //api/admin/integrations/);
+  assert.ok(html.includes("/api/admin/integrations"));
   assert.match(html, /integrationZenviaSave/);
   assert.match(html, /integrationZenviaTest/);
 });
