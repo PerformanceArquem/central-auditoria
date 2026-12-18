@@ -33,7 +33,7 @@
    bar.setAttribute('aria-label',sector);bar.style.cssText='display:block;width:100%;margin:3px 0';
    criterion.textContent=basis;line.style.marginBottom='10px';line.append(label,bar,criterion);ranking.append(line);
   }
-  $('aiReportExport').disabled=false;$('aiReportPrint').disabled=false;
+  
  }
  const cols=[['Setores','bySector'],['Colaboradores','byCollaborator'],['Clientes','byClient'],['Atividades','byActivity']];
  function renderStats(data){
@@ -52,7 +52,7 @@
    for(const r of rows.slice(0,6)){const li=document.createElement('li');li.textContent=r.name+' — '+fmt(r.hours)+' h / '+r.entries+' apontamentos';list.append(li)}
    section.append(list);table.append(section);
   }
-  $('aiReportExport').disabled=false;$('aiReportPrint').disabled=false;
+  
  }
  async function submit(e){
   e?.preventDefault();if(processing)return;
@@ -112,7 +112,7 @@
    }
    const result=localInsight(intent,{...source,sector:$('aiReportSector').value.trim(),client:$('aiReportClient').value.trim(),collaborator:$('aiReportCollaborator').value.trim(),day:$('aiReportTo').value,clientCriticality,vipKnown});
    post('assistant',result.answer);
-   last=null;lastNarrative='';$('aiReportStats').replaceChildren();$('aiReportRanking').replaceChildren();$('aiReportExport').disabled=true;$('aiReportPrint').disabled=true;
+   last=null;lastNarrative='';$('aiReportStats').replaceChildren();$('aiReportRanking').replaceChildren();
    $('aiReportStatus').textContent='Consulta local concluída. Nenhum dado enviado ao Gemini; resultados exibidos somente na Central.';
   }catch(err){post('assistant','Consulta indisponível: '+String(err?.message||err));$('aiReportStatus').textContent='Não foi possível concluir a consulta local.';}
   finally{processing=false;$('aiReportSend').disabled=false;}
@@ -159,8 +159,8 @@
   const end=today();$('aiReportTo').value=end;$('aiReportFrom').value=addDays(end,-6);
   $('aiReportForm').addEventListener('submit',submit);
   addLocalInsights();
-  $('aiReportExport').addEventListener('click',exportCsv);
-  $('aiReportPrint').addEventListener('click',printReport);
+  
+  
   $('aiReportOpen').addEventListener('click',()=>{$('aiReportPanel').scrollIntoView({block:'start',behavior:'smooth'});$('aiReportPrompt').focus()});
   document.querySelectorAll('[data-ai-report-example]').forEach(b=>b.addEventListener('click',()=>{$('aiReportPrompt').value=b.dataset.aiReportExample||'';$('aiReportPrompt').focus()}));
   post('assistant','Olá! Peça um relatório, por exemplo: “Quais colaboradores apontaram mais horas no período?” ou “Compare horas por setor e destaque os apontamentos em feriados.” Escolha as datas e os filtros antes de enviar.');
