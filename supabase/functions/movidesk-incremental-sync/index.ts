@@ -96,7 +96,7 @@ async function md(params:Record<string,string>){
 }
 async function admin(req:Request){
  const authorization=req.headers.get("Authorization")??"";
- if(!/^Bearer\\s+/.test(authorization))return false;
+ if(!/^Bearer\s+/.test(authorization))return false;
  const key=env("SUPABASE_ANON_KEY")||ROLE;
  const response=await fetch(SUPA+"/auth/v1/user",{
   headers:{apikey:key,Authorization:authorization},signal:AbortSignal.timeout(10000)});
