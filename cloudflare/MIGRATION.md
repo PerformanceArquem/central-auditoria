@@ -102,3 +102,5 @@ Os handlers de voz validam a sessão e o perfil administrativo. O alias `ZENVIA_
 Uma verificação automática somente leitura foi agendada para 18/12/2026 às 09:15 (horário de Brasília), após a execução programada da Triagem. Ela não envia e-mails nem altera dados/configurações.
 
 - A função `monitoria-ai` versão **19** permanece ativa, consulta a lista oficial `audit_reporting_excluded_ticket_ids` e usa o helper compartilhado `movidesk-action-validity` para impedir ações em chamados marcados como excluídos.
+
+- `audit-email-dispatch` foi atualizado para a versão **199**: removidas referências de texto a Excel nos corpos de e-mail e adicionado bloqueio final caso o Apps Script retorne qualquer anexo. O remetente recebe somente assunto, texto, HTML e CC; o pacote de dados permanece interno para enriquecer o corpo.
