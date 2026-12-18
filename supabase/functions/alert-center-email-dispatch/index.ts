@@ -7,13 +7,15 @@ const env=(key:string)=>Deno.env.get(key)?.trim()||'';
 const official=new Set(['https://central-auditoria-iota.vercel.app','https://central-auditoria-arquem.vercel.app','https://centralauditoria.ddns.net','https://www.centralauditoria.ddns.net']);
 export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,clock=()=>new Date()){
  return async(req:Request)=>{
+ const adminKey=()=>{try{const v=JSON.parse(getEnv('SUPABASE_SECRET_KEYS')||'{}').default;if(typeof v==='string'&&v.trim())return v.trim();}catch{}return getEnv('SUPABASE_SECRET_KEY')||getEnv('SUPABASE_SERVICE_ROLE_KEY');};
+ const adminHeaders=(key:string,extra:Record<string,string>={})=>({apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),...extra});
  const origin=req.headers.get('origin')||'',headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info',...(official.has(origin)?{'Access-Control-Allow-Origin':origin}:{})};
  const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return reply({ok:false,error:'Apenas POST.'},405);
- const base=getEnv('SUPABASE_URL').replace(/\/$/,''),key=getEnv('SUPABASE_SERVICE_ROLE_KEY');
+ const base=getEnv('SUPABASE_URL').replace(/\/$/,''),key=adminKey();
  const db=async(path:string,options:RequestInit={})=>{
- const response=await fetcher(base+'/rest/v1/'+path,{...options,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',...(options.headers||{})},signal:AbortSignal.timeout(20000)});
+ const response=await fetcher(base+'/rest/v1/'+path,{...options,headers:adminHeaders(key,{'Content-Type':'application/json',...(options.headers||{})}),signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw Error('Consulta ou registro da Central indisponível.');
  const text=await response.text();return text?JSON.parse(text):[];
  };
@@ -103,7 +105,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const recipient=sectorRecipient(target.sector,recipients);
  if(recipient.linked_user_id){
  const users=await db('audit_users?user_id=eq.'+encodeURIComponent(recipient.linked_user_id)+'&is_active=eq.true&select=user_id&limit=2');
- const identity=await fetcher(base+'/auth/v1/admin/users/'+encodeURIComponent(recipient.linked_user_id),{headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(10000)});
+ const identity=await fetcher(base+'/auth/v1/admin/users/'+encodeURIComponent(recipient.linked_user_id),{headers:adminHeaders(key),signal:AbortSignal.timeout(10000)});
  const user=identity.ok?await identity.json():null;
  if(users.length!==1||String(user?.email||'').trim().toLowerCase()!==recipient.email)throw Error('Conta vinculada ao destinatário não confirmada.');
  }
@@ -157,6 +159,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const response=await fetcher(provider.toString(),{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:getEnv('GMAIL_MAIL_SECRET'),email:bundle.recipient,assunto:part.subject,texto:part.text,html:part.html}),signal:AbortSignal.timeout(60000)});
  const result=response.ok?await response.json().catch(()=>null):null;
  if(result?.sucesso!==true)throw Error('Aceite do provedor não confirmado.');
+  if(result.anexos!==0)throw Error('Envio bloqueado: anexos PDF/Excel desativados.');
  accepted++;await update({accepted_parts:accepted});
  }
  await update({status:'sent',sent_at:clock().toISOString()});
