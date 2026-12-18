@@ -1,7 +1,7 @@
-import auditProductionFlowHandler from "../api/audit-production-flow.js";
+import auditProductionFlowHandler from "../server/audit-production-flow.mjs";
 import auditProductionMetricsHandler from "../api/audit-production-metrics.js";
 import voiceReconciliationHandler from "../api/voice-reconciliation.js";
-import auditTicketInspectionHandler from "../api/audit-ticket-inspection.js";
+import auditTicketInspectionHandler from "../server/audit-ticket-inspection.mjs";
 import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
