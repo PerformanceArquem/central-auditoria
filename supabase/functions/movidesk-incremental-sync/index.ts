@@ -73,8 +73,21 @@ async function db(path:string,method="GET",payload?:unknown){
  return body?JSON.parse(body):null;
 }
 async function rpc(functionName:string,args:Record<string,unknown>={}){return db("rpc/"+functionName,"POST",args)}
+let cachedMovideskToken:string|null=null,cachedMovideskTokenUntil=0;
+async function getMovideskToken():Promise<string>{
+ if(Date.now()<cachedMovideskTokenUntil)return cachedMovideskToken??"";
+ let token="";
+ try{
+  const stored=await rpc("integration_secret_get",{p_integration_key:"movidesk"});
+  if(typeof stored==="string")token=stored.trim();
+ }catch{/* Vault migration not applied: fall back to the existing function binding. */}
+ if(!token)token=env("MOVIDESK_TOKEN");
+ cachedMovideskToken=token||null;
+ cachedMovideskTokenUntil=Date.now()+60000;
+ return token;
+}
 async function md(params:Record<string,string>){
- const token=env("MOVIDESK_TOKEN");if(!token)throw Error("MOVIDESK_TOKEN ausente");
+ const token=await getMovideskToken();if(!token)throw Error("Credencial Movidesk ausente");
  const url=new URL(API);url.searchParams.set("token",token);
  for(const [key,val] of Object.entries(params))url.searchParams.set(key,val);
  const r=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
@@ -83,14 +96,19 @@ async function md(params:Record<string,string>){
 }
 async function admin(req:Request){
  const authorization=req.headers.get("Authorization")??"";
- if(!/^Bearer\s+/.test(authorization))return false;
+ if(!/^Bearer\\s+/.test(authorization))return false;
  const key=env("SUPABASE_ANON_KEY")||ROLE;
  const response=await fetch(SUPA+"/auth/v1/user",{
   headers:{apikey:key,Authorization:authorization},signal:AbortSignal.timeout(10000)});
  if(!response.ok)return false;
- const user=await response.json();if(!user?.id)return false;
- const rows=await db("audit_users?user_id=eq."+encodeURIComponent(user.id)+"&role=eq.admin&is_active=eq.true&select=user_id&limit=1");
- return Array.isArray(rows)&&rows.length===1;
+ const user=await response.json();
+ const googleIdentity=Array.isArray(user?.identities)&&user.identities.some((identity:Record<string,unknown>)=>{
+  const data=identity.identity_data as Record<string,unknown>|undefined;
+  return identity.provider==="google"&&data?.email_verified===true&&
+   String(data?.email??"").toLowerCase()==="performance@arquem.com.br";
+ });
+ return !user?.is_anonymous&&!!user?.email_confirmed_at&&
+  String(user?.email??"").toLowerCase()==="performance@arquem.com.br"&&googleIdentity;
 }
 type State={window_start:string;window_end:string;next_offset:number};
 async function current(){
