@@ -184,7 +184,7 @@ async function inspectCoreTables(config) {
       });
       if (!response.ok) return { table: item.table, label: item.label, available: false, estimate: null };
       const range = response.headers.get("Content-Range") || "";
-      const match = /\\/(\\d+|\\*)$/.exec(range);
+      const match = /\/(\d+|\*)$/.exec(range);
       return {
         table: item.table,
         label: item.label,
