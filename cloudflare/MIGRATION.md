@@ -92,3 +92,31 @@ A comparação com a Vercel foi feita sem descriptografar nem exibir valores.
 - Revisar se os handlers auxiliares não roteados ainda são usados por algum fluxo externo.
 - Validar o comportamento dos e-mails sem disparo real; Supabase Edge Functions e cron permanecem como estão.
 - Preparar domínio, corte gradual e rollback somente após os testes e aprovação final.
+
+## Segunda rodada de validação — consultas, monitoria e relatórios
+
+Data: 17/12/2026.
+
+### Consultas e proteção das rotas
+
+- A página principal carrega na URL de homologação e exibe os módulos de relatórios, qualidade do Suporte e Auditoria da Produção.
+- A rota real de alertas de monitoria é `/api/ticket-manager?monitoria=reviews&kind=alerts`; não é uma rota independente `/api/monitoria`. A rota está ligada ao Worker e respondeu HTTP 401 sem sessão, como esperado.
+- As rotas principais de consulta (`ticket-manager`, `audit-ticket-lookup`, `audit-forecast-variances`, `audit-direct-comparisons`, `audit-production-metrics`, `audit-production-flow` e `movidesk`) responderam HTTP 401 sem sessão. Isso confirma a aplicação do bloqueio de autenticação, mas não comprova leitura autenticada nem retorno de dados.
+- A rota `/api/voice-reconciliation` respondeu HTTP 400 sem os parâmetros de operação; não foi executada uma reconciliação.
+
+### Relatórios
+
+- A interface de prévia executiva usa diretamente a Edge Function existente `audit-email-dispatch`, ação `director_preview`; não depende das rotas auxiliares `/api/audit-report-source` ou `/api/audit-direct-report-preview`.
+- O código da ação `director_preview` retorna `preview: true` e monta os dados/HTML de prévia; não chama a rotina de envio. A função também exige administrador autenticado para essa ação.
+- A consulta de qualidade do Suporte usa a ação `support_quality_metrics` da mesma Edge Function e também exige administrador autenticado.
+- Foi identificado um ponto pendente preexistente: a interface chama a ação `support_peak_activity` para os gráficos de picos e intervalos, mas essa ação não consta na lista de ações aceitas pelo código atual de `audit-email-dispatch`. Sem corrigir a Edge Function, esse comparativo tende a retornar “Ação desconhecida”. A Edge Function foi mantida intacta conforme a restrição da migração.
+- O teste funcional de prévia com dados reais não foi concluído porque requer sessão administrativa válida. Nenhum login, token ou credencial foi solicitado.
+
+### Resultado e limites
+
+- Confirmado: publicação Cloudflare, carregamento da interface, configuração pública apontando para o mesmo projeto Supabase e bloqueio de acesso sem sessão nas rotas protegidas.
+- Parcial: presença e roteamento do endpoint de alertas de monitoria; código e fluxo de prévia executiva; código da consulta de qualidade do Suporte.
+- Pendente: leitura autenticada de notas/alertas de monitoria, execução de consultas reais, cálculo de indicadores, prévia executiva com dados, teste de PDF/Excel sem envio e validação do fluxo completo.
+- Não houve envio de e-mails, escrita em tabelas, alteração de Edge Functions/cron, alteração de DNS/domínio, mudança na Vercel ou mudança de dados/schema do Supabase.
+
+A migração continua em homologação. Não considerar a troca de produção liberada até que os testes autenticados e os pontos pendentes sejam resolvidos e aprovados.
