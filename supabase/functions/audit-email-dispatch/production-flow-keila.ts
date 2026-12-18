@@ -94,13 +94,15 @@ export function keilaProductionReport(
     '<div style="height:22px;width:'+width(entered)+'%;background:#2b64b6"></div></div></td><td width="48" align="right"><b>'+entered+'</b></td></tr>'+
     '<tr><td>Saídas</td><td><div style="height:22px;background:#e5ebf2">'+
     '<div style="height:22px;width:'+width(exited)+'%;background:#21886b"></div></div></td><td align="right"><b>'+exited+'</b></td></tr>'+
-    '</table></td></tr></table></td></tr></table></body></html>';
+    '</table><!-- ARQUEM_REPORT_EXTRA_SECTIONS --></td></tr></table></td></tr></table></body></html>';
   const packet={
     schema:'arquem-mail-v1',
     title,from:data.from,to:data.to,partial:false,historicalIncomplete:false,
     metrics:{entered,exited},
-    // O detalhamento permanece somente na fonte interna; o pacote de anexos contém totais.
-    productionFlow:{entered,exited},
+    productionFlow:{entered,exited,movements:data.movements.map(m=>({
+      id:m.id,direction:m.direction,at:m.at,subject:m.subject,client:m.client,
+      fromTeam:m.fromTeam,toTeam:m.toTeam,responsible:m.responsible,actor:m.actor
+    }))},
     collaborators:[],customers:[],activities:[],daily:[],tickets:[],forecastVariances:[]
   };
   return {title,text,html,packet,limited:false};
