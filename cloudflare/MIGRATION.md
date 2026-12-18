@@ -103,6 +103,6 @@ A comparação de nomes de variáveis do ambiente de produção Vercel com os bi
 - `ZENVIA_URA_SCOPE_CONFIRMED` existe na Vercel, mas não está no Worker. A reconciliação de voz permanece explicitamente desabilitada no bundle; não copiar o sinalizador como atalho para habilitá-la.
 - As variáveis `POSTGRES_*` são credenciais de integração/ligação direta, e não são necessárias para o fluxo REST atual da aplicação. Não copiá-las nem criar um segundo banco.
 - `AUDIT_ACCESS_KEY` e chaves de IA são usadas por handler auxiliar de estimativa, que não está entre as rotas chamadas pelo HTML atual. Não publicar nem habilitar esse handler sem validar necessidade e controles.
-- A lista de variáveis da Vercel contém configurações de Preview associadas a branches antigas; não tratá-las como configuração de produção nem copiá-las em lote.
+- A lista de variáveis da Vercel contém configurações de Preview associadas a branches antigas; não tratá-las como configuração de produção nem copiá-las em lote. O Worker já mantém os bindings necessários para as rotas atuais, então nenhum valor secreto precisou ser extraído da Vercel nesta fase.
 
 Os testes HTTP 401 são intencionais: demonstram que as rotas protegidas não entregam dados sem autenticação. A autenticação real, perfis administrativos e operações de gravação ainda exigem homologação com uma sessão válida; nenhum token foi solicitado ou exposto.
