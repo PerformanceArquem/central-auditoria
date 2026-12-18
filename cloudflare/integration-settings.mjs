@@ -1,0 +1,282 @@
+const ALLOWED_EMAIL = "performance@arquem.com.br";
+const INTEGRATIONS = new Set(["movidesk", "zenvia_voice"]);
+const JSON_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store"
+};
+
+function reply(status, body) {
+  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+function serviceHeaders(key) {
+  const headers = { apikey: key, "Content-Type": "application/json" };
+  // Supabase's new sb_secret_* keys are sent in apikey only; legacy service_role
+  // JWT keys still require the Authorization header.
+  if (!key.startsWith("sb_secret_")) headers.Authorization = "Bearer " + key;
+  return headers;
+}
+
+function projectRef(url) {
+  try { return new URL(url).hostname.split(".")[0] || null; }
+  catch { return null; }
+}
+
+function validPortalUrl(value) {
+  if (value == null || value === "") return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password ||
+        url.search || url.hash || !/^[a-z0-9.-]+$/i.test(url.hostname) ||
+        (url.pathname !== "/" && url.pathname !== "")) return undefined;
+    return url.origin;
+  } catch { return undefined; }
+}
+
+async function readBody(request) {
+  const length = Number(request.headers.get("Content-Length") || 0);
+  if (length > 12000) return { error: "Dados enviados acima do limite permitido." };
+  const raw = await request.text();
+  if (raw.length > 12000) return { error: "Dados enviados acima do limite permitido." };
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { error: "Formato inválido." };
+    return { value };
+  } catch { return { error: "JSON inválido." }; }
+}
+
+function supabaseConfig(env) {
+  const url = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const key = String(env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || !key) return null;
+  return { url, key, headers: serviceHeaders(key) };
+}
+
+async function dbFetch(config, path, options = {}) {
+  return fetch(config.url + path, {
+    ...options,
+    headers: { ...config.headers, ...(options.headers || {}) },
+    redirect: "error",
+    signal: AbortSignal.timeout(12000)
+  });
+}
+
+async function loadSecret(config, integrationKey) {
+  const response = await dbFetch(config, "/rest/v1/rpc/integration_secret_get", {
+    method: "POST",
+    body: JSON.stringify({ p_integration_key: integrationKey })
+  });
+  if (!response.ok) throw new Error("Não foi possível recuperar a credencial protegida.");
+  const value = await response.json().catch(() => null);
+  if (typeof value === "string" && value.trim()) return value;
+  if (Array.isArray(value) && typeof value[0] === "string" && value[0].trim()) return value[0];
+  return null;
+}
+
+async function audit(config, integrationKey, action, result, actorEmail) {
+  const response = await dbFetch(config, "/rest/v1/integration_config_audit", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      integration_key: integrationKey,
+      action,
+      result,
+      actor_email: actorEmail
+    })
+  });
+  return response.ok;
+}
+
+async function updateTestStatus(config, integrationKey, ok) {
+  const query = new URLSearchParams({ integration_key: "eq." + integrationKey });
+  await dbFetch(config, "/rest/v1/integration_secret_registry?" + query.toString(), {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ last_test_at: new Date().toISOString(), last_test_ok: ok })
+  }).catch(() => null);
+}
+
+async function testMovidesk(token) {
+  const url = new URL("https://api.movidesk.com/public/v1/tickets");
+  url.searchParams.set("token", token);
+  url.searchParams.set("$top", "1");
+  url.searchParams.set("$select", "id,subject");
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+    ? "Movidesk recusou a credencial. Confira o token e as permissões."
+    : "Não foi possível testar a conexão com o Movidesk.");
+  const data = await response.json().catch(() => null);
+  if (!Array.isArray(data)) throw new Error("O Movidesk retornou uma resposta inesperada.");
+  return "Movidesk respondeu à consulta de teste.";
+}
+
+async function testZenvia(token) {
+  const response = await fetch("https://voice-api.zenvia.com/ramal/relatorio", {
+    method: "GET",
+    headers: { "Access-Token": token, Accept: "application/json" },
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+    ? "Zenvia recusou a credencial. Confira o token e as permissões."
+    : "Não foi possível testar a conexão com a Zenvia.");
+  const data = await response.json().catch(() => null);
+  if (data?.sucesso === false || !Array.isArray(data?.dados?.relatorio)) {
+    throw new Error("A Zenvia retornou uma resposta inesperada.");
+  }
+  return "Zenvia Voice respondeu à consulta de teste.";
+}
+
+async function testSupabase(config) {
+  const response = await dbFetch(config, "/rest/v1/audit_users?select=user_id&limit=1", {
+    method: "GET",
+    headers: { Accept: "application/json" }
+  });
+  if (!response.ok) throw new Error("Não foi possível consultar o projeto Supabase configurado.");
+  const data = await response.json().catch(() => null);
+  if (!Array.isArray(data)) throw new Error("O Supabase retornou uma resposta inesperada.");
+  return "Supabase respondeu à consulta de leitura.";
+}
+
+export default async function integrationSettingsHandler(request, env, verifyAccess) {
+  if (!["GET", "POST"].includes(request.method)) {
+    return reply(405, { ok: false, error: "Método não permitido." });
+  }
+
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== new URL(request.url).origin) {
+        return reply(403, { ok: false, error: "Origem não autorizada." });
+      }
+    } catch { return reply(403, { ok: false, error: "Origem não autorizada." }); }
+  }
+
+  const access = await verifyAccess(request, env);
+  if (access?.status !== 200 || String(access.email || "").toLowerCase() !== ALLOWED_EMAIL) {
+    return reply(access?.status === 401 ? 401 : 403, { ok: false, error: "Acesso restrito à conta administradora autorizada." });
+  }
+
+  const config = supabaseConfig(env);
+  if (!config) return reply(503, { ok: false, error: "A conexão administrativa com o Supabase não está configurada." });
+
+  if (request.method === "GET") {
+    try {
+      const query = new URLSearchParams({
+        select: "integration_key,portal_url,updated_at,last_test_at,last_test_ok",
+        order: "integration_key.asc"
+      });
+      const [registryResponse, auditResponse] = await Promise.all([
+        dbFetch(config, "/rest/v1/integration_secret_registry?" + query.toString(), { method: "GET" }),
+        dbFetch(config, "/rest/v1/integration_config_audit?select=integration_key,action,result,actor_email,created_at&order=created_at.desc&limit=20", { method: "GET" })
+      ]);
+      if (!registryResponse.ok || !auditResponse.ok) {
+        return reply(503, { ok: false, error: "A estrutura de configurações ainda não foi aplicada ao Supabase de homologação." });
+      }
+      const registry = await registryResponse.json();
+      const history = await auditResponse.json();
+      const rows = Array.isArray(registry) ? registry : [];
+      const configured = Object.fromEntries(["movidesk", "zenvia_voice"].map(key => {
+        const row = rows.find(item => item.integration_key === key);
+        return [key, row ? {
+          configured: true,
+          portalUrl: key === "movidesk" ? row.portal_url : null,
+          updatedAt: row.updated_at,
+          lastTestAt: row.last_test_at,
+          lastTestOk: row.last_test_ok
+        } : { configured: false, portalUrl: null, updatedAt: null, lastTestAt: null, lastTestOk: null }];
+      }));
+      return reply(200, {
+        ok: true,
+        integrations: configured,
+        supabase: {
+          connected: true,
+          url: config.url,
+          projectRef: projectRef(config.url),
+          publishableConfigured: !!(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY)
+        },
+        history: Array.isArray(history) ? history : []
+      });
+    } catch {
+      return reply(502, { ok: false, error: "Não foi possível carregar o status das integrações." });
+    }
+  }
+
+  const parsed = await readBody(request);
+  if (parsed.error) return reply(400, { ok: false, error: parsed.error });
+  const body = parsed.value;
+  const action = String(body.action || "");
+  const integrationKey = String(body.integrationKey || "");
+
+  if (action === "test" && integrationKey === "supabase") {
+    try {
+      const message = await testSupabase(config);
+      await audit(config, "supabase", "test", "success", ALLOWED_EMAIL);
+      return reply(200, { ok: true, message });
+    } catch (error) {
+      await audit(config, "supabase", "test", "failure", ALLOWED_EMAIL);
+      return reply(502, { ok: false, error: error.message || "Falha no teste do Supabase." });
+    }
+  }
+
+  if (!INTEGRATIONS.has(integrationKey)) {
+    return reply(400, { ok: false, error: "Integração inválida." });
+  }
+
+  if (action === "save") {
+    const secret = typeof body.secret === "string" ? body.secret.trim() : "";
+    if (secret.length < 8 || secret.length > 4096 || /[\r\n\0]/.test(secret)) {
+      return reply(400, { ok: false, error: "Informe uma credencial válida." });
+    }
+    const portalUrl = integrationKey === "movidesk" ? validPortalUrl(body.portalUrl) : null;
+    if (integrationKey === "movidesk" && portalUrl === undefined) {
+      return reply(400, { ok: false, error: "Informe o endereço HTTPS válido do portal Movidesk." });
+    }
+    try {
+      const response = await dbFetch(config, "/rest/v1/rpc/integration_secret_put", {
+        method: "POST",
+        body: JSON.stringify({
+          p_integration_key: integrationKey,
+          p_secret: secret,
+          p_portal_url: portalUrl,
+          p_actor_email: ALLOWED_EMAIL
+        })
+      });
+      if (!response.ok) {
+        await audit(config, integrationKey, "save", "failure", ALLOWED_EMAIL);
+        return reply(503, { ok: false, error: "Não foi possível salvar a credencial protegida. Confira se a migration de configurações foi aplicada." });
+      }
+      await audit(config, integrationKey, "save", "success", ALLOWED_EMAIL);
+      return reply(200, { ok: true, message: "Credencial armazenada com segurança. O valor não será exibido novamente." });
+    } catch {
+      await audit(config, integrationKey, "save", "failure", ALLOWED_EMAIL);
+      return reply(502, { ok: false, error: "Falha ao salvar a credencial protegida." });
+    }
+  }
+
+  if (action === "test") {
+    try {
+      const secret = await loadSecret(config, integrationKey);
+      if (!secret) return reply(409, { ok: false, error: "Cadastre a credencial antes de testar a conexão." });
+      const message = integrationKey === "movidesk"
+        ? await testMovidesk(secret)
+        : await testZenvia(secret);
+      await updateTestStatus(config, integrationKey, true);
+      await audit(config, integrationKey, "test", "success", ALLOWED_EMAIL);
+      return reply(200, { ok: true, message });
+    } catch (error) {
+      await updateTestStatus(config, integrationKey, false);
+      await audit(config, integrationKey, "test", "failure", ALLOWED_EMAIL);
+      return reply(502, { ok: false, error: error.message || "Falha no teste da integração." });
+    }
+  }
+
+  return reply(400, { ok: false, error: "Ação inválida." });
+}
