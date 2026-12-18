@@ -1128,6 +1128,8 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/audit-production-metrics") return invokeNodeHandler(auditProductionMetricsHandler, request);
   if (pathname === "/api/movidesk") return movideskReadProxy(request, env);
   if (pathname === "/api/voice-reconciliation") {
+    const voiceAccess = await verifyAccess(request, env);
+    if (voiceAccess.status !== 200) return json(voiceAccess.status, { ok: false, error: voiceAccess.error });
     const [zenviaToken, movideskToken] = await Promise.all([
       getStoredIntegrationSecret(env, "zenvia_voice"),
       getStoredIntegrationSecret(env, "movidesk")
