@@ -201,7 +201,7 @@ export function reconcile(calls,tickets,{maxGapMinutes=20}={}){
   ticketsWithoutPhone:prepared.length-ticketsWithPhone}};
 }
 async function auth(req,base,key,signal){
- const bearer=/^Bearer\\s+(.+)$/i.exec(req.headers.authorization||'');
+ const bearer=/^Bearer\s+(.+)$/i.exec(req.headers.authorization||'');
  if(!bearer)return {code:401,error:'Faça login na Central'};
  const u=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+bearer[1]},signal});
  if(!u.ok)return {code:401,error:'Sessão inválida'};
