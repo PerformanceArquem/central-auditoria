@@ -1,5 +1,7 @@
 const ALLOWED_EMAIL = "performance@arquem.com.br";
 const INTEGRATIONS = new Set(["movidesk", "zenvia_voice"]);
+const SECRET_CACHE = new Map();
+const SECRET_CACHE_TTL_MS = 60000;
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store"
@@ -71,6 +73,24 @@ async function loadSecret(config, integrationKey) {
   if (typeof value === "string" && value.trim()) return value;
   if (Array.isArray(value) && typeof value[0] === "string" && value[0].trim()) return value[0];
   return null;
+}
+
+
+export async function getStoredIntegrationSecret(env, integrationKey) {
+  if (!INTEGRATIONS.has(integrationKey)) return null;
+  const cached = SECRET_CACHE.get(integrationKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const config = supabaseConfig(env);
+  if (!config) return null;
+  try {
+    const value = await loadSecret(config, integrationKey);
+    if (value) SECRET_CACHE.set(integrationKey, { value, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
+    return value;
+  } catch {
+    // Keep the currently configured Worker binding as a safe fallback until
+    // the Vault migration is applied or a stored credential is available.
+    return null;
+  }
 }
 
 async function audit(config, integrationKey, action, result, actorEmail) {
@@ -253,7 +273,7 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
         await audit(config, integrationKey, "save", "failure", ALLOWED_EMAIL);
         return reply(503, { ok: false, error: "Não foi possível salvar a credencial protegida. Confira se a migration de configurações foi aplicada." });
       }
-      return reply(200, { ok: true, message: "Credencial armazenada com segurança. O valor não será exibido novamente." });
+      SECRET_CACHE.delete(integrationKey);\n      return reply(200, { ok: true, message: "Credencial armazenada com segurança. O valor não será exibido novamente." });
     } catch {
       await audit(config, integrationKey, "save", "failure", ALLOWED_EMAIL);
       return reply(502, { ok: false, error: "Falha ao salvar a credencial protegida." });
