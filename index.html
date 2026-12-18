@@ -1897,7 +1897,11 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                       <h3 style="margin:0 0 6px">Supabase</h3>
                       <p id="integrationSupabaseStatus" class="subtle" style="margin:0 0 10px">Status não consultado.</p>
                       <p id="integrationSupabaseProject" style="font-size:12px;overflow-wrap:anywhere;margin:0 0 12px">Projeto configurado no servidor.</p>
-                      <button type="button" class="s" id="integrationSupabaseTest">Testar leitura do banco</button>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="s" id="integrationSupabaseTest">Testar leitura do banco</button>
+                        <button type="button" class="s" id="integrationSupabaseTables">Consultar tabelas principais</button>
+                      </div>
+                      <div id="integrationSupabaseTablesResult" class="subtle" style="font-size:12px;margin:10px 0 0">A consulta é somente leitura e retorna estimativas, não registros.</div>
                       <p class="subtle" style="font-size:12px;margin:10px 0 0">URL e chave pública são verificadas. A chave administrativa nunca é exibida nem editada nesta tela.</p>
                     </div>
                   </div>
@@ -5559,6 +5563,21 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
     }catch(error){setStatus(error.message||'Falha no teste de conexão.',true);await load();}
     finally{button.disabled=false;}
   }
+  async function inspectSupabaseTables(){
+    const button=el('integrationSupabaseTables');button.disabled=true;
+    setStatus('Consultando as tabelas principais do Supabase em modo somente leitura...');
+    try{
+      const data=await request('tables',{action:'tables'});
+      const host=el('integrationSupabaseTablesResult');host.replaceChildren();
+      for(const item of data.tables||[]){
+        const line=document.createElement('div');
+        line.textContent=item.label+' · '+(item.available?(item.estimate===null?'disponível · volume não estimado':'~'+item.estimate.toLocaleString('pt-BR')+' registros'):'não disponível');
+        host.appendChild(line);
+      }
+      setStatus(data.note||'Consulta das tabelas concluída.');
+    }catch(error){setStatus(error.message||'Falha ao consultar tabelas.',true);}
+    finally{button.disabled=false;}
+  }
   async function syncMovidesk(action,buttonId){
     const button=el(buttonId);button.disabled=true;
     setStatus(action==='sync_movidesk'?'Executando o próximo lote incremental do Movidesk...':'Consultando o estado da sincronização incremental...');
@@ -5584,6 +5603,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
   el('integrationZenviaSave').addEventListener('click',()=>save('zenvia_voice','integrationZenviaToken',null,'integrationZenviaSave'));
   el('integrationZenviaTest').addEventListener('click',()=>test('zenvia_voice','integrationZenviaTest'));
   el('integrationSupabaseTest').addEventListener('click',()=>test('supabase','integrationSupabaseTest'));
+  el('integrationSupabaseTables').addEventListener('click',inspectSupabaseTables);
   el('integrationMovideskSyncStatus').addEventListener('click',()=>syncMovidesk('sync_status','integrationMovideskSyncStatus'));
   el('integrationMovideskSync').addEventListener('click',()=>syncMovidesk('sync_movidesk','integrationMovideskSync'));
   load();
