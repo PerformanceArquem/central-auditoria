@@ -1,8 +1,8 @@
 import {triagePresentation} from './presentation.ts';
 import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
-import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml} from '../_shared/read-receipts.ts';
+
 import config from '../../../config/intelligence-triage.json' with {type:'json'};
-import {classify,summarize} from './model.mjs';
+import {classify,summarize,filterExcludedTickets} from './model.mjs';
 const env=(k:string)=>Deno.env.get(k)?.trim()||'';
 const adminKey=()=>{try{const v=JSON.parse(env('SUPABASE_SECRET_KEYS')||'{}').default;if(typeof v==='string'&&v.trim())return v.trim();}catch{}return env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');};
 const adminHeaders=(key:string,extra:Record<string,string>={})=>({apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),...extra});
@@ -18,11 +18,27 @@ async function md(params:Record<string,string>,allowMissing=false){
  if(!r.ok)throw Error('Movidesk HTTP '+r.status);return await r.json();
 }
 async function provider(action:string,payload:Record<string,unknown>={}){
- if(action==='triage_send')await assertEmailDeliveryEnabled(path=>db(path));
+ if(action==='triage_send_html_only')await assertEmailDeliveryEnabled(path=>db(path));
  const endpoint=new URL(env('GMAIL_WEBAPP_URL'));if(endpoint.hostname!=='script.google.com'||endpoint.protocol!=='https:'||!endpoint.pathname.endsWith('/exec'))throw Error('Web App corporativo inválido');
- const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:env('GMAIL_MAIL_SECRET'),action,...payload}),signal:AbortSignal.timeout(action==='triage_validate'&&payload.manual===true?90000:60000)});
+ const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:env('GMAIL_MAIL_SECRET'),action,...payload}),signal:AbortSignal.timeout(action==='triage_validate_html_only'&&payload.manual===true?90000:60000)});
  if(!r.ok)throw Error('Gmail Web App HTTP '+r.status);const result=await r.json();if(result.sucesso!==true)throw Error('Gmail Web App: '+String(result.erro||'recusado'));return result;
 }
+
+async function excludedTicketIds(ids:string[]){
+ const result=new Set<string>();
+ const clean=ids.filter(x=>/^\\d{1,20}$/.test(x));
+ const chunks:string[][]=[];
+ for(let i=0;i<clean.length;i+=120)chunks.push(clean.slice(i,i+120));
+ for(let i=0;i<chunks.length;i+=4){
+  const pages=await Promise.all(chunks.slice(i,i+4).map(part=>{
+   const values=part.map(x=>'"'+x+'"').join(',');
+   return db('audit_reporting_excluded_ticket_ids?select=ticket_id&ticket_id=in.('+encodeURIComponent(values)+')');
+  }));
+  for(const page of pages)for(const row of page||[])result.add(String(row.ticket_id));
+ }
+ return result;
+}
+
 class UnavailableTriageTickets extends Error {}
 async function snapshot(selectedIds?:string[]){
  const reference=new Date(),all:Record<string,unknown>[]=[],ids=new Set();
@@ -36,10 +52,15 @@ async function snapshot(selectedIds?:string[]){
  const queue=selectedIds||[...ids];for(let off=0;off<queue.length;off+=3){
   const details=await Promise.all(queue.slice(off,off+3).map(async id=>{const t=await md({id:String(id)},!!selectedIds);if(!t&&selectedIds)return null;if(String(t.id)!==id)throw Error('Detalhe Movidesk inconsistente');return t;}));all.push(...details.filter(Boolean));
  }
- const items=all.map(t=>classify(t,reference.getTime())).filter(Boolean).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
+ const excluded=await excludedTicketIds(all.map(t=>String(t.id)));
+ const eligible=filterExcludedTickets(all,excluded);
+ const eligibleIds=new Set(eligible.map(t=>String(t.id)));
+ const excludedSelected=(selectedIds||[]).filter(id=>all.some(t=>String(t.id)===id)&&!eligibleIds.has(id));
+ const items=eligible.map(t=>classify(t,reference.getTime())).filter(Boolean).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:config.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(reference);
- const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API — estado e históricos consultados nesta execução',candidates:all.length,metrics:summarize(items),items};
+ const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API + lista oficial de exclusões — estado e históricos consultados nesta execução',candidates:eligible.length,excludedCandidates:all.length-eligible.length,metrics:summarize(items),items};
  if(selectedIds){
+  if(excludedSelected.length)throw new UnavailableTriageTickets('Chamados excluídos da auditoria; pontuação bloqueada: '+excludedSelected.map(id=>'#'+id).join(', ')+'.');
   const available=new Set(items.map(item=>String(item.id)));
   const unavailable=selectedIds.filter(id=>!available.has(id));
   if(unavailable.length)throw new UnavailableTriageTickets('Chamados indisponíveis na Triagem do Movidesk: '+unavailable.map(id=>'#'+id).join(', ')+'. Atualize a lista ou retire esses chamados da seleção e gere outra prévia.');
@@ -54,27 +75,33 @@ async function send(report:any,prepared?:any,manual?:{to:string,cc:string[],sele
  const prior=manual?[]:await db('audit_triage_dispatches?reference_date=eq.'+report.date+'&dispatch_key=like.intelligence-triage:*&select=email,status,gmail_id');
  if(!manual&&config.recipients.every(rec=>prior.some(row=>row.email===rec.email&&row.status==='sent')))
   return config.recipients.map(rec=>({email:rec.email,status:'already_sent',gmailId:prior.find(row=>row.email===rec.email).gmail_id}));
- const validation=prepared||await provider('triage_validate',{report});
- if(validation.rows!==report.items.length||!validation.pdfBytes||!validation.xlsxBytes||validation.sent!==false||validation.mailReady!==true)throw Error('Validação dos anexos/envio corporativo não confirmada');
- const {files:validatedFiles,...validationMetadata}=validation;
+ const validationRecipient=manual?config.recipients.find(rec=>rec.email===manual.to):config.recipients[0];
+ if(!validationRecipient)throw Error('Destinatário corporativo inválido');
+ const validationPresentation=triagePresentation(report,validationRecipient);
+ const validation=prepared||await provider('triage_validate_html_only',{
+  report,email:validationRecipient.email,subject:validationPresentation.subject,
+  texto:validationPresentation.text,html:validationPresentation.html,
+  manual:!!manual,cc:manual?.cc||[]
+ });
+ if(validation.rows!==report.items.length||validation.htmlReady!==true||validation.mailReady!==true||
+    validation.sent!==false||validation.htmlOnly!==true||validation.attachments!==0)
+  throw Error('Validação do conteúdo HTML do e-mail não confirmada');
+ const validationMetadata={...validation,htmlOnly:true,attachments:0};
  const results=[];
  for(const recipient of config.recipients.filter(rec=>!manual||rec.email===manual.to)){
   const key=manual?'intelligence-triage-manual:'+report.date+':'+recipient.email+':'+manual.selection:'intelligence-triage:'+report.date+':'+recipient.email;
   const claimed=await db('audit_triage_dispatches?on_conflict=dispatch_key','POST',{dispatch_key:key,reference_date:report.date,email:recipient.email,snapshot_id:report.snapshotId,status:'processing',attachment_validation:validationMetadata},'resolution=ignore-duplicates,return=representation');
   if(!claimed.length){const [prior]=await db('audit_triage_dispatches?dispatch_key=eq.'+encodeURIComponent(key));results.push({email:recipient.email,status:prior?.status==='sent'?'already_sent':prior?.status||'unconfirmed'});continue;}
   try{
-   let {subject,text,html}=triagePresentation(report,recipient);
-   const receipt=await prepareReadReceipt((path,init={})=>db(path,init.method||'GET',init.body?JSON.parse(String(init.body)):undefined,new Headers(init.headers).get('Prefer')||'return=representation'),
-     env('SUPABASE_SERVICE_ROLE_KEY'),{dispatchKey:key,recipientName:recipient.name,from:report.date,to:report.date,source:'triage'},recipient.email,subject);
-   text+=receipt.text;html=appendReceiptHtml(html,receipt.html);
-   const packet={email:recipient.email,assunto:subject,texto:text,html,dispatchKey:key,report,files:validatedFiles};
-   const result=await provider('triage_send',manual?{...packet,report:{...report,manual:undefined},manual:true,cc:manual.cc}:packet);
-   if(result.anexos!==2||!result.providerId||result.accepted!==true)throw Error('Aceite corporativo/anexos incompleto');
-   await markReceiptDelivered((path,init={})=>db(path,init.method||'GET',init.body?JSON.parse(String(init.body)):undefined),key)
-     .catch(()=>console.error('Registro de leitura da triagem requer conferência; mensagem já aceita.'));
-   await db('audit_triage_dispatches?dispatch_key=eq.'+encodeURIComponent(key),'PATCH',{status:'sent',sent_at:new Date().toISOString(),provider_id:result.providerId,provider_result:result});results.push({email:recipient.email,status:'sent',providerId:result.providerId});
+   const {subject,text,html}=triagePresentation(report,recipient);
+   const packet={email:recipient.email,assunto:subject,texto:text,html,dispatchKey:key,report};
+   const result=await provider('triage_send_html_only',manual?{...packet,report:{...report,manual:undefined},manual:true,cc:manual.cc}:packet);
+   if(result.attachments!==0||!result.providerId||result.accepted!==true)throw Error('Aceite do envio HTML incompleto');
+   await db('audit_triage_dispatches?dispatch_key=eq.'+encodeURIComponent(key),'PATCH',{status:'sent',sent_at:new Date().toISOString(),provider_id:result.providerId,provider_result:result});
+   results.push({email:recipient.email,status:'sent',providerId:result.providerId});
   }catch(e){await db('audit_triage_dispatches?dispatch_key=eq.'+encodeURIComponent(key),'PATCH',{status:'uncertain',error:String(e)});results.push({email:recipient.email,status:'uncertain'});}
- }return results;
+ }
+ return results;
 }
 const manualActions=['triage_manual_recipients','triage_manual_preview','triage_manual_send'];
 const hashValue=async(value:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -87,7 +114,7 @@ async function manualAction(req:Request,body:any){
   if(typeof body.snapshotId!=='string'||!/^[0-9a-f-]{36}$/.test(body.snapshotId))return json({ok:false,error:'Gere uma nova prévia.'},400);
   const [saved]=await db('audit_triage_snapshots?id=eq.'+body.snapshotId);
   const manual=saved?.report?.manual;
-  if(!manual||manual.actor!==actor||!(Date.now()-Date.parse(saved.created_at)<=1800000)||saved.attachment_preview?.manualReady!==true)
+  if(!manual||manual.actor!==actor||!(Date.now()-Date.parse(saved.created_at)<=1800000)||saved.attachment_preview?.htmlOnly!==true||saved.attachment_preview?.manualReady!==true)
    return json({ok:false,error:'Prévia indisponível ou expirada. Gere outra.'},409);
   const results=await send({...saved.report,snapshotId:saved.id,sha256:saved.sha256},saved.attachment_preview,manual);
   const result=results[0];
@@ -106,16 +133,17 @@ async function manualAction(req:Request,body:any){
   if(error instanceof UnavailableTriageTickets)return json({ok:false,error:error.message},409);
   throw error;
  }
- const validation=await provider('triage_validate',{report,manual:true,email:recipient.email,cc});
- if(validation.manualReady!==true||validation.rows!==report.items.length||validation.sent!==false||validation.mailReady!==true||
-    !validation.pdfBytes||!validation.xlsxBytes||validation.files?.length!==2)
-  return json({ok:false,error:'O serviço corporativo ainda não confirmou os anexos e o suporte a cópia.'},503);
+ const {subject,text,html}=triagePresentation(report,recipient);
+ const validation=await provider('triage_validate_html_only',{report,manual:true,email:recipient.email,cc,subject,texto:text,html});
+ if(validation.manualReady!==true||validation.rows!==report.items.length||validation.sent!==false||
+    validation.mailReady!==true||validation.htmlReady!==true||validation.htmlOnly!==true||validation.attachments!==0)
+  return json({ok:false,error:'O serviço corporativo ainda não confirmou a prévia HTML e o suporte a cópia.'},503);
  const selection=await hashValue(JSON.stringify([...ids].sort()));
  const savedReport={...report,manual:{actor,to:recipient.email,cc,selection}};
  const sha256=await hashValue(JSON.stringify(savedReport));
- const [saved]=await db('audit_triage_snapshots','POST',{reference_date:report.date,report:savedReport,sha256,attachment_preview:validation});
- const {subject,html}=triagePresentation(report,recipient);
- return json({ok:true,snapshotId:saved.id,to:recipient.email,cc,subject,html,rows:report.items.length,pdfBytes:validation.pdfBytes,xlsxBytes:validation.xlsxBytes});
+ const deliveryPreview={...validation,htmlOnly:true,attachments:0};
+ const [saved]=await db('audit_triage_snapshots','POST',{reference_date:report.date,report:savedReport,sha256,attachment_preview:deliveryPreview});
+ return json({ok:true,snapshotId:saved.id,to:recipient.email,cc,subject,html,rows:report.items.length,htmlOnly:true});
 }
 Deno.serve(async req=>{
  if(req.method!=='POST')return json({ok:false},405);
@@ -126,10 +154,12 @@ Deno.serve(async req=>{
   if(body.action==='validate'){
    const [saved]=await db('audit_triage_snapshots?report->>manual=is.null&order=created_at.desc&limit=1');if(!saved)throw Error('Snapshot ausente');
    const report={...saved.report,snapshotId:saved.id,sha256:saved.sha256};
-   const validation=await provider('triage_validate',{report});
-   if(validation.rows!==report.items.length||!validation.files||validation.sent!==false)throw Error('Anexos inválidos');
-   await db('audit_triage_snapshots?id=eq.'+saved.id,'PATCH',{attachment_preview:validation});
-   return json({ok:true,snapshotId:saved.id,rows:validation.rows,pdfBytes:validation.pdfBytes,xlsxBytes:validation.xlsxBytes,sent:false});
+   const recipient=config.recipients[0],presentation=triagePresentation(report,recipient);
+   const validation=await provider('triage_validate_html_only',{report,email:recipient.email,subject:presentation.subject,texto:presentation.text,html:presentation.html});
+   if(validation.rows!==report.items.length||validation.htmlReady!==true||validation.htmlOnly!==true||validation.sent!==false)throw Error('Prévia HTML inválida');
+   const deliveryPreview={...validation,htmlOnly:true,attachments:0};
+   await db('audit_triage_snapshots?id=eq.'+saved.id,'PATCH',{attachment_preview:deliveryPreview});
+   return json({ok:true,snapshotId:saved.id,rows:validation.rows,htmlReady:true,sent:false});
   }
   if(body.action==='scheduled'){
    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:config.timezone,weekday:'short',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
@@ -142,7 +172,7 @@ Deno.serve(async req=>{
   if(body.action==='send'&&body.snapshotId){
    if(!/^[0-9a-f-]{36}$/.test(body.snapshotId))throw Error('Snapshot inválido');
    const [saved]=await db('audit_triage_snapshots?id=eq.'+body.snapshotId);if(!saved||saved.report?.manual||Date.now()-Date.parse(saved.created_at)>1800000)throw Error('Snapshot ausente ou expirado');
-   report={...saved.report,snapshotId:saved.id,sha256:saved.sha256};prepared=saved.attachment_preview;if(!prepared)throw Error('Anexos não validados');
+   report={...saved.report,snapshotId:saved.id,sha256:saved.sha256};prepared=saved.attachment_preview;if(!prepared?.htmlOnly)throw Error('Prévia HTML não validada');
   }else report=await snapshot();
   if(body.action==='preview')return json({ok:true,report});
   const results=await send(report,prepared);return json({ok:results.every(x=>x.status==='sent'||x.status==='already_sent'),date:report.date,total:report.items.length,results});
