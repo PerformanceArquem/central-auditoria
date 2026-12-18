@@ -143,6 +143,32 @@ test("Movidesk test uses a single GET and does not expose the saved token", asyn
   }
 });
 
+test("Supabase table overview is limited to read-only count estimates", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    return new Response(JSON.stringify([{ id: 1 }]), {
+      status: 200,
+      headers: { "Content-Range": "0-0/123", "Content-Type": "application/json" }
+    });
+  };
+  try {
+    const response = await integrationSettingsHandler(request("POST", {
+      action: "tables"
+    }), ENV, verifyAllowed);
+    const result = await json(response);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.tables.length, 5);
+    assert.ok(result.body.tables.every(item => item.available && item.estimate === 123));
+    assert.equal(calls.length, 5);
+    assert.ok(calls.every(call => call.options.method === "GET"));
+    assert.ok(calls.every(call => call.options.headers.Range === "0-0"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("manual sync proxy calls the existing incremental function with the user session", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -197,13 +223,17 @@ test("UI and migration keep secrets out of browser-facing structures", async () 
   const migration = await readFile(new URL("../supabase/migrations/20261218193000_integration_settings_vault.sql", import.meta.url), "utf8");
   const incremental = await readFile(new URL("../supabase/functions/movidesk-incremental-sync/index.ts", import.meta.url), "utf8");
   const recent = await readFile(new URL("../supabase/functions/movidesk-recent-appointments/index.ts", import.meta.url), "utf8");
+  const voice = await readFile(new URL("../api/voice-reconciliation.js", import.meta.url), "utf8");
   assert.match(html, /id="integrationMovideskToken" type="password"/);
   assert.match(html, /id="integrationZenviaToken" type="password"/);
   assert.match(html, /Credenciais protegidas pelo Supabase Vault/);
   assert.match(html, /integrationMovideskSync/);
+  assert.match(html, /integrationSupabaseTables/);
   assert.match(migration, /alter table public\.integration_secret_registry enable row level security/i);
   assert.match(migration, /revoke all on function public\.integration_secret_get/i);
   assert.match(migration, /grant execute on function public\.integration_secret_get\(text\) to service_role/i);
+  assert.match(voice, /x-arquem-zenvia-token/);
+  assert.match(voice, /performance@arquem.com.br/);
   assert.match(incremental, /integration_secret_get/);
   assert.match(recent, /integration_secret_get/);
   assert.match(incremental, /performance@arquem/);
