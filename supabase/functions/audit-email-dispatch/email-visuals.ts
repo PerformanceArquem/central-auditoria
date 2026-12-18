@@ -30,7 +30,7 @@ export function reportSubject(rec:R,kind:string,from:string,to:string,options:{p
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const valid=(n:unknown)=>Number.isFinite(Number(n))&&Number(n)>=0;
 const hours=(v:number)=>{v=Math.round(v);return String(Math.floor(v/60)).padStart(2,'0')+'h'+String(v%60).padStart(2,'0');};
-const panel=(title:string,subtitle:string,body:string)=>'<div data-arquem-visual="v1" style="margin:24px 0;padding:20px;border:1px solid #dce7f2;border-radius:12px;background:#ffffff"><div style="font-size:10px;letter-spacing:1.5px;font-weight:700;color:#218c89">VISÃO DO PERÍODO</div><h2 style="font-size:17px;line-height:1.4;color:#173b65;margin:7px 0">'+esc(title)+'</h2><p style="margin:0 0 15px;color:#65758a;font-size:12px;line-height:1.6">'+esc(subtitle)+'</p>'+body+'</div>';
+const panel=(title:string,subtitle:string,body:string)=>'<div data-arquem-visual="v3" style="margin:22px 0;padding:21px 22px;border:1px solid #dce7f2;border-radius:14px;background:#ffffff;box-shadow:0 3px 12px rgba(20,47,80,.05)"><div style="font-size:10px;letter-spacing:1.5px;font-weight:700;color:#218c89">VISÃO DO PERÍODO</div><h2 style="font-size:17px;line-height:1.4;color:#173b65;margin:7px 0">'+esc(title)+'</h2><p style="margin:0 0 15px;color:#65758a;font-size:12px;line-height:1.6">'+esc(subtitle)+'</p>'+body+'</div>';
 function bars(rows:{label:string;value:number;color:string;display?:string}[],maximum:number){
  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse">'+rows.map(r=>{
   const width=maximum>0?Math.min(100,Math.max(0,r.value/maximum*100)):0;
