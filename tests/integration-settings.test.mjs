@@ -199,10 +199,14 @@ test("UI and migration keep secrets out of browser-facing structures", async () 
   const recent = await readFile(new URL("../supabase/functions/movidesk-recent-appointments/index.ts", import.meta.url), "utf8");
   assert.match(html, /id="integrationMovideskToken" type="password"/);
   assert.match(html, /id="integrationZenviaToken" type="password"/);
-  assert.match(html, /Credenciais protegidas pelo Supabase Vault/);\n  assert.match(html, /integrationMovideskSync/);
+  assert.match(html, /Credenciais protegidas pelo Supabase Vault/);
+  assert.match(html, /integrationMovideskSync/);
   assert.match(migration, /alter table public\.integration_secret_registry enable row level security/i);
   assert.match(migration, /revoke all on function public\.integration_secret_get/i);
   assert.match(migration, /grant execute on function public\.integration_secret_get\(text\) to service_role/i);
+  assert.match(incremental, /integration_secret_get/);
+  assert.match(recent, /integration_secret_get/);
+  assert.match(incremental, /performance@arquem\\.com\\.br/);
   assert.doesNotMatch(html, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/);
   const source = html.match(/<script type="text\/plain" id="tm-application-source">([\s\S]*?)<\/script>/);
   assert.ok(source, "application source block exists");
