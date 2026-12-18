@@ -47,6 +47,7 @@ const FRONTEND_ORIGINS = new Set([
   'https://central-auditoria-iota.vercel.app',
   'https://centralauditoria.ddns.net',
   'https://www.centralauditoria.ddns.net',
+  'https://central-auditoria-homologacao.performance-6d5.workers.dev',
   ...E('REPORT_ALLOWED_ORIGINS').split(',').map(x => x.trim()).filter(Boolean)
 ]);
 function corsHeaders(req: Request): Headers {
@@ -130,7 +131,7 @@ async function requireProductionReady() {
 async function source(from: string, to: string, limit = 25000) {
   // Datas de atividade, não datas de abertura dos tickets.
   const appts = await list('audit_direct_appointments',
-    `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,limit);
+    `?select=appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,limit);
   if (appts.some(a => !Number.isFinite(Number(a.duration_minutes)) || Number(a.duration_minutes) < 0))
     throw new Error('Duracao negativa ou invalida encontrada: validar base antes do envio');
   return appts;
@@ -192,6 +193,30 @@ function ratingSummary(ratings: SupportRating[]) {
   };
 }
 
+
+async function supportPeakActivity(payload: R) {
+ const reference=String(payload.date??dateBR());
+ const valid=(v:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ if(!valid(reference)||reference>dateBR())return json({ok:false,error:'Selecione uma data válida, não futura.'},400);
+ const monday=shift(reference,weekday(reference)===0?-6:1-weekday(reference));
+ const sunday=shift(monday,6),monthFrom=reference.slice(0,7)+'-01';
+ const monthTo=shift(shift(monthFrom,32).slice(0,7)+'-01',-1),ignored=await holidays();
+ const summarize=async(from:string,requestedTo:string)=>{
+  const to=requestedTo>dateBR()?dateBR():requestedTo;
+  const rows=await list('audit_direct_appointments','?select=appointment_key,collaborator_name,appointment_date,duration_minutes&sector=eq.Suporte&appointment_date=gte.'+from+'&appointment_date=lte.'+to+'&order=appointment_date.asc,appointment_key.asc');
+  const days=workdays(from,to,ignored),names=['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira'];
+  const weekdays=names.map((day,index)=>{
+   const n=index+1,matchingDays=days.filter(d=>weekday(d)===n),selected=rows.filter(r=>weekday(String(r.appointment_date))===n);
+   const minutes=selected.reduce((sum,r)=>sum+Math.max(0,Number(r.duration_minutes)||0),0);
+   return {day,starts:selected.length,workdays:matchingDays.length,averageStarts:matchingDays.length?Math.round(selected.length/matchingDays.length*100)/100:0,minutes};
+  });
+  const ranked=weekdays.filter(x=>x.workdays>0).sort((a,b)=>b.averageStarts-a.averageStarts||b.starts-a.starts);
+  return {from,to,peakWeekday:ranked.length&&ranked[0].starts?{day:ranked[0].day}:null,peakHour:null,hourly:[],appointments:rows.length,referenceDays:days.length,weekdays,daysWithRecords:new Set(rows.map(r=>String(r.appointment_date))).size,collaborators:[],gaps:[],limitation:'A base sincronizada registra a data do apontamento, mas não armazena horário inicial/final. O comparativo por dia da semana é válido; picos por hora e intervalos entre apontamentos não podem ser calculados sem esses horários.'};
+ };
+ const [week,month]=await Promise.all([summarize(monday,sunday),summarize(monthFrom,monthTo)]);
+ return json({ok:true,week,month});
+}
+
 async function supportQualityMetrics(payload: R) {
   const from = String(payload.from ?? '');
   const to = String(payload.to ?? '');
@@ -203,7 +228,7 @@ async function supportQualityMetrics(payload: R) {
   const [ratings, ignored, appointments] = await Promise.all([
     supportRatings(from, to), holidays(),
     list('audit_direct_appointments',
-      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
+      `?select=appointment_key,ticket_id,collaborator_name,duration_minutes&sector=eq.Suporte&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`)
   ]);
   const team = new Map<string, { person: string; minutes: number; appointments: number; tickets: Set<string>; ratings: number; excellent: number }>();
   const personFor = (name: unknown) => {
@@ -693,65 +718,67 @@ function workdays(from: string, to: string, ignored: Set<string>) {
 const emailEsc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));
 const displayDate=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):d;
 function reportEmailHtml(rec:R,report:{text:string;teamJourneyHtml?:string;exportData?:R;metrics:{appointments:number;tickets:number;minutes:number;days:number;people?:number;referenceTargetMinutes?:number;referenceMinimumMinutes?:number;targetGapMinutes?:number;minimumGapMinutes?:number}},from:string,to:string,kind:ReportKind,partial:boolean,manual:boolean,alertsHtml='',detailsHtml='',executiveHtml='',forecastHtml='',ticketData?:R){
- const m=report.metrics;
- const targetPerDay=Number(rec.daily_target_minutes??480);
- const minPercent=Number(rec.minimum_percent??80);
- const target=m.referenceTargetMinutes??Math.round(targetPerDay*m.days);
- const minimum=m.referenceMinimumMinutes??Math.round(target*minPercent/100);
- const targetGap=m.targetGapMinutes??Math.max(0,target-m.minutes);
- const minimumGap=m.minimumGapMinutes??Math.max(0,minimum-m.minutes);
- const teamLabel=(m.people??1)>1?' (equipe)':'';
- const missing=m.appointments===0;
- const identity=reportIdentity(rec);
- const person=safe(identity.title);
- const hierarchy=identity.hierarchy.length?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 8px;border-top:1px solid #dce7f2;border-bottom:1px solid #dce7f2"><tr>'+identity.hierarchy.map(label=>'<td align="center" style="padding:12px 6px;color:#315f79;font-size:12px;line-height:1.5">'+emailEsc(label)+'</td>').join('')+'</tr></table>':'';
- const sector=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors.map(safe).join(' · '):(safe(rec.sector)||(rec.scope==='management'?'Todos os setores':'')))||'Gestão';
- const k=REPORT_LABEL[kind];
- const badge=manual?'TESTE MANUAL':partial?'DADOS PARCIAIS':'RELATÓRIO DE APONTAMENTOS';
- const esc=emailEsc;
- const tile=(label:string,value:string)=>'<td width="50%" valign="top" style="padding:8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6fc;border:1px solid #e0e7f2;border-radius:10px"><tr><td style="padding:15px 16px"><div style="color:#65748b;font-size:12px;font-weight:600">'+esc(label)+'</div><div style="color:#102b51;font-size:23px;font-weight:750;margin-top:6px">'+esc(value)+'</div></td></tr></table></td>';
- const detail=report.text.split('\n').filter(x=>x.startsWith('- ')).slice(0,12);
- const lines=detail.length?detail.map((s,i)=>'<tr><td style="padding:10px 12px;background:'+(i%2?'#f5f8fc':'#ffffff')+';border-bottom:1px solid #e7edf6;color:#293b54;font-size:12px">'+esc(s.slice(2))+'</td></tr>').join(''):
-   '<tr><td style="padding:15px 12px;color:#65748b;font-size:13px">Não há apontamentos importados para este período.</td></tr>';
- const completeness=partial?'A sincronização dos registros do Movidesk ainda está em andamento. Os números podem mudar.':
-    'Indicadores baseados nos registros importados do Movidesk para o período informado.';
- const note=missing?'SEM REGISTROS IMPORTADOS: não é possível concluir ausência de trabalho nem avaliar cumprimento de jornada.':
-   'O tempo apresentado é tempo apontado no Movidesk; não representa controle de ponto ou avaliação definitiva de produtividade.';
- const missingMetrics=missing?'<div style="color:#66768d;font-size:13px;margin-top:12px">Metas de referência não avaliadas por ausência de apontamentos importados.</div>':
-   '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px"><tr>'+
-     tile('Meta mínima de referência'+teamLabel,duration(minimum))+tile('Jornada de referência'+teamLabel,duration(target))+'</tr><tr>'+
-     tile('Falta para a meta mínima'+teamLabel,duration(minimumGap))+
-     tile('Falta para a jornada'+teamLabel,duration(targetGap))+'</tr></table>';
- const test=manual?'<div style="background:#eaf3ff;color:#174c99;border:1px solid #c8ddff;padding:14px 16px;border-radius:8px;margin:0 0 18px;font-size:13px"><strong>ENVIO DE TESTE</strong> — Mensagem para verificar o recebimento. Não substitui um relatório definitivo.</div>':'';
- const warning=(partial||missing)?'<div style="background:#fff8e9;color:#86520f;border-left:4px solid #e4ad38;padding:14px 16px;border-radius:7px;font-size:13px;margin:18px 0">'+esc(completeness)+'<div style="margin-top:7px">'+esc(note)+'</div></div>':
-   '<p style="color:#65748b;font-size:12px;line-height:1.5">'+esc(note)+'</p>';
- return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'+
- '<body style="margin:0;padding:0;background:#edf2f9;font-family:Arial,Helvetica,sans-serif;color:#1e304a">'+
- '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#edf2f9"><tr><td align="center" style="padding:32px 12px">'+
- '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:650px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe5f2">'+
- '<tr><td align="center" style="background:#102c4f;padding:28px 30px;color:#fff;text-align:center">'+
- '<div style="font-size:13px;letter-spacing:2px;font-weight:750;color:#8fd5e7">ARQUEM SISTEMAS</div>'+
- '<div style="font-size:26px;font-weight:750;margin-top:12px">Central de Auditoria</div>'+
- '<div style="font-size:13px;color:#bed1e8;margin-top:8px">'+esc(kind==='monthly'||kind==='annual'?'Balancete '+k.toLowerCase():'Relatório '+k.toLowerCase()+' de apontamentos')+'</div>'+
- '</td></tr><tr><td style="padding:26px 26px 12px">'+test+
- '<div style="font-size:11px;color:#3873ae;letter-spacing:1px;font-weight:700;text-align:center">'+esc(badge)+'</div>'+
- '<h1 style="font-size:23px;line-height:1.3;margin:10px 0 8px;color:#102b51;text-align:center">'+esc(person)+'</h1>'+
- '<div style="color:#5e718b;font-size:13px;text-align:center;line-height:1.6">'+esc(identity.kind)+' · '+esc(sector)+'<br>'+esc(displayDate(from))+' a '+esc(displayDate(to))+'</div>'+hierarchy+
- '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:23px -8px 5px"><tr>'+
- tile('Horas apontadas',duration(m.minutes))+tile('Apontamentos',String(m.appointments))+'</tr><tr>'+
- tile('Chamados com horas',String(m.tickets))+tile('Dias úteis de referência',String(m.days))+'</tr></table>'+
- warning+renderHourCharts({metrics:m,visual:report.exportData?.visual,group:deliveryGroup(rec),dailyAllowed:reportSectionOn(rec,'daily_detail')})+
- executiveHtml+forecastHtml+
- (report.teamJourneyHtml||
-   '<div style="font-size:15px;color:#18385e;font-weight:700;margin:23px 0 6px">Referências de jornada</div>'+missingMetrics)+
- (report.teamJourneyHtml?'':'<div style="font-size:15px;color:#18385e;font-weight:700;margin:24px 0 12px">'+
-   esc(rec.collaborator_name?'Destaques dos apontamentos':'Resumo por colaborador')+'</div>'+
-   '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5edf7;border-radius:8px;overflow:hidden">'+lines+'</table>')+
- detailsHtml+alertsHtml+(ticketData?ticketExecutiveHtml(ticketData):'')+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
- '<p style="font-size:11px;line-height:1.6;color:#64748b;margin:22px 0">Fonte: API Movidesk / Central de Auditoria. Registros importados; não substitui o ponto eletrônico e não comprova produtividade ou presença.</p>'+
- '</td></tr><tr><td style="background:#f4f7fb;border-top:1px solid #dce5f0;padding:20px 26px;color:#718096;font-size:11px">'+
- 'ARQUEM SISTEMAS &nbsp;|&nbsp; Central de Auditoria &nbsp;|&nbsp; Mensagem automática, não responda</td></tr>'+
- '</table></td></tr></table></body></html>';
+  const m=report.metrics;
+  const targetPerDay=Number(rec.daily_target_minutes??480);
+  const minPercent=Number(rec.minimum_percent??80);
+  const target=m.referenceTargetMinutes??Math.round(targetPerDay*m.days);
+  const minimum=m.referenceMinimumMinutes??Math.round(target*minPercent/100);
+  const targetGap=m.targetGapMinutes??Math.max(0,target-m.minutes);
+  const minimumGap=m.minimumGapMinutes??Math.max(0,minimum-m.minutes);
+  const teamLabel=(m.people??1)>1?' (equipe)':'';
+  const missing=m.appointments===0;
+  const identity=reportIdentity(rec);
+  const person=safe(identity.title);
+  const hierarchy=identity.hierarchy.length?'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 4px;border-top:1px solid #dce6ef;border-bottom:1px solid #dce6ef"><tr>'+identity.hierarchy.map(label=>'<td align="center" style="padding:12px 6px;color:#315f79;font-size:12px;line-height:1.5">'+emailEsc(label)+'</td>').join('')+'</tr></table>':'';
+  const sector=(Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors.map(safe).join(' · '):(safe(rec.sector)||(rec.scope==='management'?'Todos os setores':'')))||'Gestão';
+  const k=REPORT_LABEL[kind];
+  const badge=manual?'TESTE MANUAL':partial?'DADOS PARCIAIS':'RELATÓRIO DE APONTAMENTOS';
+  const esc=emailEsc;
+  const tile=(label:string,value:string,noData=false)=>'<td width="50%" valign="top" style="padding:7px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e3eaf2;border-radius:12px"><tr><td width="5" bgcolor="#218c89" style="font-size:1px;line-height:1px">&nbsp;</td><td style="padding:15px 16px"><div style="color:#62748a;font-size:10px;font-weight:700;letter-spacing:.65px;text-transform:uppercase">'+esc(label)+'</div><div style="color:'+(noData?'#718096':'#173b65')+';font-size:'+(noData?'13px':'24px')+';font-weight:'+(noData?'600':'750')+';line-height:1.4;margin-top:8px">'+(noData?'<span style="display:inline-block;padding:6px 9px;background:#eef2f6;border:1px solid #e1e7ed;border-radius:7px">Sem dados no período</span>':esc(value))+'</div></td></tr></table></td>';
+  const detail=report.text.split('\n').filter(x=>x.startsWith('- ')).slice(0,12);
+  const lines=detail.length?detail.map((s,i)=>'<tr><td style="padding:11px 13px;background:'+(i%2?'#f6f9fc':'#ffffff')+';border-bottom:1px solid #e7edf3;color:#293b54;font-size:12px;line-height:1.55">'+esc(s.slice(2))+'</td></tr>').join(''):
+    '<tr><td style="padding:15px 13px;color:#65748b;font-size:13px">Não há apontamentos importados para este período.</td></tr>';
+  const completeness=partial?'A sincronização dos registros do Movidesk ainda está em andamento. Os números podem mudar.':
+     'Indicadores baseados nos registros importados do Movidesk para o período informado.';
+  const note=missing?'SEM REGISTROS IMPORTADOS: não é possível concluir ausência de trabalho nem avaliar cumprimento de jornada.':
+    'O tempo apresentado é tempo apontado no Movidesk; não representa controle de ponto ou avaliação definitiva de produtividade.';
+  const missingMetrics=missing?'<div style="color:#66768d;font-size:13px;margin-top:12px">Metas de referência não avaliadas por ausência de apontamentos importados.</div>':
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px"><tr>'+
+      tile('Meta mínima de referência'+teamLabel,duration(minimum))+tile('Jornada de referência'+teamLabel,duration(target))+'</tr><tr>'+
+      tile('Falta para a meta mínima'+teamLabel,duration(minimumGap))+
+      tile('Falta para a jornada'+teamLabel,duration(targetGap))+'</tr></table>';
+  const test=manual?'<div style="background:#eaf3ff;color:#174c99;border:1px solid #c8ddff;padding:14px 16px;border-radius:8px;margin:0 0 18px;font-size:13px"><strong>ENVIO DE TESTE</strong> — Mensagem para verificar o recebimento. Não substitui um relatório definitivo.</div>':'';
+  const warning=(partial||missing)?'<div style="background:#fff8e9;color:#86520f;border:1px solid #f2dcae;border-left:4px solid #d99b27;padding:14px 16px;border-radius:8px;font-size:13px;line-height:1.55;margin:18px 0">'+esc(completeness)+'<div style="margin-top:7px">'+esc(note)+'</div></div>':
+    '<p style="color:#65748b;font-size:12px;line-height:1.6;margin:16px 0">'+esc(note)+'</p>';
+  const sectionTitle=(title:string)=>'<div style="margin:30px 0 12px;padding:0 0 10px;border-bottom:2px solid #e5ecf3;color:#173b65;font-size:16px;line-height:1.4;font-weight:700">'+title+'</div>';
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'+
+  '<body style="margin:0;padding:0;background:#eef2f6;font-family:Arial,Helvetica,sans-serif;color:#26384d">'+
+  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f6"><tr><td align="center" style="padding:24px 10px">'+
+  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:720px;background:#ffffff;border:1px solid #d9e2eb;border-radius:16px;overflow:hidden">'+
+  '<tr><td height="5" bgcolor="#218c89" style="height:5px;font-size:1px;line-height:5px">&nbsp;</td></tr>'+
+  '<tr><td style="background:#142f50;padding:28px 30px 26px">'+
+  '<div style="font-size:11px;letter-spacing:2px;font-weight:700;color:#9bd8d5">ARQUEM SISTEMAS</div>'+
+  '<div style="font-size:26px;line-height:1.25;font-weight:700;color:#ffffff;margin-top:10px;letter-spacing:-.25px">Central de Auditoria</div>'+
+  '<div style="font-size:12px;line-height:1.5;color:#c7d7e8;margin-top:7px">'+esc(kind==='monthly'||kind==='annual'?'Balancete '+k.toLowerCase():'Relatório '+k.toLowerCase()+' de apontamentos')+'</div>'+
+  '</td></tr><tr><td style="padding:28px 28px 16px">'+test+
+  '<div style="display:inline-block;background:#eaf4f4;border:1px solid #d1e9e7;border-radius:20px;padding:6px 10px;color:#246e70;font-size:10px;letter-spacing:.7px;font-weight:700">'+esc(badge)+'</div>'+
+  '<h1 style="font-size:23px;line-height:1.3;margin:13px 0 7px;color:#173b65">'+esc(person)+'</h1>'+
+  '<div style="color:#5e718b;font-size:13px;line-height:1.65">'+esc(identity.kind)+' · '+esc(sector)+'<br><strong style="color:#344d67">Período:</strong> '+esc(displayDate(from))+' a '+esc(displayDate(to))+'</div>'+hierarchy+
+  '<div style="margin:23px 0 8px;color:#173b65;font-size:14px;font-weight:700">Indicadores do período</div>'+
+  '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'+
+  tile('Horas apontadas',duration(m.minutes),missing)+tile('Apontamentos',String(m.appointments),missing)+'</tr><tr>'+
+  tile('Chamados com horas',String(m.tickets),missing)+tile('Dias úteis de referência',String(m.days),missing)+'</tr></table>'+
+  warning+renderHourCharts({metrics:m,visual:report.exportData?.visual,group:deliveryGroup(rec),dailyAllowed:reportSectionOn(rec,'daily_detail')})+
+  executiveHtml+forecastHtml+
+  (report.teamJourneyHtml||sectionTitle('Referências de jornada')+missingMetrics)+
+  (report.teamJourneyHtml?'':sectionTitle(rec.collaborator_name?'Destaques dos apontamentos':'Resumo por colaborador')+
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5edf3;border-radius:9px;overflow:hidden">'+lines+'</table>')+
+  detailsHtml+alertsHtml+(ticketData?ticketExecutiveHtml(ticketData):'')+'<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->'+
+  '<div style="margin-top:26px;padding:14px 15px;background:#f5f8fb;border:1px solid #e4ebf2;border-radius:9px">'+
+  '<div style="font-size:11px;line-height:1.65;color:#52677f"><strong style="color:#344d67">Fonte e critérios:</strong> API Movidesk / Central de Auditoria. Registros importados; não substitui o ponto eletrônico e não comprova produtividade ou presença.</div></div>'+
+  '</td></tr><tr><td style="background:#142f50;border-top:4px solid #218c89;padding:20px 28px;color:#d2dfeb;font-size:11px;line-height:1.7">'+
+  '<strong style="color:#ffffff">ARQUEM SISTEMAS</strong> &nbsp;|&nbsp; Central de Auditoria<br>Mensagem automática. Em caso de dúvida, utilize os canais internos responsáveis.</td></tr>'+
+  '</table></td></tr></table></body></html>';
 }
 function buildReport(rec: R, appts: R[], from: string, to: string, kind: ReportKind, hol: Set<string>, authorizedSingleManual = false, clients: R[] = []) {
   const scope = String(rec.scope || 'sector');
@@ -998,7 +1025,7 @@ function reportPacket(rec:R,report:R,tickets:R,from:string,to:string,kind:Report
  const clientNames=new Map(clients.map(x=>[String(x.ticket_id),String(x.client_name||'')]));
  return {
    schema:'arquem-mail-v1',
-   visualVersion:'arquem-visual-v1',
+   visualVersion:'arquem-visual-v3',
    forecastPolicy:FORECAST_POLICY,
    recipientConfigUpdatedAt:String(rec.updated_at||''),
    recipientId:String(rec.id),reportKind:kind,
@@ -1042,40 +1069,7 @@ async function voiceChatPreview(payload:R){
  if(to>dateBR())return json({ok:false,error:'Data futura não permitida'},400);
  const section=await voiceChatSection(rec,from,to);
  if(!section)return json({ok:true,sent:false,eligible:false,note:'Conteúdo de equipe restrito aos destinatários autorizados do Suporte.'});
- let files=[];
- if(payload.createFiles===true){
-  const response=await fetch(validUrl(),{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'voice_chat_preview',reportData:{schema:'arquem-mail-v1',title:'Prévia Voz e Chat — dados reais — sem envio',from,to,metrics:section.packet.chatSummary||{},collaborators:[],daily:[],tickets:[],customers:[],activities:[],zenviaVoice:section.packet}}),signal:AbortSignal.timeout(60000)});
-  const samples=await response.json();if(!response.ok||samples.sucesso!==true)throw Error('Prévia PDF/Excel indisponível; nenhum email enviado');files=samples.files||[];
- }
- return json({ok:true,sent:false,eligible:true,from,to,files,html:section.html,text:section.text,zenviaVoice:section.packet});
-}
-
-function appendReportSection(html:string|undefined,section:string):string{
- const marker='<!-- ARQUEM_REPORT_EXTRA_SECTIONS -->';
- if(html?.includes(marker))return html.replace(marker,section+marker);
- return /<\/body>/i.test(html||'')?(html||'').replace(/<\/body>/i,section+'</body>'):(html||'')+section;
-}
-function receiptContext(dispatchKey:string,rec:R,from:string,to:string):ReceiptContext {
-  return {dispatchKey,recipientId:rec.id,recipientName:rec.name||rec.collaborator_name,from,to,source:'sector'};
-}
-type CcCapabilityDiagnostic={supported:boolean;reason:'ready'|'missing_secret'|'invalid_url'|'unreachable'|'provider_http_error'|'invalid_response'|'capability_missing';checkedAt:string};
-async function ccProviderDiagnostic():Promise<CcCapabilityDiagnostic>{
-  // Read-only probe. Never disclose endpoint, secret or a response body to the browser.
-  const checkedAt=new Date().toISOString();
-  const status=(supported:boolean,reason:CcCapabilityDiagnostic['reason']):CcCapabilityDiagnostic=>({supported,reason,checkedAt});
-  if(!E('GMAIL_MAIL_SECRET'))return status(false,'missing_secret');
-  let target:string;
-  try{target=validUrl()}catch{return status(false,'invalid_url')}
-  try{
-    const response=await fetch(target,{method:'POST',redirect:'follow',
-      headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-      signal:AbortSignal.timeout(12000)});
-    if(!response.ok)return status(false,'provider_http_error');
-    const data=await response.json().catch(()=>null) as R|null;
-    if(!data||typeof data!=='object'||data.sucesso!==true)return status(false,'invalid_response');
-    return data.ccSupported===true?status(true,'ready'):status(false,'capability_missing');
-  }catch{return status(false,'unreachable')}
+ const files:R[]=[]; // Prévia somente em HTML/texto; anexos PDF/XLSX desativados.catch{return status(false,'unreachable')}
 }
 async function ccProviderSupported():Promise<boolean>{
   // Preserve the fail-closed send gate, with the same read-only probe.
@@ -1167,41 +1161,6 @@ async function isAdmin(req: Request) {
 }
 async function adminAction(payload: R) {
   const action = String(payload.action);
-  if (action === 'attachment_health') {
-    // Consulta autenticada ao Apps Script, sem e-mail e sem anexos gerados.
-    // Não expor URL privada ou segredos no retorno administrativo.
-    const flag=E('REPORT_ATTACHMENTS_ENABLED')==='true';
-    if (!E('GMAIL_WEBAPP_URL') || !E('GMAIL_MAIL_SECRET'))
-      return json({ok:true,enabled:flag,ready:false,
-        status:'Integração Gmail incompleta no servidor; verificar configurações.'});
-    try {
-      const response=await fetch(validUrl(),{
-        method:'POST',redirect:'follow',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-        signal:AbortSignal.timeout(12000)
-      });
-      if(!response.ok)return json({ok:true,enabled:flag,ready:false,
-        status:'Apps Script indisponível para verificação (HTTP '+response.status+').'});
-      const capabilities=await response.json().catch(()=>null) as R|null;
-      const formats=Array.isArray(capabilities?.formats)?capabilities.formats:[];
-      const ready=capabilities?.sucesso===true &&
-        formats.includes('pdf') && formats.includes('xlsx') &&
-        capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-8-keila-movements'&&capabilities?.keilaProductionReady===true;
-      const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
-      return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
-        postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
-        templateConfigured:capabilities?.paperTemplateConfigured===true,
-        formats:formats.filter(x=>x==='pdf'||x==='xlsx'),
-        status:ready?(flag?'PDF/XLSX habilitados; validar entrega real em teste autorizado.':
-          'Gerador e timbrado anunciados pelo Apps Script; falta autorizar a ativação.'):
-          'Apps Script não confirmou PDF, Excel e papel timbrado configurado.'});
-    }catch(ex){
-      return json({ok:true,enabled:flag,ready:false,
-        status:'Falha na verificação do Apps Script: '+safe(err(ex))});
-    }
-  }
   if (action === 'dispatch_health') {
     // Monitor administrativo de leitura: nenhuma reserva de envio ou disparo.
     const [history, incremental, recentSync, logs, recipients] = await Promise.all([
@@ -1268,7 +1227,7 @@ async function adminAction(payload: R) {
       },
       attachmentIntegration: {
         enabled: false,
-        status: 'Confirmação automática de anexos ainda não implementada; verificar teste no Apps Script.'
+        status: 'Relatórios entregues somente no corpo do e-mail; anexos desativados.'
       },
       note: 'Envio aceito pelo provedor não comprova entrega na caixa postal. Monitor somente leitura.'
     });
@@ -1276,7 +1235,7 @@ async function adminAction(payload: R) {
   if (action === 'directory') {
     // Consulta administrativa. A ultima data importada nao prova atividade nem ausencia de trabalho.
     const [rows,checkpoint,incremental,recent] = await Promise.all([
-      list('audit_direct_appointments', '?select=sector,collaborator_name,appointment_date,source_synced_at&is_valid=eq.true'),
+      list('audit_direct_appointments', '?select=sector,collaborator_name,appointment_date,source_synced_at'),
       state(),
       db('audit_incremental_state?job_name=eq.movidesk_incremental&select=window_end,next_offset,last_success_at,last_error&limit=1'),
       db('audit_recent_reconcile_state?job_name=eq.movidesk_recent_reconcile&select=period_start,period_end,next_offset,completed,last_success_at,last_error&limit=1')
@@ -1436,7 +1395,7 @@ async function manualOfficial(payload: R) {
     metrics:report.metrics,ticketMetrics:tickets.metrics,superadores:quality.metric,teamJourney:report.teamJourney,
     directionOverview:overview.metrics,forecastPreview:forecast.rows,
     html:reportEmailHtml(rec,report,from,to,kind,partial,false,tickets.html,report.detailsHtml+quality.html,overview.html,forecast.html,tickets),
-    text:report.text+overview.text+quality.text+'\\n\\n'+tickets.text+forecast.text,
+    text:report.text+overview.text+quality.text+'\n\n'+tickets.text+forecast.text,
     // Até cinco exemplos por categoria para conferência sem expor todos os dados.
     ticketPreview:tickets.preview
   });
@@ -1642,32 +1601,12 @@ async function keilaQualityForPeriod(rec:R,from:string,to:string) {
 
 // Bloqueio específico: o envio da Keila requer o Apps Script com suporte
 // comprovado a produção + qualidade. Não afeta os demais relatórios.
-async function requireKeilaGeneratorReady() {
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-  throw new Error('Envio Keila bloqueado: PDF e Excel não habilitados');
- const endpoint=validUrl();
- const res=await fetch(endpoint,{
-  method:'POST',redirect:'follow',
-  headers:{'Content-Type':'text/plain;charset=utf-8'},
-  body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-  signal:AbortSignal.timeout(12000)
- });
- if(!res.ok)throw new Error('Gerador da Keila indisponível');
- const capability=await res.json().catch(()=>null) as R|null;
- const formats=Array.isArray(capability?.formats)?capability.formats:[];
- if(capability?.sucesso!==true || capability?.paperTemplateConfigured!==true ||
-    capability?.attachmentsVersion!=='arquem-8-keila-movements' ||
-    capability?.keilaProductionReady!==true ||
-    !formats.includes('pdf') || !formats.includes('xlsx'))
-  throw new Error('Envio Keila bloqueado: versão PDF/Excel com Qualidade ainda não homologada');
-}
 
 async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipients:R[]) {
  if(E('PRODUCTION_FLOW_KEILA_ENABLED')!=='true')return [];
  const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&r.id===KEILA_PRODUCTION_FLOW_RECIPIENT_ID&&r.active===true&&norm(r.name)==='keila'&&
   r.scope==='management'&&norm(r.email)==='inteligencia.gerencia@arquem.com.br');
  if(matches.length!==1)throw new Error('Relatório de Produção: cadastro exclusivo de Keila não validado');
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')throw new Error('Relatório de Produção exige PDF e Excel habilitados');
  const rec=matches[0];
  const tasks=keilaFlowPeriods(today,hol);
  if(!tasks.length)return [];
@@ -1686,7 +1625,6 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
    const coverage=await recentCoverage(checkFrom,task.to);
    if(!coverage.ready){results.push({recipient:'Keila',kind:task.kind,skipped:'Conciliação do período incompleta'});continue;}
    rows ??= await list('audit_direct_tickets','?select=ticket_id,subject:payload->>subject,ownerHistories:payload->ownerHistories,clients:payload->clients');
-   await requireKeilaGeneratorReady();
    const data=buildKeilaProductionFlow(rows,task.from,task.to);
    const content=keilaProductionReport(data,task.kind);
    const inserted=await db('audit_email_sector_dispatches?on_conflict=dispatch_key',{
@@ -1801,7 +1739,7 @@ async function prepareReports() {
       '&select=dispatch_key,reconciliation_success_at,expires_at,report_data&limit=1');
     if(t.r.report_sections==null && existing.length && Date.parse(String(existing[0].reconciliation_success_at))===Date.parse(String(coverage.lastSuccess)) &&
       Date.parse(String(existing[0].expires_at))>Date.now()+5*60000 &&
-      Array.isArray(existing[0].report_data?.forecastVariances)&&existing[0].report_data?.visualVersion==='arquem-visual-v1'&&existing[0].report_data?.forecastPolicy===FORECAST_POLICY&&existing[0].report_data?.recipientConfigUpdatedAt===String(t.r.updated_at||'')){
+      Array.isArray(existing[0].report_data?.forecastVariances)&&existing[0].report_data?.visualVersion==='arquem-visual-v3'&&existing[0].report_data?.forecastPolicy===FORECAST_POLICY&&existing[0].report_data?.recipientConfigUpdatedAt===String(t.r.updated_at||'')){
       results.push({key,skipped:'Conteudo ja preparado'});continue;
     }
     if(results.filter(x=>x.status==='prepared').length>=2)break;
@@ -1846,7 +1784,7 @@ async function cachedReport(t:ScheduledReport) {
   const rows=await db('audit_email_prepared_reports?dispatch_key=eq.'+encodeURIComponent(key)+
     '&status=eq.ready&select=subject,body_text,body_html,report_data,reconciliation_success_at,expires_at&limit=1');
   if(!rows.length||Date.parse(String(rows[0].expires_at))<=Date.now()||
-    rows[0].report_data?.visualVersion!=='arquem-visual-v1' || rows[0].report_data?.forecastPolicy!==FORECAST_POLICY || rows[0].report_data?.recipientConfigUpdatedAt!==String(t.r.updated_at||'') ||
+    rows[0].report_data?.visualVersion!=='arquem-visual-v3' || rows[0].report_data?.forecastPolicy!==FORECAST_POLICY || rows[0].report_data?.recipientConfigUpdatedAt!==String(t.r.updated_at||'') ||
     !Array.isArray(rows[0].report_data?.forecastVariances) ||
     !Number.isFinite(Number(rows[0].report_data?.metrics?.targetGapMinutes)) ||
     !Array.isArray(rows[0].report_data?.extraordinary))return null;
@@ -2053,7 +1991,7 @@ async function sectorEntriesAction(payload:R) {
  if(!validEntriesPeriod(from,to,dateBR()))return json({ok:false,error:'Informe um período válido até a data de hoje.'},400);
  const [tickets,appointments,checkpoint]=await Promise.all([
   list('audit_direct_tickets','?select=ticket_id,owner_histories:payload->ownerHistories&order=ticket_id.asc',100000),
-  list('audit_direct_appointments',`?select=ticket_id,sector,activity,appointment_date&sector=in.(Treinamento,Qualidade)&is_valid=eq.true&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,100000),
+  list('audit_direct_appointments',`?select=ticket_id,sector,activity,appointment_date&sector=in.(Treinamento,Qualidade)&appointment_date=gte.${from}&appointment_date=lte.${to}&order=appointment_date.asc,appointment_key.asc`,100000),
   state()
  ]);
  const report=sectorEntries(tickets,appointments,from,to);
@@ -2604,56 +2542,9 @@ async function comparisonPreview(payload:R){
  const section=renderComparisons(comparisons);
  const html=appendReportSection(reportEmailHtml(rec,report,from,to,'weekly',false,false,alerts.html,report.detailsHtml,'','',alerts),section.html);
  const packet={...reportPacket(rec,report,alerts,from,to,'weekly',false,false,clients),comparisons};
- let files=[];
- if(payload.createFiles===true){
-  const response=await fetch(validUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'voice_chat_preview',reportData:packet}),signal:AbortSignal.timeout(120000)});
-  const result=await response.json();if(!response.ok||result.sucesso!==true)throw Error('Prévia dos anexos indisponível');files=result.files||[];
- }
- return json({ok:true,sent:false,recipient:String(rec.email),html:corporateCopy(html),comparisons,files,metrics:report.metrics});
-}
-
-async function failedReportAction(payload:R) {
- const key=String(payload.dispatchKey||'');
- if(!key||key.length>180)return json({ok:false,error:'Registro inválido'},400);
- const path='audit_email_sector_dispatches?dispatch_key=eq.'+encodeURIComponent(key);
- const rows=await db(path+'&select=*&limit=1');
- if(rows.length!==1)return json({ok:false,error:'Registro não encontrado'},404);
- const row=rows[0],rec=(await recipientList()).find(r=>r.id===row.recipient_id);
- if(!rec)throw Error('Destinatário inativo ou vínculo inválido');
- assertFailedRetry(row,rec,dateBR());
- const from=String(row.period_from),to=String(row.period_to),kind=row.report_kind as ReportKind;
- if(!(await recentCoverage(from,to)).ready)throw Error('Aguardando conciliação do período; reenvio bloqueado.');
- const [hol,appts,tickets,clients]=await Promise.all([holidays(),source(from,to),ticketSource(),clientSource()]);
- const report=buildReport(rec,appts,from,to,kind,hol,false,clients);
- if(!report.metrics.appointments)throw Error('Sem apontamentos confirmados; reenvio bloqueado.');
- const alerts=ticketAlerts(rec,tickets),quality=await supportRatingCache()(rec,from,to);
- const overview=await directionOverviewCache()(rec,from,to,alerts.activeTickets,kind);
- const forecast=await optionalForecast(rec);
- const subject=reportSubject(rec,kind,from,to,{detail:REPORT_LABEL[kind]});
- const textBody=report.text+overview.text+quality.text+'\n\n'+alerts.text+forecast.text;
- const html=reportEmailHtml(rec,report,from,to,kind,false,false,alerts.html,report.detailsHtml+quality.html,overview.html,forecast.html,alerts);
- const packet=reportPacket(rec,report,alerts,from,to,kind,false,false,clients,forecast.rows,quality);
- const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({policy:RETRY_POLICY,row,rec,subject,textBody,html,packet})));
- const reviewToken=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
- if(payload.action==='failed_report_review'){
-  const preview=await sendMail(String(rec.email),subject,textBody,html,packet,true);
-  return json({ok:true,reviewToken,policy:RETRY_POLICY,recipient:String(rec.email),subject:preview!.subject,html:preview!.html,from,to,
-  notice:'Relatório recalculado com permissões atuais. PDF, Excel e ajustes após o fechamento conferidos com o gerador. Monitoria excluída.'});
- }
- if(payload.confirmSend!==true||payload.reviewToken!==reviewToken)return json({ok:false,error:'Revise novamente: o conteúdo ou cadastro mudou.'},409);
- await assertEmailDeliveryEnabled(db);
- if(E('REPORT_EMAIL_SEND_ENABLED')!=='true')throw Error('Envios desativados no servidor.');
- const claimed=await db(path+'&status=eq.failed&sent_at=is.null&error_message=eq.'+encodeURIComponent(String(row.error_message)),{
-  method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:'processing',last_attempt_at:new Date().toISOString(),attempt_count:Number(row.attempt_count||1)+1,error_message:'Reenvio administrativo em andamento; conferir provedor antes de repetir.'})});
- if(claimed.length!==1)return json({ok:false,error:'Registro já reservado por outra execução.'},409);
- try{await sendMail(String(rec.email),subject,textBody,html,packet,false);}
- catch(ex){
-  await db(path+'&status=eq.processing',{method:'PATCH',body:JSON.stringify({status:'failed',error_message:err(ex).slice(0,300)})}).catch(()=>{});
-  throw ex;
- }
- // A failed success-write must leave processing, never a retryable accepted message.
- await db(path+'&status=eq.processing',{method:'PATCH',body:JSON.stringify({status:'sent',sent_at:new Date().toISOString(),provider_id:'gmail-apps-script',error_message:null})});
- return json({ok:true,status:'sent',recipient:String(rec.email),policy:RETRY_POLICY});
+ 
+const files:R[]=[]; // Prévia somente em HTML/texto; anexos PDF/XLSX desativados.
+  return json({ok:true,sent:false,recipient:String(rec.email),html:corporateCopy(html),comparisons,files,metrics:report.metrics});
 }
 
 async function handleRequest(req: Request): Promise<Response> {
@@ -2662,10 +2553,10 @@ async function handleRequest(req: Request): Promise<Response> {
   try { payload = await req.json(); } catch { return json({ error: 'JSON invalido' }, 400); }
   try {
     const action = String(payload.action || '');
-    if(['triage_manual_recipients','triage_manual_preview','triage_manual_send'].includes(action)){
-      if(!await isAdmin(req))return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
+    if (['triage_manual_recipients','triage_manual_preview','triage_manual_send'].includes(action)) {
+      if (!await isAdmin(req)) return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
       const secret=E('REPORT_CRON_SECRET');
-      if(!secret)return json({ok:false,error:'Envio manual da triagem indisponível.'},503);
+      if (!secret) return json({ok:false,error:'Envio manual da triagem indisponível.'},503);
       const result=await fetch(E('SUPABASE_URL').replace(/\/$/,'')+'/functions/v1/intelligence-triage-report',{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:req.headers.get('authorization')||'','x-report-secret':secret},
         body:JSON.stringify({action,ids:payload.ids,to:payload.to,cc:payload.cc,snapshotId:payload.snapshotId}),
@@ -2673,72 +2564,76 @@ async function handleRequest(req: Request): Promise<Response> {
       });
       return json(await result.json(),result.status);
     }
-    if(action==='failed_report_review'||action==='failed_report_send'||action==='comparison_preview'){
-      // The existing server-only scheduler credential already authorizes official
-      // deliveries. Keep browser access under the existing active-admin session.
-      const scheduler=!!E('REPORT_CRON_SECRET')&&req.headers.get('x-report-secret')===E('REPORT_CRON_SECRET');
-      if(!scheduler&&!await isAdmin(req))return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
-      return action==='comparison_preview'?await comparisonPreview(payload):await failedReportAction(payload);
-    }
-    if(action==='ticket_charge_notes_dispatch'){
+    if (action === 'ticket_charge_notes_dispatch') {
       const expected=E('REPORT_CRON_SECRET');
-      if(!expected||req.headers.get('x-report-secret')!==expected)return json({ok:false,error:'Processador de notas não autorizado'},401);
+      if (!expected || req.headers.get('x-report-secret')!==expected) return json({ok:false,error:'Processador de notas não autorizado'},401);
       const today=dateBR();
-      if([0,6].includes(weekday(today))||(await holidays()).has(today))
+      if ([0,6].includes(weekday(today)) || (await holidays()).has(today))
         return json({ok:true,processed:0,skipped:'Dia não útil — processamento retomado no próximo dia útil'});
       const status=await processChargeInternalNote(db,E('MOVIDESK_TOKEN'));
       return json(status,status.ok?200:503);
     }
-    if(action==='email_delivery_control'){
-      if(!await isAdmin(req))return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
-      try{return json(await emailDeliveryAdmin(payload,req,db,E,validUrl()));}
-      catch(ex){return json({ok:false,error:err(ex)},409);}
+    if (action === 'email_delivery_control') {
+      if (!await isAdmin(req)) return json({ok:false,error:'Acesso reservado ao administrador autenticado'},403);
+      try { return json(await emailDeliveryAdmin(payload,req,db,E,validUrl())); }
+      catch (ex) { return json({ok:false,error:err(ex)},409); }
     }
-    if (action === 'voice_chat_preview' || action === 'ticket_charge_capabilities' || action === 'ticket_charge_cc_health' || action === 'ticket_charge_ai_draft' || action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_validate' || action === 'ticket_charge_send' || action === 'dashboard_report' || action === 'sector_entries_report' || action === 'director_preview' || action === 'status' || action === 'test' || action === 'directory' || action === 'manual_official' || action === 'preview_audit' || action === 'dispatch_health' || action === 'attachment_health' || action === 'support_quality_metrics') {
-      if (!await isAdmin(req)) return json({ error: 'Acesso reservado ao administrador autenticado' }, 403);
-      return action === 'voice_chat_preview' ? await voiceChatPreview(payload)
-        : action === 'ticket_charge_capabilities' ? json({ok:true,aiAvailable:E('GEMINI_AI_DRAFT_ENABLED')==='true'&&!!E('GEMINI_API_KEY'),rulesAvailable:true,guidanceAvailable:true})
-        : action === 'ticket_charge_cc_health' ? json({ok:true,cc:await ccProviderDiagnostic(),mailSent:false})
-        : action === 'ticket_charge_ai_draft' ? await ticketChargeAiDraft(payload)
-        : (action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_validate' || action === 'ticket_charge_send') ? await ticketChargeAction(payload,req)
-        : action === 'dashboard_report' ? await dashboardReportAction(payload)
-        : action === 'sector_entries_report' ? await sectorEntriesAction(payload)
-        : action === 'director_preview' ? await directorPreview(payload)
-        : action === 'manual_official' ? await manualOfficial(payload)
-        : action === 'preview_audit' ? await manualOfficial({...payload,previewOnly:true})
-        : action === 'support_quality_metrics' ? await supportQualityMetrics(payload)
-        : await adminAction(payload);
+    const adminActions = [
+      'voice_chat_preview','ticket_charge_capabilities','ticket_charge_cc_health','ticket_charge_ai_draft',
+      'ticket_charge_history','ticket_followup_review','ticket_charge_preview','ticket_charge_validate',
+      'ticket_charge_send','dashboard_report','sector_entries_report','director_preview','status','test',
+      'directory','manual_official','preview_audit','dispatch_health','support_quality_metrics',
+      'support_peak_activity','comparison_preview'
+    ];
+    if (adminActions.includes(action)) {
+      if (!await isAdmin(req)) return json({error:'Acesso reservado ao administrador autenticado'},403);
+      if (action==='voice_chat_preview') return await voiceChatPreview(payload);
+      if (action==='ticket_charge_capabilities') return json({ok:true,aiAvailable:E('GEMINI_AI_DRAFT_ENABLED')==='true'&&!!E('GEMINI_API_KEY'),rulesAvailable:true,guidanceAvailable:true});
+      if (action==='ticket_charge_cc_health') return json({ok:true,cc:await ccProviderDiagnostic(),mailSent:false});
+      if (action==='ticket_charge_ai_draft') return await ticketChargeAiDraft(payload);
+      if (['ticket_charge_history','ticket_followup_review','ticket_charge_preview','ticket_charge_validate','ticket_charge_send'].includes(action)) return await ticketChargeAction(payload,req);
+      if (action==='dashboard_report') return await dashboardReportAction(payload);
+      if (action==='sector_entries_report') return await sectorEntriesAction(payload);
+      if (action==='director_preview') return await directorPreview(payload);
+      if (action==='manual_official') return await manualOfficial(payload);
+      if (action==='preview_audit') return await manualOfficial({...payload,previewOnly:true});
+      if (action==='support_quality_metrics') return await supportQualityMetrics(payload);
+      if (action==='support_peak_activity') return await supportPeakActivity(payload);
+      if (action==='comparison_preview') return await comparisonPreview(payload);
+      return await adminAction(payload);
     }
-    if (action !== 'dispatch' && action !== 'dispatch_noon_partial' && action !== 'dispatch_weekly_preliminary' && action !== 'prepare' && action !== 'attachment_probe' && action !== 'timing_probe') return json({ error: 'Acao desconhecida' }, 400);
-    const expected = E('REPORT_CRON_SECRET');
-    if (!expected || req.headers.get('x-report-secret') !== expected) return json({ error: 'Cron nao autorizado' }, 401);
-    if(action==='timing_probe'){
+    if (!['dispatch','dispatch_noon_partial','dispatch_weekly_preliminary','prepare','timing_probe'].includes(action))
+      return json({error:'Acao desconhecida'},400);
+    const expected=E('REPORT_CRON_SECRET');
+    if (!expected || req.headers.get('x-report-secret')!==expected) return json({error:'Cron nao autorizado'},401);
+    if (action==='timing_probe') {
       const id=String(payload.recipientId||'');
-      if(!/^[-a-f0-9]{36}$/i.test(id))return json({ok:false,error:'Destinatário inválido'},400);
+      if (!/^[-a-f0-9]{36}$/i.test(id)) return json({ok:false,error:'Destinatário inválido'},400);
       const rec=(await recipientList()).find(r=>r.id===id);
-      if(!rec)return json({ok:false,error:'Destinatário inativo ou inválido'},404);
+      if (!rec) return json({ok:false,error:'Destinatário inativo ou inválido'},404);
       const timing=await reportTiming({recipientId:id,reportKind:'daily',from:shift(dateBR(),-1),to:shift(dateBR(),-1),reportSections:reportSectionFlags(rec)},db,list);
-      return json({ok:true,sent:false,recipientId:id,status:timing?.status,adjustmentCount:timing?.adjustmentCount||0,noticePresent:!!timing?.notice,presentation:{version:'arquem-visual-v1',subject:reportSubject(rec,'daily',shift(dateBR(),-1),shift(dateBR(),-1)),heading:reportIdentity(rec).title,hierarchy:reportIdentity(rec).hierarchy,csatAllowed:canReceiveCsat(rec)}});
+      return json({ok:true,sent:false,recipientId:id,status:timing?.status,adjustmentCount:Array.isArray(timing?.adjustments)?timing.adjustments.length:0,noticePresent:!!timing?.notice});
     }
-    return action === 'dispatch_noon_partial' ? await dispatchNoonPartial() : action === 'attachment_probe' ? await adminAction({action:'attachment_health'}) : action === 'prepare' ? await prepareReports() : action === 'dispatch_weekly_preliminary' ? await dispatchWeeklyPreliminary() : await dispatch(payload);
-  } catch (ex) { console.error('audit-email-dispatch:', err(ex)); return json({ ok: false, error: err(ex), release: RELEASE_ID }, 500); }
+    if (action==='dispatch_noon_partial') return await dispatchNoonPartial();
+    if (action==='prepare') return await prepareReports();
+    if (action==='dispatch_weekly_preliminary') return await dispatchWeeklyPreliminary();
+    return await dispatch(payload);
+  } catch (ex) {
+    console.error('audit-email-dispatch:',err(ex));
+    return json({ok:false,error:err(ex),release:RELEASE_ID},500);
+  }
 }
 
 Deno.serve(async (req: Request) => {
-  // A preflight do browser deve responder antes da leitura do corpo e do JWT.
-  if (req.method === 'OPTIONS') return withCors(req, new Response(null, { status: 204 }));
+  if (req.method==='OPTIONS') return withCors(req,new Response(null,{status:204}));
   const auditPayload=await req.clone().json().catch(()=>({}));
   const response=await handleRequest(req);
-  if(['dispatch','prepare','attachment_probe','timing_probe','failed_report_review','failed_report_send','ticket_charge_notes_dispatch'].includes(String(auditPayload.action))){
+  if (['dispatch','prepare','timing_probe','ticket_charge_notes_dispatch'].includes(String(auditPayload.action))) {
     const summary=await response.clone().json().catch(()=>({error:'Resposta inválida'}));
     await db('audit_email_run_logs',{method:'POST',body:JSON.stringify({
       action:String(auditPayload.action),batch_group:auditPayload.batchGroup||null,
-      http_status:response.status,ok:summary.ok===true,summary:String(auditPayload.action)==='failed_report_review'?{ok:summary.ok,policy:summary.policy,error:summary.error,reviewOnly:true}:summary
+      http_status:response.status,ok:summary.ok===true,summary
     })}).catch(ex=>console.error('Falha ao gravar log de execução:',safe(err(ex))));
   }
   return withCors(req,response);
 });
-
-
-
-
