@@ -84,11 +84,12 @@ export async function getStoredIntegrationSecret(env, integrationKey) {
   if (!config) return null;
   try {
     const value = await loadSecret(config, integrationKey);
-    if (value) SECRET_CACHE.set(integrationKey, { value, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
+    SECRET_CACHE.set(integrationKey, { value: value || null, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
     return value;
   } catch {
     // Keep the currently configured Worker binding as a safe fallback until
     // the Vault migration is applied or a stored credential is available.
+    SECRET_CACHE.set(integrationKey, { value: null, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
     return null;
   }
 }
