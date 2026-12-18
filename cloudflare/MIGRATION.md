@@ -230,3 +230,10 @@ Nenhum registro foi inserido, atualizado ou excluído; nenhum e-mail foi enviado
 - Validar o HTML da prévia executiva atualizada sem enviar e-mail real.
 
 Nenhuma tabela ou registro de negócio foi alterado; consultas SQL foram somente leitura. Nenhum e-mail real foi enviado. Cron, domínio/DNS de produção e projeto Vercel permaneceram intactos.
+
+
+### Ajuste final do status de entrega — 18/12/2026
+
+- Edge Function `audit-email-dispatch` atualizada para a versão **196**. O diagnóstico de integridade agora informa que os relatórios são entregues somente no corpo do e-mail e que os anexos estão desativados.
+- A interface deixou de rotular esse diagnóstico como “anexos pendentes”.
+- O commit de interface `18ca443d91a9ec0c1443cc04d5559d5e94898cba` acionou novo build automático. Há builds intermediários em execução/fila por conta da sincronização sequencial dos módulos; o Worker já tinha uma versão anterior da interface corrigida implantada com sucesso. Confirmar o build mais recente antes de encerrar a homologação.
