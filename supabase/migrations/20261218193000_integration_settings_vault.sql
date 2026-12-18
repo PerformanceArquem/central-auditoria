@@ -37,6 +37,7 @@ revoke all on table public.integration_secret_registry from public, anon, authen
 revoke all on table public.integration_config_audit from public, anon, authenticated;
 grant select, insert, update on table public.integration_secret_registry to service_role;
 grant select, insert on table public.integration_config_audit to service_role;
+grant usage, select on sequence public.integration_config_audit_id_seq to service_role;
 
 create or replace function public.integration_secret_put(
   p_integration_key text,
@@ -61,7 +62,8 @@ begin
     raise exception 'Administrador não autorizado';
   end if;
   if p_secret is null or length(p_secret) < 8 or length(p_secret) > 4096
-     or p_secret ~ E'[\\r\\n\\000]' then
+     or position(chr(10) in p_secret) > 0
+     or position(chr(13) in p_secret) > 0 then
     raise exception 'Credencial inválida';
   end if;
   if p_integration_key = 'movidesk'
