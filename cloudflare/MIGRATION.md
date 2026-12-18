@@ -246,3 +246,5 @@ Nenhuma tabela ou registro de negócio foi alterado; consultas SQL foram somente
 - Esse build inclui a interface HTML-only da prévia executiva e os textos que explicam a ausência de horários na fonte. O ajuste final do texto de status foi commitado em `18ca443d91a9ec0c1443cc04d5559d5e94898cba`; o respectivo build automático ficou em fila no momento desta verificação.
 
 - O gatilho de build do Worker foi ajustado para ignorar `supabase/**`, pois as Edge Functions são implantadas diretamente no Supabase e não alteram o bundle Cloudflare. Os caminhos do app/Worker continuam acionando build.
+
+- Build final da interface `51745c71-5aba-4171-89ea-a9c34610449f`: **success**. Versão ativa mais recente do Worker: `e5473e3e-39e2-493a-9060-950e514af2aa` (100% do tráfego da homologação), publicada em 18/12/2026 00:42 UTC. O build já inclui o ajuste final do status sem anexos.
