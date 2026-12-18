@@ -201,18 +201,19 @@ export function reconcile(calls,tickets,{maxGapMinutes=20}={}){
   ticketsWithoutPhone:prepared.length-ticketsWithPhone}};
 }
 async function auth(req,base,key,signal){
- const bearer=/^Bearer\s+(.+)$/i.exec(req.headers.authorization||'');
+ const bearer=/^Bearer\\s+(.+)$/i.exec(req.headers.authorization||'');
  if(!bearer)return {code:401,error:'Faça login na Central'};
  const u=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+bearer[1]},signal});
  if(!u.ok)return {code:401,error:'Sessão inválida'};
  const user=await u.json();
- const url=new URL(base+'/rest/v1/audit_users');url.searchParams.set('select','role,is_active');
- url.searchParams.set('user_id','eq.'+user.id);url.searchParams.set('limit','1');
- const p=await fetch(url,{headers:{apikey:key,Authorization:'Bearer '+key},signal});
- if(!p.ok)return {code:503,error:'Permissões indisponíveis'};
- const rows=await p.json();
- return Array.isArray(rows)&&rows.some(x=>String(x.role).toLowerCase()==='admin'&&x.is_active!==false)
-  ?{code:200}:{code:403,error:'Apenas administradores podem conciliar chamadas'};
+ const googleIdentity=Array.isArray(user?.identities)&&user.identities.some(identity=>{
+  const data=identity?.identity_data||{};
+  return identity?.provider==='google'&&data.email_verified===true&&
+   String(data.email||'').toLowerCase()==='performance@arquem.com.br';
+ });
+ return !user?.is_anonymous&&!!user?.email_confirmed_at&&
+  String(user?.email||'').toLowerCase()==='performance@arquem.com.br'&&googleIdentity
+  ?{code:200}:{code:403,error:'Apenas a conta administradora autorizada pode conciliar chamadas'};
 }
 // Retorna apenas entradas em DIDs explicitamente confirmados como encaminhados à URA.
 // A API DID demonstra chegada ao número; a passagem efetiva pelo menu depende do fluxo/ webhook.
