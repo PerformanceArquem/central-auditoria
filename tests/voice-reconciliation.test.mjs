@@ -525,3 +525,7 @@ test('recording author candidates exclude current owner and unrelated actions',(
  assert.deepEqual(JSON.parse(JSON.stringify(scope.recordingAuthorCandidates(t,'123456789'))),[{id:'agent',name:'Atendente'}]);
  assert.equal(scope.recordingAuthorCandidates(t,'invalid').length,0);
 });
+
+test('Zenvia reconciliation accepts the Cloudflare token binding fallback',()=>{
+ assert.match(source,/token=process\\.env\\.ZENVIA_VOICE_ACCESS_TOKEN\\|\\|process\\.env\\.ZENVIA_ACCESS_TOKEN/);
+});

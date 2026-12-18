@@ -453,3 +453,20 @@ test('internal service authentication is read only and does not require a user s
 
 test('internal JWT must be confirmed by the project before voice reads',async()=>{const token='header.'+Buffer.from(JSON.stringify({role:'service_role'})).toString('base64url')+'.signature';const r=await invoke(undefined,'Bearer '+token);assert.equal(r.code,200);assert.equal(calls.some(x=>x.url.pathname.endsWith('/rest/v1/audit_users')&&x.url.searchParams.get('limit')==='0'),true);});
 test('unverified internal claims cannot access voice data',async()=>{const token='header.'+Buffer.from(JSON.stringify({role:'service_role'})).toString('base64url')+'.forged';internalServiceAccepted=false;try{const r=await invoke(undefined,'Bearer '+token);assert.equal(r.code,401);assert.equal(calls.some(x=>x.url.hostname==='voice-api.zenvia.com'),false);}finally{internalServiceAccepted=true;}});
+
+test('uses the Cloudflare ZENVIA_ACCESS_TOKEN binding when the voice-specific alias is absent',async()=>{
+ const voiceToken=scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN;
+ const cloudflareToken=scope.process.env.ZENVIA_ACCESS_TOKEN;
+ scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
+ scope.process.env.ZENVIA_ACCESS_TOKEN='fixture-token';
+ try{
+  const response=await invoke({start:'2026-11-10',end:'2026-11-11',check:'1'});
+  assert.equal(response.code,200);
+  assert.equal(response.body.voiceReady,true);
+  assert.ok(calls.some(x=>x.url.hostname==='voice-api.zenvia.com'));
+ }finally{
+  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN=voiceToken;
+  if(cloudflareToken===undefined)delete scope.process.env.ZENVIA_ACCESS_TOKEN;
+  else scope.process.env.ZENVIA_ACCESS_TOKEN=cloudflareToken;
+ }
+});
