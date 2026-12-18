@@ -262,6 +262,38 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
     }
   }
 
+  if (action === "sync_movidesk" || action === "sync_status") {
+    const publishableKey = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "").trim();
+    const userAuthorization = request.headers.get("Authorization") || "";
+    if (!publishableKey || !/^Bearer\\s+/.test(userAuthorization)) {
+      return reply(503, { ok: false, error: "Não foi possível autenticar a sincronização incremental." });
+    }
+    try {
+      const upstream = await fetch(config.url + "/functions/v1/movidesk-incremental-sync", {
+        method: "POST",
+        headers: {
+          apikey: publishableKey,
+          Authorization: userAuthorization,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify({ action: action === "sync_movidesk" ? "sync_next" : "status" }),
+        redirect: "error",
+        signal: AbortSignal.timeout(35000)
+      });
+      const result = await upstream.json().catch(() => null);
+      if (!upstream.ok || !result?.ok) {
+        return reply(upstream.status || 502, {
+          ok: false,
+          error: result?.error || "A rotina incremental do Movidesk não concluiu a operação."
+        });
+      }
+      return reply(200, { ok: true, operation: result });
+    } catch {
+      return reply(502, { ok: false, error: "Não foi possível executar a rotina incremental do Movidesk." });
+    }
+  }
+
   if (!INTEGRATIONS.has(integrationKey)) {
     return reply(400, { ok: false, error: "Integração inválida." });
   }
