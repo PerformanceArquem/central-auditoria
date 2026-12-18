@@ -114,6 +114,15 @@ async function verifyChatTicketIsScorable(ticketId:string):Promise<{ok:true}|{ok
  const rows=await result.json();
  if(!Array.isArray(rows)||!rows.length)return {ok:false,status:409,error:'Chamado ainda não localizado na sincronização da Central. Sincronize o chamado antes de avaliar.'};
  if(!isScorableMovideskTicket(rows[0]?.payload))return {ok:false,status:410,error:'Este chamado está marcado como excluído no Movidesk. A IA não pode avaliá-lo nem gerar pontuação.'};
+ const exclusionUrl=new URL(base+'/rest/v1/audit_reporting_excluded_ticket_ids');
+ exclusionUrl.searchParams.set('select','ticket_id');
+ exclusionUrl.searchParams.set('ticket_id','eq.'+ticketId);
+ exclusionUrl.searchParams.set('limit','1');
+ const exclusionResult=await fetch(exclusionUrl,{headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey},signal:AbortSignal.timeout(8000),redirect:'error'});
+ if(!exclusionResult.ok)return {ok:false,status:503,error:'Não foi possível validar a lista de exclusões. A avaliação foi bloqueada por segurança.'};
+ const exclusions=await exclusionResult.json();
+ if(!Array.isArray(exclusions))return {ok:false,status:503,error:'Não foi possível validar a lista de exclusões. A avaliação foi bloqueada por segurança.'};
+ if(exclusions.length)return {ok:false,status:410,error:'Este chamado consta na lista de exclusões da Central. A IA não pode avaliá-lo nem gerar pontuação.'};
  return {ok:true};
 }
 async function handle(req:Request){
