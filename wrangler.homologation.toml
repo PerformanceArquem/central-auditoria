@@ -19,7 +19,7 @@ enabled = true
 [observability.logs]
 enabled = true
 head_sampling_rate = 1.0
-redact_query_string = true
+redact_query_string = false
 
 [observability.traces]
 enabled = true
