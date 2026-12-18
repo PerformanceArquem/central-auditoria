@@ -253,22 +253,34 @@ test("monitoria: rota de colaboradores exige sessão antes de consultar o banco"
   }
 });
 
-test("monitoria: Zenvia não cai no sincronizador genérico enquanto a integração está pendente", async () => {
+test("monitoria: Zenvia usa credencial do cofre e lista ramais sem expor o token", async t => {
   const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => { calls++; throw new Error("fetch não deveria ser chamado"); };
-  try {
-    const request = new Request("https://hml.test/api/ticket-manager?monitoria=zenvia", {
-      headers: { Authorization: "Bearer test.access.token" }
-    });
-    const response = await routeApi(request, env, "/api/ticket-manager");
-    const body = await response.json();
-    assert.equal(response.status, 503);
-    assert.match(body.error, /Zenvia/);
-    assert.equal(calls, 0);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const calls = [];
+  const user = { id: "11111111-1111-4111-8111-111111111111" };
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    calls.push({ url, options });
+    if (url.pathname === "/rest/v1/rpc/integration_secret_get") return Response.json("test-zenvia-token");
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/audit_users") return Response.json([{ role: "admin", is_active: true }]);
+    if (url.hostname === "voice-api.zenvia.com" && url.pathname === "/ramal/relatorio") {
+      assert.equal(new Headers(options.headers).get("Access-Token"), "test-zenvia-token");
+      return Response.json({ sucesso: true, dados: { relatorio: [{ id: 321, nome: "Ramal Suporte 1" }] } });
+    }
+    throw new Error("Rota inesperada no teste: " + url.href);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const request = new Request("https://hml.test/api/ticket-manager?monitoria=zenvia&action=extensions", {
+    headers: { Authorization: "Bearer test.access.token" }
+  });
+  const response = await routeApi(request, env, "/api/ticket-manager");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.extensions, [{ id: "321", name: "Ramal Suporte 1" }]);
+  assert.equal(JSON.stringify(body).includes("test-zenvia-token"), false);
+  assert.ok(calls.some(call => call.url.pathname === "/rest/v1/rpc/integration_secret_get"));
+  assert.ok(calls.some(call => call.url.hostname === "voice-api.zenvia.com"));
 });
 
 
