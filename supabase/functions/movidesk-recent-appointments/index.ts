@@ -32,8 +32,21 @@ async function db(path:string,method='GET',body?:unknown){
  return s?JSON.parse(s):null;
 }
 const rpc=(n:string,args:Record<string,unknown>={})=>db('rpc/'+n,'POST',args);
+let cachedMovideskToken:string|null=null,cachedMovideskTokenUntil=0;
+async function getMovideskToken():Promise<string>{
+ if(Date.now()<cachedMovideskTokenUntil)return cachedMovideskToken??'';
+ let token='';
+ try{
+  const stored=await rpc('integration_secret_get',{p_integration_key:'movidesk'});
+  if(typeof stored==='string')token=stored.trim();
+ }catch{/* Vault migration not applied: fall back to the existing function binding. */}
+ if(!token)token=E('MOVIDESK_TOKEN');
+ cachedMovideskToken=token||null;
+ cachedMovideskTokenUntil=Date.now()+60000;
+ return token;
+}
 async function movidesk(params:Record<string,string>){
- const token=E('MOVIDESK_TOKEN');if(!token)throw Error('MOVIDESK_TOKEN indisponivel');
+ const token=await getMovideskToken();if(!token)throw Error('Credencial Movidesk ausente');
  const u=new URL(API);u.searchParams.set('token',token);
  for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
  const r=await fetch(u,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(22000)});
@@ -42,11 +55,15 @@ async function movidesk(params:Record<string,string>){
 }
 async function isAdmin(req:Request){
  const auth=req.headers.get('Authorization')||'';
- if(!/^Bearer\s+\S+/.test(auth))return false;
+ if(!/^Bearer\\s+\\S+/.test(auth))return false;
  const r=await fetch(SUPA+'/auth/v1/user',{headers:{apikey:E('SUPABASE_ANON_KEY')||ROLE,Authorization:auth},signal:AbortSignal.timeout(10000)});
- if(!r.ok)return false;const u=await r.json();if(!u?.id)return false;
- const users=await db('audit_users?user_id=eq.'+encodeURIComponent(u.id)+'&role=eq.admin&is_active=eq.true&select=user_id&limit=1');
- return Array.isArray(users)&&users.length===1;
+ if(!r.ok)return false;
+ const u=await r.json();
+ const google=Array.isArray(u?.identities)&&u.identities.some((identity:Record<string,unknown>)=>{
+  const data=identity.identity_data as Record<string,unknown>|undefined;
+  return identity.provider==='google'&&data?.email_verified===true&&String(data?.email??'').toLowerCase()==='performance@arquem.com.br';
+ });
+ return !u?.is_anonymous&&!!u?.email_confirmed_at&&String(u?.email??'').toLowerCase()==='performance@arquem.com.br'&&google;
 }
 function extract(t:Record<string,unknown>){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
