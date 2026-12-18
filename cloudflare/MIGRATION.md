@@ -75,6 +75,10 @@ Essas rotas estão mapeadas no Worker de homologação atual. O código publicad
 
 - [x] Branch isolada criada: `migration/cloudflare-workers-homologation`.
 - [x] Inventário inicial GitHub / Vercel / Cloudflare / Supabase (somente leitura).
+- [x] Confirmar que Cloudflare Workers Builds já tinha conexão com o repositório GitHub; a conexão foi mantida e o Worker de homologação passou a observar esta branch isolada.
+- [x] Corrigir a configuração de assets na branch: o arquivo antigo usava `assets.directory = "."`; a nova configuração publica somente `dist/`, contendo o HTML da aplicação.
+- [x] Configurar `keep_vars = true` para preservar variáveis configuradas no painel; segredos existentes permanecem preservados pelo Wrangler.
+- [x] Criar script de build mínimo e validar localmente a geração exclusiva de `dist/index.html` e a sintaxe TOML.
 - [x] Confirmação de que o Worker de homologação aponta para o Supabase existente.
 - [x] Capturar o Worker implantado como snapshot versionado em `cloudflare/worker.baseline.mjs` (bundle gerado; ainda não é a fonte modular definitiva).
 - [x] Smoke test da interface: a página inicial respondeu e apresentou o título esperado.
@@ -84,6 +88,7 @@ Essas rotas estão mapeadas no Worker de homologação atual. O código publicad
 - [ ] Completar/adaptar handlers auxiliares ainda não roteados (incluindo rastreabilidade de Produção e prévia direta), conforme uso confirmado.
 - [ ] Validar bindings e segredos necessários, sem expor valores.
 - [ ] Executar testes funcionais de homologação sem envio de e-mail.
+- [ ] Acompanhar o build Cloudflare iniciado para esta branch (build UUID `829086c8-892c-4937-a31a-15770121be25`); confirmar resultado e validar novamente interface/APIs após publicação.
 - [ ] Validar domínio e plano de rollback antes de qualquer mudança de tráfego.
 
 
