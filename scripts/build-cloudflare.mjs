@@ -45,10 +45,10 @@ function checkJavaScript(source, label) {
 
 function checkInlineScripts(html) {
   let index = 0;
-  for (const match of html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const attributes = match[1] || "";
-    if (/\\bsrc\\s*=/i.test(attributes)) continue;
-    const type = /\\btype=["']([^"']+)["']/i.exec(attributes)?.[1]?.toLowerCase();
+    if (/\bsrc\s*=/i.test(attributes)) continue;
+    const type = /\btype=["']([^"']+)["']/i.exec(attributes)?.[1]?.toLowerCase();
     if (type && !["text/javascript", "application/javascript", "module"].includes(type)) continue;
     const source = (match[2] || "").trim();
     if (source) checkJavaScript(source, "index.html inline script " + (++index));
