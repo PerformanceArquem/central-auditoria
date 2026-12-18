@@ -1,0 +1,31 @@
+name: Cloudflare API route tests
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/worker.mjs"
+      - "tests/cloudflare-worker-api.test.mjs"
+      - ".github/workflows/cloudflare-api-tests.yml"
+  push:
+    branches:
+      - "feat/cloudflare-api-forecast-runtime"
+    paths:
+      - "cloudflare/worker.mjs"
+      - "tests/cloudflare-worker-api.test.mjs"
+      - ".github/workflows/cloudflare-api-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run isolated Worker API tests
+        run: node --test tests/cloudflare-worker-api.test.mjs

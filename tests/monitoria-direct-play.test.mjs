@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import handler from '../lib/monitoria-zenvia-handler.js';
 const uri='https://voice-app.zenvia.com/rec/?id=123&x=simulated';
 const original=globalThis.fetch;
-const old={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY,ZENVIA_VOICE_ACCESS_TOKEN:process.env.ZENVIA_VOICE_ACCESS_TOKEN};
+const old={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY:process.env.SUPABASE_PUBLISHABLE_KEY,ZENVIA_VOICE_ACCESS_TOKEN:process.env.ZENVIA_VOICE_ACCESS_TOKEN};
 test.afterEach(()=>{globalThis.fetch=original;for(const [k,v] of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}});
 function setup({recordUrl=uri,role='admin',mime='audio/mpeg'}={}){
- process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='mock';process.env.ZENVIA_VOICE_ACCESS_TOKEN='mock';
+ process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_PUBLISHABLE_KEY='mock';process.env.ZENVIA_VOICE_ACCESS_TOKEN='mock';
  const requests=[];globalThis.fetch=async(input,opts={})=>{const u=new URL(input);requests.push({url:u,opts});
  if(u.pathname==='/auth/v1/user')return Response.json({id:'mock'});
  if(u.pathname.endsWith('/audit_users'))return Response.json([{role,is_active:true}]);

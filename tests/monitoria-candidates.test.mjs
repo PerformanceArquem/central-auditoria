@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../lib/monitoria-candidates-handler.js';
 
-const prior={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY,fetch:globalThis.fetch};
+const prior={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY,fetch:globalThis.fetch};
 function restore(){
  if(prior.url===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=prior.url;
- if(prior.key===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=prior.key;
+ if(prior.key===undefined)delete process.env.SUPABASE_PUBLISHABLE_KEY;else process.env.SUPABASE_PUBLISHABLE_KEY=prior.key;
  globalThis.fetch=prior.fetch;
 }
 test.afterEach(restore);
@@ -14,7 +14,7 @@ const respond=()=>({statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;r
 const json=body=>({ok:true,json:async()=>body});
 function setup(role='admin',excluded=[],exclusionOk=true){
  process.env.SUPABASE_URL='https://test.supabase.co';
- process.env.SUPABASE_SERVICE_ROLE_KEY='fake-server-key';
+ process.env.SUPABASE_PUBLISHABLE_KEY='sb_publishable_test-key';
  const calls=[];
  globalThis.fetch=async(url,opts={})=>{
    const u=new URL(url);calls.push({url:u,method:opts.method||'GET'});
