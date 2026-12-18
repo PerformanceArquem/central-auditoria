@@ -11,12 +11,6 @@ async function db(path:string,method='GET',body?:unknown,prefer='return=represen
  const r=await fetch(env('SUPABASE_URL')+'/rest/v1/'+path,{method,headers:adminHeaders(adminKey(),{'Content-Type':'application/json',Prefer:prefer}),...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
  if(!r.ok)throw Error('Database HTTP '+r.status);return await r.json();
 }
-async function md(params:Record<string,string>,allowMissing=false){
- if(!env('MOVIDESK_TOKEN'))throw Error('MOVIDESK_TOKEN ausente');
- const u=new URL('https://api.movidesk.com/public/v1/tickets');u.searchParams.set('token',env('MOVIDESK_TOKEN'));Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));
- const r=await fetch(u,{signal:AbortSignal.timeout(20000)});if(allowMissing&&r.status===404)return null;
- if(!r.ok)throw Error('Movidesk HTTP '+r.status);return await r.json();
-}
 async function provider(action:string,payload:Record<string,unknown>={}){
  const endpoint=validUrl(),secret=env('GMAIL_MAIL_SECRET');
  if(!secret)throw Error('Segredo do remetente corporativo indisponível');
@@ -60,33 +54,35 @@ async function excludedTicketIds(ids:string[]){
 
 class UnavailableTriageTickets extends Error {}
 async function snapshot(selectedIds?:string[]){
- const reference=new Date(),all:Record<string,unknown>[]=[],ids=new Set();
- for(let offset=0;!selectedIds&&offset<=10000;offset+=100){
-  const page=await md({'$filter':"ownerTeam eq 'Inteligência' and serviceFirstLevel eq 'Triagem'",'$select':'id','$orderby':'id asc','$top':'100','$skip':String(offset)});
-  if(!Array.isArray(page))throw Error('Listagem Movidesk inválida');
-  for(const row of page){if(ids.has(String(row.id)))throw Error('Paginação Movidesk inconsistente');ids.add(String(row.id));}
-  if(page.length<100)break;if(offset===10000)throw Error('Lista excede limite seguro');
+ const reference=new Date(),selected=selectedIds?[...new Set(selectedIds.map(String))]:null;
+ let rows:any[]=[];
+ if(selected){
+  if(!selected.length)throw new UnavailableTriageTickets('Nenhum chamado selecionado.');
+  const values=selected.map(id=>'"'+id.replace(/"/g,'')+'"').join(',');
+  rows=await db('audit_direct_tickets?select=payload,source_synced_at&ticket_id=in.('+encodeURIComponent(values)+')');
+ }else{
+  rows=await db('audit_direct_tickets?select=payload,source_synced_at&payload->>ownerTeam=eq.'+encodeURIComponent('Inteligência')+'&payload->>serviceFirstLevel=eq.'+encodeURIComponent('Triagem')+'&order=ticket_id.asc&limit=500');
  }
- // Consultar o detalhe atual e os históricos reais de todos os candidatos.
- const queue=selectedIds||[...ids];for(let off=0;off<queue.length;off+=3){
-  const details=await Promise.all(queue.slice(off,off+3).map(async id=>{const t=await md({id:String(id)},!!selectedIds);if(!t&&selectedIds)return null;if(String(t.id)!==id)throw Error('Detalhe Movidesk inconsistente');return t;}));all.push(...details.filter(Boolean));
- }
+ const all=rows.map(row=>row.payload).filter((ticket:any)=>ticket&&typeof ticket==='object'&&
+   String(ticket.ownerTeam||'').trim()==='Inteligência'&&String(ticket.serviceFirstLevel||'').trim()==='Triagem');
+ const latestSync=rows.reduce((latest,row)=>{const value=String(row.source_synced_at||'');return value>latest?value:latest;},'');
  const excluded=await excludedTicketIds(all.map(t=>String(t.id)));
  const eligible=filterExcludedTickets(all,excluded);
  const eligibleIds=new Set(eligible.map(t=>String(t.id)));
- const excludedSelected=(selectedIds||[]).filter(id=>all.some(t=>String(t.id)===id)&&!eligibleIds.has(id));
+ const excludedSelected=(selected||[]).filter(id=>all.some(t=>String(t.id)===id)&&!eligibleIds.has(id));
  const items=eligible.map(t=>classify(t,reference.getTime())).filter(Boolean).sort((a,b)=>b.elapsedDays-a.elapsedDays||Number(a.id)-Number(b.id));
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:config.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(reference);
- const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk API + lista oficial de exclusões — estado e históricos consultados nesta execução',candidates:eligible.length,excludedCandidates:all.length-eligible.length,metrics:summarize(items),items};
- if(selectedIds){
+ const report={schema:'arquem-triage-v1',title:config.report,reference:reference.toISOString(),syncedAt:latestSync||new Date().toISOString(),date:day,criteria:config.criteria,source:'Movidesk sincronizado no Supabase + lista oficial de exclusões',candidates:eligible.length,excludedCandidates:all.length-eligible.length,metrics:summarize(items),items};
+ if(selected){
   if(excludedSelected.length)throw new UnavailableTriageTickets('Chamados excluídos da auditoria; pontuação bloqueada: '+excludedSelected.map(id=>'#'+id).join(', ')+'.');
   const available=new Set(items.map(item=>String(item.id)));
-  const unavailable=selectedIds.filter(id=>!available.has(id));
-  if(unavailable.length)throw new UnavailableTriageTickets('Chamados indisponíveis na Triagem do Movidesk: '+unavailable.map(id=>'#'+id).join(', ')+'. Atualize a lista ou retire esses chamados da seleção e gere outra prévia.');
+  const unavailable=selected.filter(id=>!available.has(id));
+  if(unavailable.length)throw new UnavailableTriageTickets('Chamados indisponíveis na Triagem sincronizada do Movidesk: '+unavailable.map(id=>'#'+id).join(', ')+'. Atualize a sincronização ou retire esses chamados da seleção e gere outra prévia.');
   return report;
  }
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(report))))].map(x=>x.toString(16).padStart(2,'0')).join('');
- const [saved]=await db('audit_triage_snapshots','POST',{reference_date:day,report,sha256:hash});return {...report,snapshotId:saved.id,sha256:hash};
+ const [saved]=await db('audit_triage_snapshots','POST',{reference_date:day,report,sha256:hash});
+ return {...report,snapshotId:saved.id,sha256:hash};
 }
 const esc=(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 async function send(report:any,prepared?:any,manual?:{to:string,cc:string[],selection:string}){
