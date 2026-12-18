@@ -1,0 +1,393 @@
+// Snapshot of the existing Cloudflare homologation Worker, captured for source control.
+// This is a generated/bundled baseline, not yet the maintainable source entry point.
+// Secrets are read from Worker bindings; no secret values belong in this file.
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// cloudflare/worker.mjs
+var ALLOWED_EMAIL = "performance@arquem.com.br";
+var JSON_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store"
+};
+function json(status, body) {
+  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+__name(json, "json");
+function publicConfig(env) {
+  const url = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const key = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "");
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) {
+    throw new Error("Configure SUPABASE_URL com a URL do projeto Supabase.");
+  }
+  const publishable = /^sb_publishable_[A-Za-z0-9_-]+$/.test(key);
+  let legacyAnon = false;
+  if (!publishable) {
+    try {
+      const payload = key.split(".")[1];
+      if (payload) {
+        const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+        const decoded = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
+        legacyAnon = JSON.parse(decoded).role === "anon";
+      }
+    } catch {
+    }
+  }
+  if (!publishable && !legacyAnon) {
+    throw new Error("Configure SUPABASE_PUBLISHABLE_KEY ou SUPABASE_ANON_KEY com a chave p\xFAblica do projeto.");
+  }
+  return { url, key };
+}
+__name(publicConfig, "publicConfig");
+async function verifyAccess(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(authorization);
+  if (!match || match[1].length > 16e3) {
+    return { status: 401, error: "Entre com sua Conta Google." };
+  }
+  let config;
+  try {
+    config = publicConfig(env);
+  } catch (error) {
+    return { status: 503, error: error.message };
+  }
+  let stage = "supabase_auth_fetch";
+  try {
+    const response = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: "Bearer " + match[1] },
+      // Allow the trusted Supabase endpoint to complete canonical redirects.
+      // SUPABASE_URL is validated against the project's HTTPS hostname above.
+      redirect: "follow",
+      signal: AbortSignal.timeout(1e4)
+    });
+    if (!response.ok) {
+      console.warn("[auth-runtime]", JSON.stringify({ stage, upstreamStatus: response.status }));
+      return response.status === 401 || response.status === 403 ? { status: 401, error: "Sess\xE3o expirada. Entre novamente." } : { status: 503, error: "N\xE3o foi poss\xEDvel verificar a sess\xE3o no Supabase." };
+    }
+    stage = "supabase_auth_json";
+    const user = await response.json();
+    const googleIdentity = (user.identities || []).some(
+      (identity) => identity.provider === "google" && identity.identity_data?.email_verified === true && String(identity.identity_data.email || "").toLowerCase() === ALLOWED_EMAIL
+    );
+    if (user.is_anonymous || !user.email_confirmed_at || String(user.email || "").toLowerCase() !== ALLOWED_EMAIL || !googleIdentity) {
+      return { status: 403, error: "Esta conta n\xE3o tem acesso ao Ticket Manager." };
+    }
+    return { status: 200, email: ALLOWED_EMAIL };
+  } catch (error) {
+    console.warn("[auth-runtime]", JSON.stringify({
+      stage,
+      failure: error?.name === "AbortError" || error?.name === "TimeoutError" ? "timeout" : "network_or_parse"
+    }));
+    return { status: 503, error: "N\xE3o foi poss\xEDvel verificar a sess\xE3o no Supabase." };
+  }
+}
+__name(verifyAccess, "verifyAccess");
+async function ticketLookup(request, env) {
+  if (request.method !== "GET") return json(405, { error: "M\xE9todo n\xE3o permitido" });
+  const id = new URL(request.url).searchParams.get("id")?.trim() || "";
+  if (!/^\d{1,12}$/.test(id)) return json(400, { error: "N\xFAmero de chamado inv\xE1lido" });
+  const bearer = /^Bearer ([A-Za-z0-9._-]{1,16000})$/.exec(request.headers.get("Authorization") || "");
+  if (!bearer) return json(401, { error: "Entre no sistema para consultar o chamado" });
+  let config;
+  try {
+    config = publicConfig(env);
+  } catch {
+    return json(503, { error: "Supabase indispon\xEDvel" });
+  }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!serviceKey) return json(503, { error: "Consulta administrativa ainda n\xE3o configurada nesta homologa\xE7\xE3o." });
+  const signal = AbortSignal.timeout(12e3);
+  const serviceHeaders = /^sb_secret_/.test(serviceKey) ? { apikey: serviceKey } : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
+      signal,
+      redirect: "error"
+    });
+    if (!auth.ok) return json(401, { error: "Sess\xE3o expirada" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { error: "Usu\xE1rio inv\xE1lido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { error: "Falha na valida\xE7\xE3o de acesso" });
+    const roles = await acl.json();
+    if (!Array.isArray(roles) || !roles.some((row) => String(row.role).toLowerCase() === "admin" && row.is_active !== false)) {
+      return json(403, { error: "Consulta reservada a administradores autorizados" });
+    }
+    const ticketUrl = new URL(config.url + "/rest/v1/audit_direct_tickets");
+    ticketUrl.search = new URLSearchParams({ select: "ticket_id,payload", ticket_id: "eq." + id, limit: "1" });
+    const result = await fetch(ticketUrl, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!result.ok) return json(502, { error: "N\xE3o foi poss\xEDvel consultar o chamado" });
+    const records = await result.json();
+    if (!Array.isArray(records) || !records.length) return json(200, { found: false, id });
+    const ticket = records[0].payload || {};
+    const client = Array.isArray(ticket.clients) ? ticket.clients[0] : null;
+    const name = /* @__PURE__ */ __name((value) => typeof value === "string" ? value : value?.businessName || value?.name || "", "name");
+    return json(200, { found: true, ticket: {
+      id: String(records[0].ticket_id),
+      subject: String(ticket.subject || "Sem assunto").slice(0, 300),
+      client: String(name(client?.organization) || name(client) || "N\xE3o informado").slice(0, 150),
+      status: String(ticket.status || "N\xE3o informado").slice(0, 100)
+    } });
+  } catch {
+    return json(502, { error: "Consulta indispon\xEDvel; tente novamente." });
+  }
+}
+__name(ticketLookup, "ticketLookup");
+async function monitoriaAlerts(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "M\xE9todo n\xE3o permitido" });
+  const bearer = /^Bearer ([A-Za-z0-9._-]{1,16000})$/.exec(request.headers.get("Authorization") || "");
+  if (!bearer) return json(401, { ok: false, error: "Autentica\xE7\xE3o obrigat\xF3ria" });
+  let config;
+  try {
+    config = publicConfig(env);
+  } catch {
+    return json(503, { ok: false, error: "Supabase indispon\xEDvel" });
+  }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!serviceKey) return json(503, { ok: false, error: "Servi\xE7o de monitoria n\xE3o configurado", stage: "service_key_missing" });
+  const isNewSecretKey = /^sb_secret_[A-Za-z0-9_-]+$/.test(serviceKey);
+  const serviceHeaders = isNewSecretKey ? { apikey: serviceKey } : { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+  const signal = AbortSignal.timeout(12e3);
+  let diagnosticStage = "auth";
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
+      signal,
+      redirect: "follow"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sess\xE3o inv\xE1lida" });
+    const user = await auth.json();
+    if (!user?.id || !/^[0-9a-f-]{36}$/i.test(String(user.id))) return json(401, { ok: false, error: "Usu\xE1rio inv\xE1lido" });
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+    if (!acl.ok) {
+      console.warn("[monitoria-alerts]", JSON.stringify({ stage: "audit_users", upstreamStatus: acl.status, keyType: isNewSecretKey ? "secret" : "legacy_service_role" }));
+      return json(503, { ok: false, error: "Falha ao validar permiss\xE3o", stage: "audit_users", upstreamStatus: acl.status });
+    }
+    const profiles = await acl.json();
+    const active = Array.isArray(profiles) ? profiles.filter((row) => row.is_active === true) : [];
+    if (!active.length) return json(403, { ok: false, error: "Acesso n\xE3o autorizado" });
+    const admin = active.some((row) => String(row.role).toLowerCase() === "admin");
+    diagnosticStage = "audit_monitoria_alerts";
+    const alertsUrl = new URL(config.url + "/rest/v1/audit_monitoria_alerts");
+    const params = {
+      select: "id,review_id,created_at,manager_user_id,sector,status,acknowledged_at,manager_feedback,audit_monitoria_reviews(channel,source_id,collaborator_name,score_suggested,critical_findings)",
+      order: "created_at.desc",
+      limit: "150"
+    };
+    if (!admin) params.manager_user_id = "eq." + user.id;
+    alertsUrl.search = new URLSearchParams(params);
+    const alertsResponse = await fetch(alertsUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+    if (!alertsResponse.ok) return json(503, { ok: false, error: "N\xE3o foi poss\xEDvel carregar os alertas de monitoria" });
+    const alerts = await alertsResponse.json();
+    if (!Array.isArray(alerts)) return json(502, { ok: false, error: "Resposta inv\xE1lida do servi\xE7o de monitoria" });
+    const chatIds = [...new Set(alerts.map((alert) => {
+      const review = Array.isArray(alert.audit_monitoria_reviews) ? alert.audit_monitoria_reviews[0] : alert.audit_monitoria_reviews;
+      return review?.channel === "chat" && /^\d{1,12}$/.test(String(review.source_id || "")) ? String(review.source_id) : null;
+    }).filter(Boolean))];
+    let excludedTicketIds = /* @__PURE__ */ new Set();
+    if (chatIds.length) {
+      diagnosticStage = "audit_direct_tickets_deleted_check";
+      const ticketsUrl = new URL(config.url + "/rest/v1/audit_direct_tickets");
+      ticketsUrl.search = new URLSearchParams({
+        select: "ticket_id,payload",
+        ticket_id: "in.(" + chatIds.join(",") + ")",
+        limit: String(Math.min(chatIds.length, 150))
+      });
+      const ticketsResponse = await fetch(ticketsUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+      if (!ticketsResponse.ok) return json(503, { ok: false, error: "N\xE3o foi poss\xEDvel validar chamados exclu\xEDdos" });
+      const tickets = await ticketsResponse.json();
+      if (!Array.isArray(tickets)) return json(502, { ok: false, error: "Resposta inv\xE1lida na valida\xE7\xE3o de chamados" });
+      excludedTicketIds = new Set(tickets.filter((ticket) => ticket?.payload?.isDeleted === true).map((ticket) => String(ticket.ticket_id)));
+      diagnosticStage = "audit_reporting_excluded_ticket_ids_check";
+      const exclusionsUrl = new URL(config.url + "/rest/v1/audit_reporting_excluded_ticket_ids");
+      exclusionsUrl.search = new URLSearchParams({
+        select: "ticket_id",
+        ticket_id: "in.(" + chatIds.join(",") + ")",
+        limit: String(Math.min(chatIds.length, 150))
+      });
+      const exclusionsResponse = await fetch(exclusionsUrl, { headers: serviceHeaders, signal, redirect: "follow" });
+      if (!exclusionsResponse.ok) return json(503, { ok: false, error: "N\xE3o foi poss\xEDvel validar a lista de exclus\xF5es" });
+      const exclusions = await exclusionsResponse.json();
+      if (!Array.isArray(exclusions)) return json(502, { ok: false, error: "Resposta inv\xE1lida na lista de exclus\xF5es" });
+      for (const item of exclusions) {
+        const id = String(item?.ticket_id || "").trim();
+        if (id) excludedTicketIds.add(id);
+      }
+    }
+    const activeAlerts = alerts.filter((alert) => {
+      const review = Array.isArray(alert.audit_monitoria_reviews) ? alert.audit_monitoria_reviews[0] : alert.audit_monitoria_reviews;
+      return !(review?.channel === "chat" && excludedTicketIds.has(String(review.source_id)));
+    });
+    return json(200, { ok: true, alerts: activeAlerts, excludedDeleted: alerts.length - activeAlerts.length, mode: "polling", intervalSeconds: 15 });
+  } catch (error) {
+    console.warn("[monitoria-alerts]", JSON.stringify({ stage: diagnosticStage, failure: error?.name || "upstream" }));
+    return json(503, { ok: false, error: "N\xE3o foi poss\xEDvel obter os alertas de monitoria", stage: diagnosticStage });
+  }
+}
+__name(monitoriaAlerts, "monitoriaAlerts");
+async function ticketManagerSync(request, env) {
+  const url = new URL(request.url);
+  const action = url.searchParams.get("action") || "";
+  if (!["GET", "POST"].includes(request.method)) return json(405, { error: "M\xE9todo n\xE3o permitido" });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { error: access.error });
+  let config;
+  try {
+    config = publicConfig(env);
+  } catch (error) {
+    return json(503, { error: error.message });
+  }
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!key) return json(503, { error: "Servi\xE7o administrativo n\xE3o configurado" });
+  const headers = key.startsWith("sb_secret_") ? { apikey: key, Accept: "application/json" } : { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" };
+  const db = /* @__PURE__ */ __name(async (path, method = "GET", body = null, prefer = "") => {
+    const h = { ...headers };
+    if (body !== null) h["Content-Type"] = "application/json";
+    if (prefer) h.Prefer = prefer;
+    const serialized = body === null ? void 0 : JSON.stringify(body);
+    if (serialized !== void 0 && new TextEncoder().encode(serialized).length > (path.startsWith("tm_state") ? 1e6 : 25e4)) throw Object.assign(new Error("Dados excedem o limite seguro de transfer\xEAncia; cache local preservado"), { status: 413 });
+    const response = await fetch(config.url + "/rest/v1/" + path, { method, headers: h, body: serialized, signal: AbortSignal.timeout(25e3) });
+    const raw = await response.text();
+    let data = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      data = null;
+    }
+    if (!response.ok) {
+      console.warn("[ticket-manager]", JSON.stringify({ action, upstreamStatus: response.status, upstreamCode: /^[A-Z0-9_]{1,16}$/.test(data?.code || "") ? data.code : null }));
+      throw new Error("Falha ao acessar os dados compartilhados (HTTP " + response.status + ")");
+    }
+    return data;
+  }, "db");
+  try {
+    if (request.method === "GET" && action === "loadState") {
+      const rows = await db("tm_state?select=state,updated_at&id=eq.shared&limit=1");
+      return json(200, { state: rows?.[0]?.state || {}, updated_at: rows?.[0]?.updated_at || null });
+    }
+    if (request.method === "GET" && action === "loadTickets") {
+      const offset = Math.max(0, Math.min(1e6, Number.parseInt(url.searchParams.get("offset"), 10) || 0));
+      const limit = Math.max(1, Math.min(150, Number.parseInt(url.searchParams.get("limit"), 10) || 150));
+      const rows = await db("tm_tickets?select=data&order=id.asc&offset=" + offset + "&limit=" + limit);
+      return json(200, { tickets: Array.isArray(rows) ? rows.map((x) => x.data) : [] });
+    }
+    if (request.method === "GET" && action === "changes") {
+      const since = url.searchParams.get("since") || "1970-01-01T00:00:00.000Z";
+      if (!Number.isFinite(Date.parse(since))) return json(400, { error: "Data since inv\xE1lida" });
+      const stamp = encodeURIComponent(new Date(since).toISOString());
+      const rows = await db("tm_tickets?select=data&updated_at=gt." + stamp + "&order=updated_at.asc&limit=1000");
+      return json(200, { tickets: Array.isArray(rows) ? rows.map((x) => x.data) : [] });
+    }
+    if (request.method === "POST" && !["upsertTickets", "saveState"].includes(action)) return json(400, { error: "A\xE7\xE3o n\xE3o reconhecida ou m\xE9todo incorreto" });
+    if (request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json(400, { error: "Envie um objeto JSON v\xE1lido" });
+      if (action === "upsertTickets") {
+        if (!Array.isArray(body.tickets) || !body.tickets.length || body.tickets.length > 5) return json(400, { error: "Envie de 1 a 5 chamados por lote" });
+        const tickets = [];
+        for (const ticket of body.tickets) {
+          const id = String(ticket?.id ?? "").trim();
+          if (!id || id.length > 100 || !ticket || typeof ticket !== "object" || Array.isArray(ticket)) return json(400, { error: "Ticket inv\xE1lido" });
+          tickets.push({ id, data: ticket, updated_at: (/* @__PURE__ */ new Date()).toISOString() });
+        }
+        await db("tm_tickets?on_conflict=id", "POST", tickets, "resolution=merge-duplicates,return=minimal");
+        return json(200, { ok: true, count: tickets.length });
+      }
+      if (action === "saveState") {
+        if (!body.state || typeof body.state !== "object" || Array.isArray(body.state)) return json(400, { error: "Configura\xE7\xF5es inv\xE1lidas" });
+        const safe = {};
+        for (const [name, value] of Object.entries(body.state)) if (/^md_[a-z0-9_]+$/i.test(name) && !/token|key|secret|password|senha/i.test(name) && typeof value === "string") safe[name] = value;
+        await db("tm_state?on_conflict=id", "POST", [{ id: "shared", state: safe, updated_at: (/* @__PURE__ */ new Date()).toISOString() }], "resolution=merge-duplicates,return=minimal");
+        return json(200, { ok: true });
+      }
+    }
+    return json(400, { error: "A\xE7\xE3o n\xE3o reconhecida ou m\xE9todo incorreto" });
+  } catch (error) {
+    console.warn("[ticket-manager]", JSON.stringify({ action, failure: error?.name || "upstream", status: error?.status || null }));
+    return json(error?.status === 413 ? 413 : 502, { error: error?.status === 413 ? error.message : "Falha ao acessar os dados compartilhados" });
+  }
+}
+__name(ticketManagerSync, "ticketManagerSync");
+async function auditDirectComparisons(request, env) {
+  if (request.method !== "GET") return json(405, { error: "M\xE9todo n\xE3o permitido." });
+  const access = await verifyAccess(request, env);
+  if (access.status !== 200) return json(access.status, { error: access.error });
+  let config;
+  try {
+    config = publicConfig(env);
+  } catch {
+    return json(503, { error: "Supabase indispon\xEDvel" });
+  }
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!key) return json(503, { error: "Configura\xE7\xE3o Supabase ausente no servidor." });
+  const headers = key.startsWith("sb_secret_") ? { apikey: key } : { apikey: key, Authorization: "Bearer " + key };
+  const signal = AbortSignal.timeout(5e4);
+  const fetchRows = /* @__PURE__ */ __name(async (table, columns) => {
+    const found = [];
+    for (let offset = 0; offset < 1e5; offset += 1e3) {
+      const query = new URL(config.url + "/rest/v1/" + table);
+      query.search = new URLSearchParams({ select: columns, limit: "1000", offset: String(offset) });
+      const response = await fetch(query, { headers, signal });
+      if (!response.ok) throw Object.assign(new Error("Consulta indispon\xEDvel"), { stage: table, status: response.status });
+      const batch = await response.json();
+      if (!Array.isArray(batch)) throw Object.assign(new Error("Resposta inv\xE1lida"), { stage: table });
+      found.push(...batch);
+      if (batch.length < 1e3) return { rows: found, truncated: false };
+    }
+    return { rows: found, truncated: true };
+  }, "fetchRows");
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", { headers: { apikey: config.key, Authorization: request.headers.get("Authorization") || "" }, signal });
+    if (!auth.ok) return json(401, { error: "Sess\xE3o inv\xE1lida ou expirada." });
+    const user = await auth.json();
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers, signal });
+    if (!acl.ok) return json(503, { error: "N\xE3o foi poss\xEDvel verificar o perfil administrativo." });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some((row) => String(row.role).toLowerCase() === "admin" && row.is_active !== false)) return json(403, { error: "A visualiza\xE7\xE3o consolidada requer perfil administrador." });
+    const [appointments, tickets] = await Promise.all([
+      fetchRows("audit_direct_appointments", "appointment_date,ticket_id,duration_minutes"),
+      fetchRows("audit_direct_tickets", "ticket_id,created_at_source")
+    ]);
+    const brazilDate = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+    const monthly = /* @__PURE__ */ new Map(), annual = /* @__PURE__ */ new Map();
+    const bucket = /* @__PURE__ */ __name((map, key2, year, month) => {
+      if (!map.has(key2)) map.set(key2, { year, ...month === void 0 ? {} : { month }, minutes: 0, entries: 0, opened: 0, ticketIds: /* @__PURE__ */ new Set() });
+      return map.get(key2);
+    }, "bucket");
+    for (const item of appointments.rows) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.appointment_date || "");
+      if (!match) continue;
+      const year = Number(match[1]), month = Number(match[2]), minutes = Number(item.duration_minutes) || 0, id = String(item.ticket_id || "").trim();
+      for (const row of [bucket(monthly, year + "-" + month, year, month), bucket(annual, String(year), year)]) {
+        row.minutes += minutes;
+        row.entries += 1;
+        if (id) row.ticketIds.add(id);
+      }
+    }
+    for (const item of tickets.rows) {
+      if (!item.created_at_source) continue;
+      const date = new Date(item.created_at_source);
+      if (!Number.isFinite(date.getTime())) continue;
+      const parts = Object.fromEntries(brazilDate.formatToParts(date).map((part) => [part.type, part.value]));
+      const year = Number(parts.year), month = Number(parts.month);
+      bucket(monthly, year + "-" + month, year, month).opened += 1;
+      bucket(annual, String(year), year).opened += 1;
+    }
+    const normalize = /* @__PURE__ */ __name((map) => [...map.values()].map(({ ticketIds, ...row }) => ({ ...row, tickets: ticketIds.size })).sort((a, b) => a.year - b.year || (a.month || 0) - (b.month || 0)), "normalize");
+    const stateUrl = new URL(config.url + "/rest/v1/audit_direct_sync_state");
+    stateUrl.search = new URLSearchParams({ select: "next_offset,processed_tickets,completed,last_error,updated_at", job_name: "eq.movidesk_backfill", limit: "1" });
+    const stateResponse = await fetch(stateUrl, { headers, signal });
+    const states = stateResponse.ok ? await stateResponse.json() : [];
+    return json(200, { ok: true, monthly: normalize(monthly), annual: normalize(annual), sync: Array.isArray(states) ? states[0] || null : null, totals: { appointments: appointments.rows.length, tickets: tickets.rows.length }, truncated: appointments.truncated || tickets.truncated, generatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  } catch (error) {
+    console.warn("[audit-direct-comparisons]", JSON.stringify({ stage: error?.stage || "aggregate", upstreamStatus: error?.status || null, failure: error?.name || "error" }));
+    return json(502, { error: e
+
+--- TRUNCATED ---
+Response was ~16,761 tokens (limit: 6,000). Use more specific queries to reduce response size.
