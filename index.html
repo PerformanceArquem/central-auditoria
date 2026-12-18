@@ -1179,11 +1179,11 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
               </div>
 
             <div class="card" id="executiveReportCard" style="margin-top:20px;border-top:4px solid #173c6e">
-              <div class="mh"><div><div class="eyebrow">DIREÇÃO · TODOS OS SETORES</div><h2>Relatório Executivo Semanal</h2><p>Prévia do e-mail com indicadores, gráficos e exportação da planilha Excel. A consulta não envia e-mails.</p></div></div>
+              <div class="mh"><div><div class="eyebrow">DIREÇÃO · TODOS OS SETORES</div><h2>Relatório Executivo Semanal</h2><p>Prévia do e-mail com indicadores, gráficos e análise. A consulta não envia e-mails.</p></div></div>
               <div class="row noprint" style="align-items:end;gap:12px;flex-wrap:wrap">
                 <div class="fg"><label for="executiveDate">Semana de referência</label><input id="executiveDate" type="date"></div>
                 <button type="button" class="b" id="executiveLoad">Gerar prévia executiva</button>
-                <button type="button" class="s" id="executiveExcel" disabled>Exportar Excel (.xlsx)</button>
+                
               </div>
               <p class="subtle" id="executiveStatus" role="status">Somente leitura. Nenhum disparo ou cadastro de destinatário será alterado.</p>
               <div id="executiveResult" class="hide">
@@ -1192,7 +1192,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                 <div id="executiveBars" style="display:grid;gap:9px"></div>
                 <h3 style="margin-top:22px">Prévia do e-mail para a Direção</h3>
                 <iframe id="executiveEmailFrame" title="Prévia do e-mail executivo" sandbox="" style="width:100%;height:880px;border:1px solid #dde6f2;border-radius:10px;background:#f1f5fb"></iframe>
-                <p class="subtle">O Excel é exportado localmente pelo navegador autenticado, contendo indicadores, setores, colaboradores, evolução diária, chamados com SLA vencido e sem andamento. O envio como anexo ainda depende da confirmação de compatibilidade do serviço Gmail.</p>
+                <p class="subtle">A prévia apresenta os indicadores e a análise diretamente na Central. Nenhum arquivo é gerado e nenhum e-mail é enviado nesta consulta.</p>
               </div>
             </div>
             </div>
@@ -1327,13 +1327,11 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
    <div class="fg"><label for="itType">Tipo</label><select id="itType"><option value="">Todos: T1–T4</option><option>T1</option><option>T2</option><option>T3</option><option>T4</option></select></div>
    <div class="fg"><label for="itSearch">Buscar</label><input id="itSearch" placeholder="Cliente, chamado ou assunto"></div>
    <button type="button" class="b" id="itRefresh">↻ Atualizar</button>
-   <button type="button" class="s" id="itXlsx">Excel</button>
-   <button type="button" class="s" id="itPdf">PDF</button>
   </div>
   <div class="row noprint" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
    <button type="button" class="s" id="itSelectAll">Selecionar todos os filtrados</button>
    <button type="button" class="s" id="itClearSelection">Limpar seleção</button>
-   <label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="itExportSelected"> Exportar somente selecionados</label>
+   <label style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="itPreviewSelected"> Incluir somente selecionados na prévia</label>
    <span class="subtle" id="itSelectedCount" aria-live="polite">0 chamados selecionados</span>
    <button type="button" class="s" id="itEmailOpen" style="margin-left:auto">E-mail com cópia / prévia</button>
   </div>
