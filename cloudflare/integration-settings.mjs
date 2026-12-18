@@ -166,6 +166,37 @@ async function testSupabase(config) {
   return "Supabase respondeu à consulta de leitura.";
 }
 
+const TABLE_OVERVIEW = [
+  { table: "audit_direct_tickets", column: "ticket_id", label: "Chamados — base direta" },
+  { table: "audit_direct_appointments", column: "appointment_key", label: "Apontamentos — base direta" },
+  { table: "audit_reporting_tickets", column: "ticket_id", label: "Chamados — relatórios" },
+  { table: "audit_reporting_appointments", column: "appointment_key", label: "Apontamentos — relatórios" },
+  { table: "audit_monitoria_reviews", column: "id", label: "Monitorias de qualidade" }
+];
+
+async function inspectCoreTables(config) {
+  return Promise.all(TABLE_OVERVIEW.map(async item => {
+    const query = new URLSearchParams({ select: item.column, limit: "1" });
+    try {
+      const response = await dbFetch(config, "/rest/v1/" + item.table + "?" + query.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json", Prefer: "count=estimated", Range: "0-0" }
+      });
+      if (!response.ok) return { table: item.table, label: item.label, available: false, estimate: null };
+      const range = response.headers.get("Content-Range") || "";
+      const match = /\\/(\\d+|\\*)$/.exec(range);
+      return {
+        table: item.table,
+        label: item.label,
+        available: true,
+        estimate: match && match[1] !== "*" ? Number(match[1]) : null
+      };
+    } catch {
+      return { table: item.table, label: item.label, available: false, estimate: null };
+    }
+  }));
+}
+
 export default async function integrationSettingsHandler(request, env, verifyAccess) {
   if (!["GET", "POST"].includes(request.method)) {
     return reply(405, { ok: false, error: "Método não permitido." });
@@ -259,6 +290,15 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
     } catch (error) {
       await audit(config, "supabase", "test", "failure", ALLOWED_EMAIL);
       return reply(502, { ok: false, error: error.message || "Falha no teste do Supabase." });
+    }
+  }
+
+  if (action === "tables") {
+    try {
+      const tables = await inspectCoreTables(config);
+      return reply(200, { ok: true, tables, note: "Consulta somente leitura; apenas nomes e estimativas de volume foram retornados." });
+    } catch {
+      return reply(502, { ok: false, error: "Não foi possível consultar as tabelas principais." });
     }
   }
 
