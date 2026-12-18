@@ -237,3 +237,10 @@ Nenhuma tabela ou registro de negócio foi alterado; consultas SQL foram somente
 - Edge Function `audit-email-dispatch` atualizada para a versão **196**. O diagnóstico de integridade agora informa que os relatórios são entregues somente no corpo do e-mail e que os anexos estão desativados.
 - A interface deixou de rotular esse diagnóstico como “anexos pendentes”.
 - O commit de interface `18ca443d91a9ec0c1443cc04d5559d5e94898cba` acionou novo build automático. Há builds intermediários em execução/fila por conta da sincronização sequencial dos módulos; o Worker já tinha uma versão anterior da interface corrigida implantada com sucesso. Confirmar o build mais recente antes de encerrar a homologação.
+
+
+### Resultado do build posterior à sincronização
+
+- Build `c77fd32f-683a-4a6d-8470-98aaca1e26bf`: **success**.
+- Versão Cloudflare implantada: `eb193ae0-3301-4ca3-a190-58f13e8e593c`, na URL de homologação.
+- Esse build inclui a interface HTML-only da prévia executiva e os textos que explicam a ausência de horários na fonte. O ajuste final do texto de status foi commitado em `18ca443d91a9ec0c1443cc04d5559d5e94898cba`; o respectivo build automático ficou em fila no momento desta verificação.
