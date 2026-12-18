@@ -12,12 +12,12 @@ export async function onRequest({ request, env }) {
     return json(405, { error: "Método não permitido" });
   }
 
-  const supabaseUrl = String(env.SUPABASE_URL || "").replace(/\\/+$/, "");
+  const supabaseUrl = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
   const supabaseAnonKey = String(
     env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || ""
   );
 
-  if (!/^https:\\/\\/[a-z0-9-]+\\.supabase\\.co$/.test(supabaseUrl)) {
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(supabaseUrl)) {
     return json(503, { error: "Configuração pública do Supabase indisponível na homologação." });
   }
 
