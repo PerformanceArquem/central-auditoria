@@ -100,3 +100,5 @@ Os handlers de voz validam a sessão e o perfil administrativo. O alias `ZENVIA_
 6. Somente então apresentar plano de cutover do domínio/DNS, com rollback preservando o projeto Vercel.
 
 Uma verificação automática somente leitura foi agendada para 18/12/2026 às 09:15 (horário de Brasília), após a execução programada da Triagem. Ela não envia e-mails nem altera dados/configurações.
+
+- A função `monitoria-ai` versão **19** permanece ativa, consulta a lista oficial `audit_reporting_excluded_ticket_ids` e usa o helper compartilhado `movidesk-action-validity` para impedir ações em chamados marcados como excluídos.
