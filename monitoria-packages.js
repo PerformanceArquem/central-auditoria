@@ -97,98 +97,9 @@
    const summary=rows.map(r=>[fmt(r.monitored_at),r.channel==='voice'?'Telefonia':'Chat',r.source_id,r.reviewer_name,r.score_suggested,r.score_approved??'Pendente',statusLabel(r)]);
    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head><body style="font:14px Arial,sans-serif;color:#14213d;background:#f5f7fc;padding:16px"><div style="max-width:1000px;background:white;margin:auto"><div style="background:#203b68;color:white;padding:24px"><strong style="font-size:21px">ARQUEM | MONITORIA DE QUALIDADE</strong><div style="margin-top:7px">Relatório '+e(period.label)+' · '+e(period.from)+' a '+e(period.to)+'</div></div><div style="padding:20px"><h2>'+collaborator+'</h2><table style="width:100%;border-collapse:collapse"><tr>'+metrics+'</tr></table><p>Ocorrências críticas confirmadas: <b>'+k.critical+'</b></p>'+performanceHtml+improvementHtml+'<h3>Resumo dos atendimentos</h3>'+table(['Data','Canal','Ticket/ligação','Avaliador','Nota inicial','Nota aprovada','Situação'],summary)+'<h3>Detalhamento das avaliações</h3>'+details+'<p style="font-size:12px;color:#586c87">Notas provisórias não são definitivas. Evidências exigem acesso autorizado. Extratos Movidesk podem não conter a conversa integral.</p></div><div style="padding:16px;background:#edf2fa">ARQUEM · Gestão de Qualidade | Prévia sem envio automático</div></div></body></html>';
  }
- function workbook(rows){
-   const XLSX=window.XLSX;if(!XLSX)throw Error('Biblioteca Excel indisponível');
-   const book=XLSX.utils.book_new();
-   const add=(name,data)=>{const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=data[0].map((h,i)=>({wch:Math.min(65,Math.max(18,String(h).length+4,i>4?25:18))}));XLSX.utils.book_append_sheet(book,ws,name);};
-   add('Desempenho por bloco',[['Bloco','Pontos possíveis verificados','Descontos','Pontos mantidos (%)','Critérios verificados','Pendentes','Não aplicáveis'],...blockStats(rows).map(b=>[b.name,b.possible,b.discount,b.percent===null?'':Number(b.percent.toFixed(2)),b.verified,b.pending,b.notApplicable]),[],[blockNote]]);
-   add('Pontos de melhoria',[['Critério','Parciais','Não conformes','Desconto acumulado'],...improvementStats(rows).map(b=>[b.name,b.partial,b.nonconforming,b.deduction]),[],['Somente avaliações aprovadas; critérios pendentes e não aplicáveis não são incluídos.']]);
-   add('Notas',[['Data','Avaliado','Setor','Canal','Ticket ou ligação','Avaliador','Nota da avaliação','Nota aprovada','Situação','Crítica confirmada','Parecer','Fonte','Cobertura reconhecida'],...rows.map(r=>[r.monitored_at,r.collaborator_name,r.sector,r.channel,r.source_id,r.reviewer_name,r.score_suggested,r.score_approved??'',statusLabel(r),r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente',r.reviewer_notes||'',r.evidence_scope||'',r.evidence_acknowledged?'Sim':'Não'])]);
-   add('Critérios',[['Data','Atendimento','Avaliado','Avaliador','Código','Critério','Avaliação','Desconto','Evidência','Justificativa'],...rows.flatMap(r=>(r.criteria||[]).map(c=>[r.monitored_at,r.source_id,r.collaborator_name,r.reviewer_name,c.id,ruleName(c),decisionLabel(c.decision),c.deducted,c.evidence||'',c.reason||'']))]);
-   add('Fatores zeradores',[['Data','Avaliado','Atendimento','Avaliador','Código','Fator','Ocorreu?','Evidência','Justificativa','Crítica confirmada'],...rows.flatMap(r=>(r.critical_findings||[]).map(c=>[r.monitored_at,r.collaborator_name,r.source_id,r.reviewer_name,c.code,criticalName(c),criticalLabel(c),c.evidence||'',c.reason||'',r.critical_confirmed===true?'Sim':r.critical_confirmed===false?'Não':'Pendente']))]);
-   const evidence=rows.map(r=>[r.source_id,r.channel,r.collaborator_name,audioLink(r)||chatLink(r)||'']);
-   add('Evidências',[['Atendimento','Canal','Avaliado','Link autorizado (se disponível)'],...evidence]);
-   const sheet=book.Sheets['Evidências'];evidence.forEach((r,i)=>{if(r[3]&&sheet['D'+(i+2)])sheet['D'+(i+2)].l={Target:r[3]};});
-   return XLSX.write(book,{type:'array',bookType:'xlsx',compression:true});
- }
- function finalReportPDF(rows,period){
-   const ctor=window.jspdf?.jsPDF;if(!ctor)throw Error('Biblioteca de PDF indisponível');
-   const approved=rows.filter(isApproved);
-   if(!rows.length)throw Error('Relatório sem monitorias');
-   const pdf=new ctor({unit:'mm',format:'a4'});const width=210;
-   let y=39,page=1;
-   const baseHeader=()=>{
-    pdf.setFillColor(20,33,61);pdf.rect(0,0,width,30,'F');
-    pdf.setTextColor(255,255,255);pdf.setFontSize(15);pdf.setFont('helvetica','bold');
-    pdf.text('ARQUEM | RELATORIO DE MONITORIA',12,14);
-    pdf.setFontSize(9);pdf.setFont('helvetica','normal');
-    pdf.text(period.label.toUpperCase()+' | '+fmt(period.from)+' a '+fmt(period.to),12,23);
-    pdf.setTextColor(22,40,68);
-   };
-   const newPage=()=>{pdf.addPage();page++;baseHeader();y=39};
-   const clean=v=>String(v??'').replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/[\uFE0E\uFE0F]/g,'').replace(/[^\x00-\xFF\n\t]/gu,c=>'[U+'+c.codePointAt(0).toString(16).toUpperCase()+']');
-   const linesFor=(str,weight='normal')=>{pdf.setFont('helvetica',weight);pdf.setFontSize(9);return pdf.splitTextToSize(clean(str),184);};
-   const keep=(items)=>{const height=items.reduce((n,[text,weight])=>n+linesFor(text,weight).length*5,0);if(height<=235&&y+height>279)newPage();};
-   const block=(str,weight='normal')=>{
-    const lines=linesFor(str,weight);
-    for(const line of lines){
-      if(y>274){newPage();pdf.setFont('helvetica',weight);pdf.setFontSize(9);}
-      pdf.text(line,13,y);y+=5;
-    }
-   };
-   baseHeader();
-   const sum=approved.reduce((n,r)=>n+Number(r.score_approved),0);
-   block('Colaborador: '+rows[0].collaborator_name,'bold');
-   block('Monitorias: '+rows.length+' | Aprovadas: '+approved.length+' | Provisorias: '+(rows.length-approved.length)+' | Media aprovada: '+(approved.length?(sum/approved.length).toFixed(2):'Pendente'));
-   block('Ocorrencias criticas confirmadas: '+approved.filter(r=>r.critical_confirmed).length);
-   block('Relatorio de evidencias e notas. Os extratos de chat acompanham o pacote quando disponiveis.');
-   y+=4;block('Desempenho por bloco','bold');
-   for(const b of blockStats(rows)){
-     if(y>250)newPage();
-     block(b.name+' | '+percentText(b.percent),'bold');
-     pdf.setFillColor(227,233,242);pdf.rect(13,y,160,4,'F');
-     if(b.percent!==null&&b.percent>0){pdf.setFillColor(49,90,149);pdf.rect(13,y,160*b.percent/100,4,'F');}
-     y+=8;block('Verificados: '+b.verified+' | Pendentes: '+b.pending+' | Nao aplicaveis: '+b.notApplicable);
-   }
-   block(blockNote);y+=5;
-   block('Pontos de melhoria — avaliações aprovadas','bold');
-   const improvements=improvementStats(rows);
-   if(!improvements.length)block('Nenhum ponto de melhoria registrado nas avaliações aprovadas.');
-   for(const b of improvements)block(b.name+' | Parciais: '+b.partial+' | Não conformes: '+b.nonconforming+' | Desconto acumulado: '+b.deduction);
-   y+=5;
-   for(const r of rows){
-     // Keep each evaluation on a fresh page; keep criteria with their evidence.
-     if(y>39)newPage();
-     pdf.setDrawColor(190,202,222);pdf.line(12,y,198,y);y+=7;
-     block('Data: '+fmt(r.monitored_at)+' | Canal: '+(r.channel==='voice'?'Ligacao':'Chat')+' | Atendimento: '+r.source_id,'bold');
-     block('Monitor responsavel: '+r.reviewer_name+' | Setor: '+r.sector);
-     block('Evidencia: '+(r.evidence_scope||'nao informada')+' | Ciencia da cobertura: '+(r.evidence_acknowledged?'sim':'nao'));
-     block('Nota da avaliacao: '+r.score_suggested+' / 100 | Nota aprovada: '+(r.score_approved??'Pendente')+' | '+statusLabel(r)+(r.critical_confirmed?' | CRITICO CONFIRMADO':''));
-     if(r.reviewer_notes)block('Parecer da Qualidade: '+r.reviewer_notes);
-     if(r.channel==='voice'){
-       const link=audioLink(r);
-       if(link){
-         block('Gravacao: link privado exige login na Central de Auditoria');
-         if(y>272)newPage();
-         pdf.setTextColor(30,70,165);pdf.textWithLink('Abrir gravacao autorizada',13,y,{url:link});
-         pdf.setTextColor(22,40,68);y+=7;
-       }else block('Gravacao: origem/numero nao confirmados');
-     }
-     const critical=r.critical_findings||[];
-     for(const c of critical){const items=[[c.code+' - '+criticalName(c)+': '+criticalLabel(c),'bold']];if(c.evidence)items.push(['Evidencia: '+c.evidence]);if(c.reason)items.push(['Justificativa: '+c.reason]);keep(items);for(const [text,weight] of items)block(text,weight);}
-     for(const c of r.criteria||[]){const items=[[c.id+' - '+ruleName(c)+' | '+decisionLabel(c.decision)+' | Desconto: '+c.deducted,'bold']];if(c.evidence)items.push(['Evidencia: '+c.evidence]);if(c.reason)items.push(['Justificativa: '+c.reason]);keep(items);for(const [text,weight] of items)block(text,weight);}
-     y+=6;
-   }
-   pdf.setProperties({title:'Relatorio de Monitoria Arquem '+period.label,subject:'Monitoria manual e evidencias'});
-   return pdf.output('arraybuffer');
- }
- async function chatPDF(review,messages,subject=''){
-   const {makeChatPdf}=await import('./monitoria-chat-pdf.js?v=20261203-split-monitoria-r2');
-   return makeChatPdf({ticket:review.source_id,subject,collaborator:review.collaborator_name,reviewer:review.reviewer_name,date:review.monitored_at,reviewId:review.id,score:review.score_approved??null,messages}).output('arraybuffer');
- }
  let previewRows=[],previewPeriod=null,availableRows=[],availablePeriod=null,selectedNames=new Set(),selectionVersion=0;
  const groupRows=rows=>{const groups=new Map();for(const r of rows){const name=String(r.collaborator_name||'').trim();if(!name)continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(r);}return groups;};
- function invalidate(){selectionVersion++;previewRows=[];previewPeriod=null;$('monPackageDownload').disabled=true;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
+ function invalidate(){selectionVersion++;previewRows=[];previewPeriod=null;$('monPackagePreviewChoice').hidden=true;$('monPackagePreview').srcdoc='';}
  const channelRows=(rows,channel)=>rows.filter(r=>channel==='all'||r.channel===channel);
  function drawPeople(){
    const names=[...groupRows(availableRows).keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
@@ -239,82 +150,14 @@
    const picker=$('monPackagePreviewPerson');picker.replaceChildren();
    for(const name of groupRows(rows).keys()){const option=document.createElement('option');option.value=name;option.textContent=name;picker.append(option);}
    $('monPackagePreviewChoice').hidden=false;showPreview();
-   $('monPackageDownload').disabled=false;
+   
    $('monPackageSummary').textContent=rows.length+' avaliações · '+selectedNames.size+' colaboradores · '+range.label+' · '+range.from+' a '+range.to+'. Relatórios individuais, sem envio.';
- }
- function consolidatedWorkbook(groups,range){
-   const XLSX=window.XLSX;if(!XLSX)throw Error('Biblioteca Excel indisponível');
-   const rows=[['Colaborador','Período de','Período até','Canal','Monitorias','Chats','Ligações','Aprovadas','Provisórias','Média aprovada','Críticas confirmadas']];
-   for(const [name,reviews] of groups){const k=stats(reviews);rows.push([name,range.from,range.to,range.channel,reviews.length,reviews.filter(r=>r.channel==='chat').length,reviews.filter(r=>r.channel==='voice').length,k.approved,k.pending,k.approved?Number(k.average):'',k.critical]);}
-   const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:i===0?32:Math.max(15,h.length+3)}));
-   const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,ws,'Resumo por colaborador');
-   return XLSX.write(book,{type:'array',bookType:'xlsx',compression:true});
- }
- async function downloadPackage(){
-   if(!previewRows.length||!previewPeriod)throw Error('Gere uma prévia antes de preparar o pacote');
-   const version=selectionVersion,rangeSnapshot={...previewPeriod},chosen=new Set(selectedNames),fingerprint=reviewFingerprint(previewRows);
-   const rowsSnapshot=selectedRows(await fetchPeriodRows(rangeSnapshot),chosen);
-   const stillCurrent=()=>version===selectionVersion&&!!previewPeriod;
-   if(!stillCurrent())throw Error('Seleção alterada. Gere uma nova prévia.');
-   if(reviewFingerprint(rowsSnapshot)!==fingerprint){invalidate();throw Error('As monitorias foram atualizadas. Gere uma nova prévia antes de baixar.');}
-   if(rowsSnapshot.filter(r=>r.channel==='chat').length>60)throw Error('Mais de 60 chats no pacote. Reduza o período ou a seleção.');
-   if(!window.JSZip)throw Error('Biblioteca de compactação indisponível');
-   const bundle=new window.JSZip(),groups=groupRows(rowsSnapshot);
-   bundle.file('Resumo_Geral_Monitorias.xlsx',consolidatedWorkbook(groups,rangeSnapshot));
-   let index=0;
-   for(const [name,rows] of groups){if(!stillCurrent())throw Error('Seleção alterada durante a preparação.');const folder=bundle.folder(String(++index).padStart(2,'0')+'_'+safe(name));await writeIndividual(folder,rows,rangeSnapshot);}
-   const blob=await bundle.generateAsync({type:'blob'});
-   if(!stillCurrent())throw Error('Seleção alterada. Gere uma nova prévia.');
-   const latest=selectedRows(await fetchPeriodRows(rangeSnapshot),chosen);
-   if(!stillCurrent()||reviewFingerprint(latest)!==fingerprint){invalidate();throw Error('As avaliações mudaram durante a geração. Gere uma nova prévia. Nenhum arquivo foi baixado.');}
-   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
-   a.download='Monitorias_'+(rangeSnapshot.channel||'all')+'_'+groups.size+'_colaboradores_'+rangeSnapshot.from+'_a_'+rangeSnapshot.to+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-   $('monPackageSummary').textContent='Pacote preparado com '+groups.size+' pastas individuais. Confira pendências em cada pasta. Nenhum e-mail enviado.';
- }
- async function writeIndividual(zip,previewRows,previewPeriod){
-   const chats=previewRows.filter(r=>r.channel==='chat'&&/^\d{1,12}$/.test(r.source_id));
-   if(chats.length>60)throw Error('Mais de 60 chats neste pacote. Divida o período para anexar todos os PDFs.');
-   zip.file('Email_Corporativo_Previa.html',emailHtml(previewRows,previewPeriod));
-   zip.file('Notas_Monitoria.xlsx',workbook(previewRows));
-   zip.file('Relatorio_Final_Monitoria.pdf',finalReportPDF(previewRows,previewPeriod));
-   if(typeof window.monitoriaOfficialExcel!=='function')throw Error('Exportador do formulário indisponível');
-   for(const r of previewRows){
-     const criteria=r.criteria||[],critical=r.critical_findings||[];
-     const analysis={version:r.ruleset_version,channel:r.channel,source:'manual',criteria,critical,scoreSuggestion:r.score_suggested,totalCriteria:criteria.length,verifiedCriteria:criteria.filter(c=>!['nao_verificavel','nao_aplicavel'].includes(c.decision)).length,incomplete:criteria.some(c=>c.decision==='nao_verificavel')};
-     const {blob}=await window.monitoriaOfficialExcel({analysis,channel:r.channel,collaborator:r.collaborator_name,reviewer:r.reviewer_name,sourceId:r.source_id,monitoredAt:r.monitored_at,sector:r.sector,approvedScore:r.score_approved??null,reviewerNotes:r.reviewer_notes||'',transcript:'',download:false});
-     zip.file('Formularios/Monitoria_'+safe(r.source_id)+'_'+safe(r.id)+'.xlsx',blob);
-   }
-   const missing=[];
-   const included=[];
-   for(const r of chats){
-    try{
-     const session=await window.tmAuth?.getSession?.();if(!session?.access_token)throw Error('Sessão indisponível');
-     const stored=await fetch('/api/ticket-manager?'+new URLSearchParams({monitoria:'reviews',kind:'chatPdf',reviewId:r.id}),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',credentials:'same-origin'});
-     if(stored.ok){const blob=await stored.blob();if(blob.type==='application/pdf'&&blob.size){zip.file('Interacoes_Movidesk/PDF_vinculado_'+safe(r.source_id)+'_'+safe(r.id)+'.pdf',blob);included.push({reviewId:r.id,sourceId:r.source_id,stored:true,fullChatVerified:false});continue;}}
-     const result=await fetchJson('/api/ticket-manager?monitoria=movidesk&'+new URLSearchParams({ticketId:r.source_id}));
-     if(result.partial||!result.messages?.length){missing.push(r.source_id);continue}
-     zip.file('Interacoes_Movidesk/Extrato_'+safe(r.source_id)+'_'+safe(r.id)+'.pdf',await chatPDF(r,result.messages,result.subject));
-     included.push({reviewId:r.id,sourceId:r.source_id,interactions:result.messages.length,fullChatVerified:false});
-    }catch{missing.push(r.source_id);}
-   }
-   const manifest={
-     generatedAt:new Date().toISOString(),period:previewPeriod,collaborator:previewRows[0].collaborator_name,
-     approvedReviews:previewRows.filter(isApproved).length,provisionalReviews:previewRows.filter(r=>!isApproved(r)).length,pdfReportIncluded:true,excelIncluded:true,
-     chatExtractsIncluded:included,chatExtractsMissing:missing,
-     chatFullHistoryValidated:false,
-     evidenceScopes:previewRows.map(r=>({reviewId:r.id,scope:r.evidence_scope||'não informado',acknowledged:r.evidence_acknowledged===true})),
-     emailsSent:false,recordingsEmbedded:false,
-     recordingLinksRequireExistingCentralLogin:true
-   };
-   zip.file('MANIFESTO_MONITORIA.json',JSON.stringify(manifest,null,2));
-   if(missing.length)zip.file('PENDENCIAS_CHAT.txt','Os seguintes extratos Movidesk NÃO foram anexados devido a histórico insuficiente ou falha de consulta:\n'+missing.join('\n'));
-   zip.file('LEIA_ANTES_DE_ENVIAR.txt','PACOTE GERADO SEM ENVIO DE EMAIL.\nOs links para gravações exigem login e permissões da Central de Auditoria.\nAvaliações provisórias estão identificadas e não compõem a média aprovada.\nOs PDFs são EXTRATOS de interações retornadas pelo Movidesk; NÃO garantem o chat integral.\nNão envie este pacote a destinatários sem autorização de acesso.\n');
  }
  function bind(){
   if(!$('monPackagePeriod'))return;
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());$('monPackageAnchor').value=today;
   $('monPackagePreviewButton').onclick=async()=>{try{await load()}catch(e){$('monPackageSummary').textContent=e.message}};
-  $('monPackageDownload').onclick=async()=>{const button=$('monPackageDownload');button.disabled=true;try{await downloadPackage()}catch(e){$('monPackageSummary').textContent=e.message}finally{button.disabled=!previewRows.length}};
+  
   $('monPackagePeriod').onchange=resetPeriod;
   $('monPackageChannel').onchange=resetPeriod;
   $('monPackageAnchor').onchange=resetPeriod;
@@ -322,7 +165,7 @@
   $('monPackageSelectAll').onclick=()=>{selectedNames=new Set(groupRows(availableRows).keys());invalidate();drawPeople();};
   $('monPackageClearPeople').onclick=()=>{selectedNames.clear();invalidate();drawPeople();};
   $('monPackagePreviewPerson').onchange=showPreview;
-  document.addEventListener('monitoria-reviews-changed',()=>{invalidate();$('monPackageSummary').textContent='Monitorias atualizadas. Gere uma nova prévia para baixar os dados atuais.';});
+  document.addEventListener('monitoria-reviews-changed',()=>{invalidate();$('monPackageSummary').textContent='Monitorias atualizadas. Gere uma nova prévia para visualizar os dados atuais.';});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();
 })();
