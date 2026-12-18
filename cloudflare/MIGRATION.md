@@ -163,3 +163,29 @@ A conexão Cloudflare → Supabase está apontando ao projeto correto, o banco e
 Ainda não foi possível executar as consultas administrativas reais pelo Worker, porque elas exigem uma sessão autenticada que não foi disponibilizada — e não será solicitada senha ou token. Também permanece pendente a validação CORS da origem workers.dev e a incompatibilidade `support_peak_activity`.
 
 Nenhum registro foi inserido, atualizado ou excluído; nenhum e-mail foi enviado; nenhuma Edge Function, cron, DNS, domínio ou configuração da Vercel foi alterada.
+
+
+## Correções da rodada — 17/12/2026
+
+### Edge Function de relatórios — versão 190
+
+- Incluída a origem da homologação Cloudflare `https://central-auditoria-homologacao.performance-6d5.workers.dev` na allowlist CORS da função `audit-email-dispatch`. A autorização administrativa e a autenticação existente permanecem obrigatórias; CORS não concede acesso.
+- Implementada a ação `support_peak_activity`, que faltava no roteamento e provocava “Ação desconhecida”.
+- Limite confirmado da fonte: `audit_direct_appointments.appointment_date` é do tipo `date`, sem colunas de horário inicial/final. A ação calcula o comparativo real por dia da semana, mas retorna picos por hora e intervalos como indisponíveis, sem inventar horários.
+- Removidas as exigências de gerador PDF/XLSX para o relatório de rastreabilidade da Produção. O envio usa somente texto/HTML no corpo da mensagem, seguindo a política HTML-only já aplicada ao envio geral.
+- A Edge Function foi implantada como versão 190, mantendo `verify_jwt=false` e os controles internos de administrador/cron. Nenhum e-mail foi enviado.
+
+### Interface da homologação
+
+- Ocultadas as opções de exportação Excel da prévia executiva e do relatório de impacto.
+- Removida a seção administrativa de validação de anexos PDF/Excel e o botão de verificação correspondente.
+- Atualizados os textos para deixar explícito que o relatório será apresentado no corpo do e-mail, sem anexos.
+- Ajustada a descrição do painel de picos para não prometer horários/intervalos que a base não armazena.
+
+### Validação e pendências
+
+- A implantação da Edge Function foi aceita pelo Supabase e a versão 190 está ativa.
+- A alteração do HTML foi commitada nesta branch; aguardar o build automático do Cloudflare e confirmar a nova versão do Worker.
+- Ainda falta executar a chamada autenticada de `support_peak_activity`, `support_quality_metrics`, alertas de monitoria e prévia executiva. A função exige sessão administrativa válida; não será contornada nem será solicitada senha/token.
+- CORS foi corrigido na allowlist do código, mas o preflight real do navegador ainda precisa ser observado na homologação.
+- Nenhum schema/dado do banco foi alterado; nenhuma rotina de cron foi alterada; nenhum e-mail real foi enviado; Vercel, domínio e DNS de produção permanecem intactos.
