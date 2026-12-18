@@ -244,3 +244,5 @@ Nenhuma tabela ou registro de negócio foi alterado; consultas SQL foram somente
 - Build `c77fd32f-683a-4a6d-8470-98aaca1e26bf`: **success**.
 - Versão Cloudflare implantada: `eb193ae0-3301-4ca3-a190-58f13e8e593c`, na URL de homologação.
 - Esse build inclui a interface HTML-only da prévia executiva e os textos que explicam a ausência de horários na fonte. O ajuste final do texto de status foi commitado em `18ca443d91a9ec0c1443cc04d5559d5e94898cba`; o respectivo build automático ficou em fila no momento desta verificação.
+
+- O gatilho de build do Worker foi ajustado para ignorar `supabase/**`, pois as Edge Functions são implantadas diretamente no Supabase e não alteram o bundle Cloudflare. Os caminhos do app/Worker continuam acionando build.
