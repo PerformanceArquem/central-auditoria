@@ -120,3 +120,46 @@ Data: 17/12/2026.
 - Não houve envio de e-mails, escrita em tabelas, alteração de Edge Functions/cron, alteração de DNS/domínio, mudança na Vercel ou mudança de dados/schema do Supabase.
 
 A migração continua em homologação. Não considerar a troca de produção liberada até que os testes autenticados e os pontos pendentes sejam resolvidos e aprovados.
+
+## Validação direta por GitHub + Supabase (17/12/2026)
+
+A validação complementar foi feita diretamente pelos conectores GitHub e Supabase, sem depender do navegador assistido e sem credenciais do usuário.
+
+### Saúde e estrutura do Supabase
+
+- Projeto `dvaaicqajlppuigeyejr`: `ACTIVE_HEALTHY`, PostgreSQL 17.11, região `us-east-1`.
+- O Worker continua apontando para este mesmo projeto.
+- As tabelas de monitoria existem com as colunas esperadas pelo código do Worker: `audit_monitoria_reviews` e `audit_monitoria_alerts`; a relação de revisão usada na consulta está disponível no schema.
+- Leitura agregada da base: 27 avaliações de monitoria (19 aprovadas e 8 provisórias), distribuídas entre 17/11, 02/12, 03/12, 10/12, 15/12 e 16/12/2026. Há 3 alertas em estado `routing_pending`.
+- `audit_support_quality_ratings` tem 0 avaliações manuais registradas; isso não significa ausência de avaliações automáticas, pois o painel também lê pesquisas de satisfação do Movidesk.
+- Dados sincronizados: `audit_reporting_tickets` contém 6.387 registros e `audit_reporting_appointments` 14.362; os registros mais recentes dessas tabelas foram sincronizados em 17/12/2026 22:20 UTC.
+- Tabelas diretas: `audit_direct_tickets` contém 6.388 registros e `audit_direct_appointments` 14.363, com sincronização também em 17/12/2026 22:20 UTC.
+
+### Relatórios preparados
+
+- `audit_email_prepared_reports` contém 258 prévias em estado `ready`: 201 diárias e 57 semanais.
+- Prévia diária mais recente: período até 16/12/2026, preparada em 17/12/2026 11:45 UTC.
+- Prévia semanal mais recente: período até 13/12/2026, preparada em 14/12/2026 11:49 UTC.
+- Esses registros comprovam preparação histórica no Supabase, não a execução de uma prévia nova a partir da origem Cloudflare.
+
+### Edge Function oficial de relatórios
+
+- A função `audit-email-dispatch` está ativa no projeto, versão 189, com `verify_jwt=false`; o próprio código exige autorização administrativa para ações como `director_preview` e `support_quality_metrics`, e segredo de cron para ações de disparo/preparação agendada.
+- O código atualmente implantado foi lido diretamente do Supabase, e não presumido a partir da cópia do GitHub.
+- A ação `support_peak_activity` não existe na versão implantada 189, embora a interface solicite essa ação. É uma incompatibilidade confirmada entre a interface e a Edge Function existente.
+- A Edge Function usa CORS com origens oficiais Vercel/DDNS e origens extras de `REPORT_ALLOWED_ORIGINS`. Não foi possível confirmar o valor efetivo dessa variável sem expor segredos; portanto, a origem `workers.dev` ainda precisa de validação CORS no navegador ou inclusão controlada na allowlist.
+- A versão 189 não foi alterada. Nenhuma Edge Function foi implantada ou atualizada nesta rodada.
+
+### Testes HTTP da homologação
+
+- A página inicial respondeu e apresentou os módulos de relatórios, qualidade do Suporte, monitoria e Auditoria da Produção.
+- `/api/public-config` confirmou a URL do mesmo projeto Supabase.
+- `/api/ticket-manager?monitoria=reviews&kind=alerts`, `/api/audit-production-flow` e `/api/audit-production-metrics` responderam HTTP 401 sem sessão. O bloqueio é esperado, mas não substitui o teste autenticado.
+
+### Conclusão desta rodada
+
+A conexão Cloudflare → Supabase está apontando ao projeto correto, o banco está saudável e contém dados recentes para monitoria, relatórios e Produção. A estrutura e a disponibilidade dos dados foram verificadas por consultas somente leitura.
+
+Ainda não foi possível executar as consultas administrativas reais pelo Worker, porque elas exigem uma sessão autenticada que não foi disponibilizada — e não será solicitada senha ou token. Também permanece pendente a validação CORS da origem workers.dev e a incompatibilidade `support_peak_activity`.
+
+Nenhum registro foi inserido, atualizado ou excluído; nenhum e-mail foi enviado; nenhuma Edge Function, cron, DNS, domínio ou configuração da Vercel foi alterada.
