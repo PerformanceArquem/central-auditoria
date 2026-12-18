@@ -1,5 +1,6 @@
 import auditProductionFlowHandler from "../api/audit-production-flow.js";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
+// Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
 // Secrets are read from Worker bindings; no secret values belong in this file.
 var __defProp = Object.defineProperty;
