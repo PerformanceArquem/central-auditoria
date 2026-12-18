@@ -334,3 +334,73 @@ test("interface: painel de integração Zenvia usa campo protegido e ações exp
   assert.match(html, /integrationZenviaSave/);
   assert.match(html, /integrationZenviaTest/);
 });
+
+
+test("integrações: reconhece binding Zenvia existente sem revelar seu valor", async t => {
+  const originalFetch = globalThis.fetch;
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  };
+  globalThis.fetch = async input => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/integration_secret_registry") return Response.json([]);
+    if (url.pathname === "/rest/v1/integration_config_audit") return Response.json([]);
+    throw new Error("Rota inesperada no teste: " + url.pathname);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await routeApi(new Request("https://hml.test/api/admin/integrations", {
+    headers: { Authorization: "Bearer test.access.token" }
+  }), { ...env, ZENVIA_ACCESS_TOKEN: "binding-zenvia-secret" }, "/api/admin/integrations");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.integrations.zenvia_voice.configured, true);
+  assert.equal(body.integrations.zenvia_voice.credentialSource, "worker_binding");
+  assert.equal(JSON.stringify(body).includes("binding-zenvia-secret"), false);
+});
+
+test("integrações: testa Zenvia pelo binding protegido quando o cofre ainda não tem credencial", async t => {
+  const originalFetch = globalThis.fetch;
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  };
+  const requests = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    requests.push({ url, options });
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/rpc/integration_secret_get") return Response.json(null);
+    if (url.hostname === "voice-api.zenvia.com" && url.pathname === "/ramal/relatorio") {
+      assert.equal(new Headers(options.headers).get("Access-Token"), "binding-zenvia-secret");
+      return Response.json({ sucesso: true, dados: { relatorio: [] } });
+    }
+    if (url.pathname === "/rest/v1/integration_secret_registry") return new Response(null, { status: 204 });
+    if (url.pathname === "/rest/v1/integration_config_audit") return new Response(null, { status: 204 });
+    throw new Error("Rota inesperada no teste: " + url.pathname);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await routeApi(new Request("https://hml.test/api/admin/integrations", {
+    method: "POST",
+    headers: { Authorization: "Bearer test.access.token", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "test", integrationKey: "zenvia_voice" })
+  }), { ...env, ZENVIA_ACCESS_TOKEN: "binding-zenvia-secret" }, "/api/admin/integrations");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.match(body.message, /Zenvia Voice respondeu/);
+  assert.equal(JSON.stringify(body).includes("binding-zenvia-secret"), false);
+  assert.ok(requests.some(item => item.url.hostname === "voice-api.zenvia.com"));
+});
