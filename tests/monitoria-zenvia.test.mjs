@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import handler from '../lib/monitoria-zenvia-handler.js';
 
 const savedFetch=globalThis.fetch;
-const vars=['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN'];
+const vars=['SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN'];
 const previous=Object.fromEntries(vars.map(k=>[k,process.env[k]]));
 function response(){return {
  statusCode:200,headers:{},body:null,
@@ -19,7 +19,7 @@ function req(action,params={},authorized=true){
 const json=x=>new Response(JSON.stringify(x),{status:200,headers:{'content-type':'application/json'}});
 function setup(provider=()=>json({sucesso:true,dados:{relatorio:[],total:0}}),role='admin'){
  process.env.SUPABASE_URL='https://test.supabase.co';
- process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-not-real';
+ process.env.SUPABASE_PUBLISHABLE_KEY='sb_publishable_test-key';
  process.env.ZENVIA_VOICE_ACCESS_TOKEN='fake-voice';
  const seen=[];
  globalThis.fetch=async (url,options={})=>{
@@ -27,6 +27,8 @@ function setup(provider=()=>json({sucesso:true,dados:{relatorio:[],total:0}}),ro
   if(u.hostname==='test.supabase.co'&&u.pathname==='/auth/v1/user')return json({id:'user-1'});
   if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_users')
    return json([{role,is_active:true}]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_extension_links')return json([]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_direct_appointments')return json([{collaborator_name:'Bruno Oliveira'}]);
   return provider(u,options);
  };
  return seen;
