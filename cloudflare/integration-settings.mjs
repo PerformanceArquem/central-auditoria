@@ -253,7 +253,6 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
         await audit(config, integrationKey, "save", "failure", ALLOWED_EMAIL);
         return reply(503, { ok: false, error: "Não foi possível salvar a credencial protegida. Confira se a migration de configurações foi aplicada." });
       }
-      await audit(config, integrationKey, "save", "success", ALLOWED_EMAIL);
       return reply(200, { ok: true, message: "Credencial armazenada com segurança. O valor não será exibido novamente." });
     } catch {
       await audit(config, integrationKey, "save", "failure", ALLOWED_EMAIL);
