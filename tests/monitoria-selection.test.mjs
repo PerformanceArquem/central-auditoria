@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import chats from '../lib/monitoria-candidates-handler.js';
 import voice from '../lib/monitoria-zenvia-handler.js';
 const prior={fetch:globalThis.fetch,env:{...process.env}};
-test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const k of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN']){if(prior.env[k]===undefined)delete process.env[k];else process.env[k]=prior.env[k];}});
+test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const k of ['SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN']){if(prior.env[k]===undefined)delete process.env[k];else process.env[k]=prior.env[k];}});
 const res=()=>({statusCode:200,setHeader(){},status(c){this.statusCode=c;return this},json(b){this.body=b;return this}});
 function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,login='ana@example.com',people=null,links=[],linksFail=false}={}){
- process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test';process.env.ZENVIA_VOICE_ACCESS_TOKEN='test';
+ process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_PUBLISHABLE_KEY='test';process.env.ZENVIA_VOICE_ACCESS_TOKEN='test';
  const calls=[];
  const rpcCalls=[];calls.rpcCalls=rpcCalls;
  globalThis.fetch=async(url,options={})=>{
@@ -16,6 +16,7 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.pathname.endsWith('/audit_users'))return reply([{role:'admin',is_active:true}]);
   if(u.pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')){const b=JSON.parse(options.body);rpcCalls.push(b);const candidate=owner===b.p_name&&!reviewed?{ticketId:'123',date:'2026-12-01',interactions:2}:null;return reply({valid:true,candidateCount:reviewed?0:1,eligibleCount:candidate?1:0,sample:candidate,list:b.p_list&&candidate?[candidate]:[]},!historyFails);}
   if(u.pathname.endsWith('/audit_direct_appointments'))return reply([{collaborator_name:'Ana',ticket_id:'123',appointment_date:'2026-12-01'}]);
+  if(u.pathname.endsWith('/audit_reporting_excluded_ticket_ids'))return reply([]);
   if(u.pathname.endsWith('/audit_direct_tickets'))return reply([{ticket_id:'123',payload:{actions:[{description:'a'},{description:'b'}]}}]);
   if(u.pathname.endsWith('/audit_support_chat_times'))return reply([{ticket_id:'123',owner_name:owner}]);
   if(u.pathname.endsWith('/audit_monitoria_reviews'))return reply(reviewed?[{source_id:u.searchParams.get('channel')==='eq.chat'?'123':'10',recording_kind:'outbound'}]:[],!historyFails);
