@@ -1227,7 +1227,7 @@ async function adminAction(payload: R) {
       },
       attachmentIntegration: {
         enabled: false,
-        status: 'Confirmação automática de anexos ainda não implementada; verificar teste no Apps Script.'
+        status: 'Relatórios entregues somente no corpo do e-mail; anexos desativados.'
       },
       note: 'Envio aceito pelo provedor não comprova entrega na caixa postal. Monitor somente leitura.'
     });
