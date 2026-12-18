@@ -1,7 +1,11 @@
 export async function onRequest(context) {
   const incoming = new URL(context.request.url);
+  const monitoria = incoming.searchParams.get("monitoria");
+  const isDedicatedMonitoriaRoute = monitoria === "candidates" || monitoria === "zenvia";
   const upstream = new URL(
-    "https://central-auditoria-api-hml.performance-6d5.workers.dev/api/ticket-manager"
+    isDedicatedMonitoriaRoute
+      ? "https://central-auditoria-monitoria-hml.performance-6d5.workers.dev/api/ticket-manager"
+      : "https://central-auditoria-api-hml.performance-6d5.workers.dev/api/ticket-manager"
   );
   upstream.search = incoming.search;
 
