@@ -265,7 +265,7 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
   if (action === "sync_movidesk" || action === "sync_status") {
     const publishableKey = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "").trim();
     const userAuthorization = request.headers.get("Authorization") || "";
-    if (!publishableKey || !/^Bearer\\s+/.test(userAuthorization)) {
+    if (!publishableKey || !/^Bearer\s+/.test(userAuthorization)) {
       return reply(503, { ok: false, error: "Não foi possível autenticar a sincronização incremental." });
     }
     try {
