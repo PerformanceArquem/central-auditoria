@@ -15,7 +15,7 @@ import {internalChargeNote,validateTimeLog} from "./ticket-charge-internal.ts";
 import {processChargeInternalNote} from "./ticket-charge-note-worker.ts";
 import {corporateCopy,corporatePacket,corporateFallbackHtml,assertCorporateCopy} from "./corporate-mail-policy.ts";
 import {assertEmailDeliveryEnabled,emailDeliveryAdmin} from "../_shared/email-delivery-control.ts";
-import {prepareReadReceipt,markReceiptDelivered,appendReceiptHtml,type ReceiptContext} from "../_shared/read-receipts.ts";
+
 // Central de Auditoria — Supabase direto -> Google Apps Script/Gmail
 // Compatível com as ações existentes: status e test (admin JWT).
 // NUNCA colocar credenciais no HTML. Nenhum disparo automático sem flags explícitas.
@@ -45,6 +45,7 @@ const directionRecipient = (rec:R) =>
 // CORS nao substitui validacao JWT/admin nem a autenticacao do Cron.
 const FRONTEND_ORIGINS = new Set([
   'https://central-auditoria-iota.vercel.app',
+  'https://central-auditoria-arquem.vercel.app',
   'https://centralauditoria.ddns.net',
   'https://www.centralauditoria.ddns.net',
   'https://central-auditoria-homologacao.performance-6d5.workers.dev',
@@ -1127,12 +1128,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const endpoint=validUrl();
   await assertEmailDeliveryEnabled(db);
   if(previewOnly)return {subject:cleanSubject,html:cleanHtml,text:cleanText};
-  // The dispatch reservation already exists. Preview/test probes never create tracking rows.
-  const acknowledgement=receipt?await prepareReadReceipt(db,E('SUPABASE_SERVICE_ROLE_KEY'),receipt,email,cleanSubject):null;
-  if(acknowledgement){
-    cleanText+=acknowledgement.text;
-    cleanHtml=appendReceiptHtml(cleanHtml,acknowledgement.html);
-  }
+  // Sem confirmação de leitura: o e-mail contém somente o conteúdo HTML/texto.
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
@@ -1143,8 +1139,7 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
-  if(acknowledgement)await markReceiptDelivered(db,acknowledgement.dispatchKey)
-    .catch(()=>console.error('Aceite do e-mail recebido; registro da confirmação de leitura precisa de conferência.'));
+
 }
 async function isAdmin(req: Request) {
   const token = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') || '')?.[1];
