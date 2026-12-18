@@ -354,7 +354,7 @@ export default async function handler(req,res){
  if(!directory&&!recording&&(!valid(start)||!valid(end)||end<start||(Date.parse(end)-Date.parse(start))/86400000>30))
   return res.status(400).json({ok:false,error:'Selecione até 31 dias corridos válidos'});
  const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
- const key=process.env.SUPABASE_SERVICE_ROLE_KEY,token=process.env.ZENVIA_VOICE_ACCESS_TOKEN;
+ const key=process.env.SUPABASE_SERVICE_ROLE_KEY,token=process.env.ZENVIA_VOICE_ACCESS_TOKEN||process.env.ZENVIA_ACCESS_TOKEN;
  if(!/^https:\/\//.test(base)||!key||(!directory&&!token))return res.status(503).json({ok:false,error:'Integrações não configuradas no servidor'});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
  try{
