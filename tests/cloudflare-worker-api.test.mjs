@@ -204,3 +204,69 @@ test("interface: exibe atualidade da origem e exporta evidências de defasagem",
   assert.match(appScript, /Última sincronização/);
   assert.match(appScript, /Motivo da defasagem/);
 });
+
+
+test("monitoria: colaboradores são carregados por rota própria e somente para Qualidade admin", async t => {
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  const user = { id: "11111111-1111-4111-8111-111111111111" };
+  globalThis.fetch = async input => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    requested.push(url);
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/audit_users") return Response.json([{ role: "admin", is_active: true }]);
+    if (url.pathname === "/rest/v1/audit_direct_appointments") return Response.json([
+      { collaborator_name: "Bruna" },
+      { collaborator_name: "Alan" },
+      { collaborator_name: "Bruna" },
+      { collaborator_name: "Carlos" }
+    ]);
+    throw new Error("Rota inesperada no teste: " + url.pathname);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const request = new Request("https://hml.test/api/ticket-manager?monitoria=candidates&mode=people", {
+    headers: { Authorization: "Bearer test.access.token" }
+  });
+  const response = await routeApi(request, env, "/api/ticket-manager");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.people.map(person => person.name), ["Alan", "Bruna", "Carlos"]);
+  assert.equal(body.partial, false);
+  assert.equal(body.source, "support_recent_appointments");
+  const peopleQuery = requested.find(url => url.pathname === "/rest/v1/audit_direct_appointments");
+  assert.equal(peopleQuery.searchParams.get("sector"), "eq.Suporte");
+  assert.match(peopleQuery.searchParams.get("appointment_date"), /^gte\.\d{4}-\d{2}-\d{2}$/);
+});
+
+test("monitoria: rota de colaboradores exige sessão antes de consultar o banco", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("fetch não deveria ser chamado"); };
+  try {
+    const request = new Request("https://hml.test/api/ticket-manager?monitoria=candidates&mode=people");
+    const response = await routeApi(request, env, "/api/ticket-manager");
+    assert.equal(response.status, 401);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("monitoria: Zenvia não cai no sincronizador genérico enquanto a integração está pendente", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("fetch não deveria ser chamado"); };
+  try {
+    const request = new Request("https://hml.test/api/ticket-manager?monitoria=zenvia", {
+      headers: { Authorization: "Bearer test.access.token" }
+    });
+    const response = await routeApi(request, env, "/api/ticket-manager");
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.match(body.error, /Zenvia/);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
