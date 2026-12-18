@@ -199,7 +199,22 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
         dbFetch(config, "/rest/v1/integration_config_audit?select=integration_key,action,result,actor_email,created_at&order=created_at.desc&limit=20", { method: "GET" })
       ]);
       if (!registryResponse.ok || !auditResponse.ok) {
-        return reply(503, { ok: false, error: "A estrutura de configurações ainda não foi aplicada ao Supabase de homologação." });
+        return reply(200, {
+          ok: true,
+          ready: false,
+          message: "A estrutura segura ainda aguarda aplicação da migration no Supabase de homologação.",
+          integrations: {
+            movidesk: { configured: false },
+            zenvia_voice: { configured: false }
+          },
+          supabase: {
+            connected: false,
+            url: config.url,
+            projectRef: projectRef(config.url),
+            publishableConfigured: !!(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY)
+          },
+          history: []
+        });
       }
       const registry = await registryResponse.json();
       const history = await auditResponse.json();
