@@ -13,13 +13,28 @@ test('first paint loads cached tickets before remote network data',()=>{
  const init=extract('(async()=>{ // Cache-first','})();');
  assert.ok(init.indexOf("await IDB.get('cache')")<init.indexOf('await cloudBootstrap()'));
  assert.doesNotMatch(init,/cloudSaveTickets\(list\)/);
- assert.match(init,/sync\(true\)/);
+ assert.doesNotMatch(init,/sync\(true\)/,'startup must not query Movidesk');
+ assert.match(html,/\$\('autoMin'\)\.value='0';localStorage\.setItem\('md_auto','0'\)/);
 });
 test('progressive Movidesk loading throttles re-render, with complete final render',()=>{
  assert.match(html,/performance\.now\(\)-lastProgressRender>=1800/);
  assert.match(html,/all\.forEach\(t=>TK\.set\(String\(t\.id\),slim\(t\)\)\)/);
  assert.match(html,/build\(list\);start\(`API Movidesk/);
 });
+
+test('Movidesk requests are opt-in, incremental, sequential and capped',()=>{
+ const sync=extract('async function sync(auto){','/* ---------- atualização automática ----------');
+ assert.match(sync,/const full=false;const incrementalSince=lastSync\|\|began-24\*60\*60\*1000/);
+ assert.match(sync,/while\(!done&&all\.length<500\)/);
+ assert.match(sync,/const W=1;/);
+ assert.match(sync,/for\(let i=0;i<2;i\+\+\)/);
+ assert.match(sync,/Limite do Movidesk atingido\. A consulta foi interrompida sem novas tentativas/);
+ assert.doesNotMatch(sync,/await sleep\(20000\)/);
+ assert.doesNotMatch(sync,/scanHistorical\(false\)/);
+ assert.match(html,/setInterval\(cloudPoll,300000\)/);
+ assert.match(html,/const MAX=500,PAGE=100,select=/);
+});
+
 test('ticket lookup index is correct and reused across calls',()=>{
  const source=extract('let alarmHistoryIndexSource=null','function alarmReminderStatusForTicket');
  const context={alarmEmailHistory:[
