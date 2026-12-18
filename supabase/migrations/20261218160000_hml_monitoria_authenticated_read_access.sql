@@ -41,6 +41,26 @@ using (public.is_active_quality_admin());
 
 grant select on public.audit_direct_appointments to authenticated;
 
+grant select on public.audit_direct_tickets,
+  public.audit_monitoria_reviews,
+  public.audit_reporting_excluded_ticket_ids to authenticated;
+
+drop policy if exists hml_quality_admin_read_tickets on public.audit_direct_tickets;
+create policy hml_quality_admin_read_tickets
+on public.audit_direct_tickets for select to authenticated
+using (public.is_active_quality_admin());
+
+drop policy if exists hml_quality_admin_read_reviews on public.audit_monitoria_reviews;
+create policy hml_quality_admin_read_reviews
+on public.audit_monitoria_reviews for select to authenticated
+using (public.is_active_quality_admin());
+
+drop policy if exists hml_quality_admin_read_exclusions on public.audit_reporting_excluded_ticket_ids;
+create policy hml_quality_admin_read_exclusions
+on public.audit_reporting_excluded_ticket_ids for select to authenticated
+using (public.is_active_quality_admin());
+
+
 create or replace function public.audit_monitoria_chat_candidates_full(
   p_name text,
   p_from date,
