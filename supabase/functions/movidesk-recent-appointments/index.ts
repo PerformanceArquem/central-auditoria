@@ -1,10 +1,12 @@
 // Conciliação independente de horas recentes Movidesk (somente leitura no Movidesk).
 // Busca pela DATA DO APONTAMENTO, não pela abertura/lastUpdate do chamado.
 // Sem e-mails, com paginação, checkpoint, lease e upsert idempotente.
-import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
 const E=(k:string)=>Deno.env.get(k)?.trim()||'';
+const adminKey=()=>{try{const v=JSON.parse(E('SUPABASE_SECRET_KEYS')||'{}').default;if(typeof v==='string'&&v.trim())return v.trim();}catch{}return E('SUPABASE_SECRET_KEY')||E('SUPABASE_SERVICE_ROLE_KEY');};
+const publicKey=()=>{try{const v=JSON.parse(E('SUPABASE_PUBLISHABLE_KEYS')||'{}').default;if(typeof v==='string'&&v.trim())return v.trim();}catch{}return E('SUPABASE_PUBLISHABLE_KEY')||E('SUPABASE_ANON_KEY');};
+const adminHeaders=(key:string,extra:Record<string,string>={})=>({apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),...extra});
 const SUPA=E('SUPABASE_URL').replace(/\/$/,'');
-const ROLE=E('SUPABASE_SERVICE_ROLE_KEY');
+const ROLE=adminKey();
 const API='https://api.movidesk.com/public/v1/tickets';
 const ORIGIN='https://central-auditoria-iota.vercel.app';
 const headers=(req:Request)=>({
@@ -26,7 +28,7 @@ const time=(x:unknown)=>{
 async function db(path:string,method='GET',body?:unknown){
  if(!SUPA||!ROLE)throw Error('Secrets do Supabase incompletos');
  const r=await fetch(SUPA+'/rest/v1/'+path,{method,
-  headers:{apikey:ROLE,Authorization:'Bearer '+ROLE,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
+  headers:adminHeaders(ROLE,{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'}),
   ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(20000)});
  const s=await r.text();if(!r.ok)throw Error('Supabase HTTP '+r.status+': '+s.slice(0,200));
  return s?JSON.parse(s):null;
@@ -36,14 +38,31 @@ async function movidesk(params:Record<string,string>){
  const token=E('MOVIDESK_TOKEN');if(!token)throw Error('MOVIDESK_TOKEN indisponivel');
  const u=new URL(API);u.searchParams.set('token',token);
  for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
- const r=await fetch(u,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(22000)});
- if(!r.ok)throw Error('Movidesk HTTP '+r.status+' na conciliacao de apontamentos');
- return r.json();
+ // Repetir apenas falhas transitorias; nunca avancar checkpoint sem salvar o lote.
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const r=await fetch(u,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+   if(r.ok)return await r.json();
+   if(![429,500,502,503,504].includes(r.status)||attempt===2)
+    throw Error('Movidesk HTTP '+r.status+' na conciliacao de apontamentos');
+   const retryAfter=Number(r.headers.get('Retry-After'));
+   const wait=Number.isFinite(retryAfter)&&retryAfter>0
+    ? Math.min(4000,retryAfter*1000):500*2**attempt;
+   await new Promise(resolve=>setTimeout(resolve,wait));
+  }catch(error){
+   if(attempt===2||!(
+    error instanceof TypeError||
+    error instanceof DOMException&&error.name==='TimeoutError'
+   ))throw error;
+   await new Promise(resolve=>setTimeout(resolve,500*2**attempt));
+  }
+ }
+ throw Error('Tentativas Movidesk esgotadas');
 }
 async function isAdmin(req:Request){
  const auth=req.headers.get('Authorization')||'';
  if(!/^Bearer\s+\S+/.test(auth))return false;
- const r=await fetch(SUPA+'/auth/v1/user',{headers:{apikey:E('SUPABASE_ANON_KEY')||ROLE,Authorization:auth},signal:AbortSignal.timeout(10000)});
+ const r=await fetch(SUPA+'/auth/v1/user',{headers:{apikey:publicKey(),Authorization:auth},signal:AbortSignal.timeout(10000)});
  if(!r.ok)return false;const u=await r.json();if(!u?.id)return false;
  const users=await db('audit_users?user_id=eq.'+encodeURIComponent(u.id)+'&role=eq.admin&is_active=eq.true&select=user_id&limit=1');
  return Array.isArray(users)&&users.length===1;
@@ -51,44 +70,38 @@ async function isAdmin(req:Request){
 function extract(t:Record<string,unknown>){
  const out:Record<string,unknown>[]=[],id=String(t.id??''),actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
  for(let ai=0;ai<actions.length;ai++){
-  const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[],deleted=!isScorableMovideskAction(a);
+  const a=actions[ai],entries=Array.isArray(a.timeAppointments)?a.timeAppointments as Record<string,unknown>[]:[];
   function push(v:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const minutes=time(v),when=iso(date||a.createdDate)?.slice(0,10);
-   if((!minutes||minutes>525600||!when)&&!deleted)return;
-   out.push({appointment_key:id+':'+key,ticket_id:id,source_action_id:String(a.id??ai),is_valid:!deleted,invalidated_at:deleted?new Date().toISOString():null,invalidation_reason:deleted?'movidesk_action_deleted':null,collaborator_name:name(person)||name(t.owner)||'Não informado',
+   if(!minutes||minutes>525600||!when)return;
+   out.push({appointment_key:id+':'+key,ticket_id:id,collaborator_name:name(person)||name(t.owner)||'Não informado',
     sector:name(sector)||name(t.ownerTeam)||'Sem setor',activity:name(activity)||'Geral',
     appointment_date:when,duration_minutes:minutes,source_synced_at:new Date().toISOString()});
   }
-  if(entries.length)entries.forEach((p,pi)=>push(p.workTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
+  if(entries.length)entries.forEach((p,pi)=>push(p.workTime??p.accountedTime,p.createdBy??p.agent??a.createdBy,p.date,p.activity,
     p.createdByTeam,String(a.id??ai)+':'+String(p.id??pi)));
   else push(a.timeWorked,a.createdBy,a.createdDate,a.activity,t.ownerTeam,String(a.id??ai)+':action');
  }
  return out;
 }
+const PAGE_SIZE=50;
+function reusableSnapshot(row:Record<string,unknown>,cached:Record<string,unknown>|undefined){
+ if(!cached||String(cached.id)!==String(row.id)||!Array.isArray(cached.actions))return false;
+ const remote=iso(row.lastUpdate),local=iso(cached.lastUpdate);
+ return remote!==null&&local!==null&&remote===local;
+}
 async function list(start:string,end:string,offset:number){
  // Documentação Movidesk: OData actions/any + timeAppointments/any.
  const f='actions/any(a: a/timeAppointments/any(p: p/date ge '+start+'T00:00:00.00z and p/date lt '+end+'T00:00:00.00z))';
- const items=await movidesk({'$select':'id,lastUpdate','$filter':f,'$orderby':'id asc','$top':'10','$skip':String(offset),includeDeletedItems:'true'});
+ const items=await movidesk({'$select':'id,lastUpdate','$filter':f,'$orderby':'id asc','$top':String(PAGE_SIZE),'$skip':String(offset)});
  if(!Array.isArray(items))throw Error('Resposta inesperada da pesquisa Movidesk');
  return items as Record<string,unknown>[];
 }
 async function save(t:Record<string,unknown>){
  const id=String(t.id??'');if(!/^\d+$/.test(id))throw Error('ID invalido');
- const now=new Date().toISOString();
+ const now=new Date().toISOString(),rows=extract(t);
  await db('audit_direct_tickets?on_conflict=ticket_id','POST',[{ticket_id:id,payload:t,created_at_source:iso(t.createdDate),
   last_update_source:iso(t.lastUpdate),closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now}]);
- if(!isScorableMovideskTicket(t)){
-  await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id),'PATCH',{is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_ticket_deleted'});
-  return 0;
- }
- const actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
- for(let ai=0;ai<actions.length;ai++){
-  const action=actions[ai];if(isScorableMovideskAction(action))continue;
-  const actionId=String(action.id??ai),prefix=encodeURIComponent(id+':'+actionId+':%');
-  await db('audit_direct_appointments?ticket_id=eq.'+encodeURIComponent(id)+'&appointment_key=like.'+prefix,'PATCH',
-   {is_valid:false,invalidated_at:now,invalidation_reason:'movidesk_action_deleted',source_action_id:actionId});
- }
- const rows=extract(t);
  if(rows.length)await db('audit_direct_appointments?on_conflict=appointment_key','POST',rows);
  return rows.length;
 }
@@ -116,17 +129,28 @@ Deno.serve(async(req:Request)=>{
   if(c.already_completed)return reply(req,{ok:true,completed:true,from:c.claimed_start,to:c.claimed_end,note:'Janela conciliada'});
   try{
    const rows=await list(c.claimed_start,c.claimed_end,c.claimed_offset);
-   let appts=0;
+   const ids=rows.map(row=>String(row.id??''));
+   if(ids.some(id=>!/^\d+$/.test(id)))throw Error('ID inválido na página');
+   const snapshots=ids.length?await db('audit_direct_tickets?select=ticket_id,payload&ticket_id=in.('+ids.join(',')+')'):[];
+   const cached=new Map<string,Record<string,unknown>>(snapshots.map((item:Record<string,unknown>)=>[String(item.ticket_id),item.payload as Record<string,unknown>]));
+   let appts=0,processed=0,fetched=0,reused=0;
    for(const row of rows){
     const id=String(row.id??'');if(!/^\d+$/.test(id))throw Error('ID de chamado invalido');
-    const full=await movidesk({id,includeDeletedItems:'true'});if(!full||String(full.id??'')!==id)throw Error('Detalhe invalido '+id);
-    appts+=await save(full);
+    let full=cached.get(id);
+    if(reusableSnapshot(row,full)){reused++;}
+    else{
+     // Keep API demand below the previous eleven calls per invocation.
+     if(fetched>=6)break;
+     full=await movidesk({id});fetched++;
+    }
+    if(!full||String(full.id??'')!==id)throw Error('Detalhe invalido '+id);
+    appts+=await save(full);processed++;
    }
-   const complete=rows.length<10;
-   const finished=await rpc('audit_recent_finish',{p_token:c.claimed_token,p_count:rows.length,p_complete:complete,p_error:null});
+   const complete=rows.length<PAGE_SIZE&&processed===rows.length;
+   const finished=await rpc('audit_recent_finish',{p_token:c.claimed_token,p_count:processed,p_complete:complete,p_error:null});
    if(finished!==true)throw Error('Checkpoint nao confirmado');
-   return reply(req,{ok:true,mode:'recent_time_appointments',saved:rows.length,appointments:appts,
-    from:c.claimed_start,to:c.claimed_end,nextOffset:c.claimed_offset+rows.length,completed:complete});
+   return reply(req,{ok:true,mode:'recent_time_appointments',saved:processed,appointments:appts,detailsFetched:fetched,snapshotsReused:reused,
+    from:c.claimed_start,to:c.claimed_end,nextOffset:c.claimed_offset+processed,completed:complete});
   }catch(e){
    await rpc('audit_recent_finish',{p_token:c.claimed_token,p_count:0,p_complete:false,p_error:String(e)}).catch(()=>{});
    throw e;
