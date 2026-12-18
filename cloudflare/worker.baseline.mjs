@@ -3,6 +3,7 @@ import auditProductionMetricsHandler from "../api/audit-production-metrics.js";
 import voiceReconciliationHandler from "../api/voice-reconciliation.js";
 import auditTicketInspectionHandler from "../server/audit-ticket-inspection.mjs";
 import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
+import adminIndexHtml from "./admin-settings-index.mjs";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
@@ -1176,6 +1177,14 @@ var worker_default = {
       return routeApi(request, env, url.pathname);
     }
     if (!env.ASSETS) return new Response("Assets binding n\xE3o configurado.", { status: 503 });
+    if ((url.pathname === "/" || url.pathname === "/index.html") && request.method === "GET") {
+      return new Response(adminIndexHtml, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store"
+        }
+      });
+    }
     return env.ASSETS.fetch(request);
   }
 };
