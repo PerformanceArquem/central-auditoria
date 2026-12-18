@@ -252,12 +252,24 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
       const rows = Array.isArray(registry) ? registry : [];
       const configured = Object.fromEntries(["movidesk", "zenvia_voice"].map(key => {
         const row = rows.find(item => item.integration_key === key);
+        const fallbackConfigured = key === "movidesk" && !!String(env.MOVIDESK_TOKEN || "").trim();
+        const latestTest = Array.isArray(history)
+          ? history.find(item => item.integration_key === key && item.action === "test")
+          : null;
         return [key, row ? {
           configured: true,
+          credentialSource: "vault",
           portalUrl: key === "movidesk" ? row.portal_url : null,
           updatedAt: row.updated_at,
           lastTestAt: row.last_test_at,
           lastTestOk: row.last_test_ok
+        } : fallbackConfigured ? {
+          configured: true,
+          credentialSource: "worker_binding",
+          portalUrl: null,
+          updatedAt: null,
+          lastTestAt: latestTest?.created_at ?? null,
+          lastTestOk: latestTest ? latestTest.result === "success" : null
         } : { configured: false, portalUrl: null, updatedAt: null, lastTestAt: null, lastTestOk: null }];
       }));
       return reply(200, {
@@ -371,7 +383,8 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
 
   if (action === "test") {
     try {
-      const secret = await loadSecret(config, integrationKey);
+      const secret = await loadSecret(config, integrationKey) ||
+        (integrationKey === "movidesk" ? String(env.MOVIDESK_TOKEN || "").trim() : "");
       if (!secret) return reply(409, { ok: false, error: "Cadastre a credencial antes de testar a conexão." });
       const message = integrationKey === "movidesk"
         ? await testMovidesk(secret)
