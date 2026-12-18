@@ -272,7 +272,7 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
       return reply(400, { ok: false, error: "Informe uma credencial válida." });
     }
     const portalUrl = integrationKey === "movidesk" ? validPortalUrl(body.portalUrl) : null;
-    if (integrationKey === "movidesk" && portalUrl === undefined) {
+    if (integrationKey === "movidesk" && !portalUrl) {
       return reply(400, { ok: false, error: "Informe o endereço HTTPS válido do portal Movidesk." });
     }
     try {
