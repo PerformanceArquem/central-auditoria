@@ -2,7 +2,7 @@ import auditProductionFlowHandler from "../api/audit-production-flow.js";
 import auditProductionMetricsHandler from "../api/audit-production-metrics.js";
 import voiceReconciliationHandler from "../api/voice-reconciliation.js";
 import auditTicketInspectionHandler from "../api/audit-ticket-inspection.js";
-import integrationSettingsHandler from "./integration-settings.mjs";
+import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
@@ -992,7 +992,8 @@ async function movideskReadProxy(request, env) {
   if (request.method !== "GET") return json(405, { error: "M\xE9todo n\xE3o permitido" });
   const access = await verifyAccess(request, env);
   if (access.status !== 200) return json(access.status, { error: access.error });
-  const token = String(env.MOVIDESK_TOKEN || "").trim();
+  const managedToken = await getStoredIntegrationSecret(env, "movidesk");
+  const token = String(managedToken || env.MOVIDESK_TOKEN || "").trim();
   if (!token) return json(503, { error: "Integra\xE7\xE3o Movidesk n\xE3o configurada no servidor." });
   const incoming = new URL(request.url).searchParams;
   const allowed = ["$select", "$expand", "$filter", "$orderby", "$top", "$skip"];
@@ -1074,10 +1075,13 @@ async function emailDeliveryControlProxy(request, env) {
   }
 }
 __name(emailDeliveryControlProxy, "emailDeliveryControlProxy");
-async function invokeNodeHandler(handler, request) {
+async function invokeNodeHandler(handler, request, internalHeaders = {}) {
   const url = new URL(request.url);
   const query = Object.fromEntries(url.searchParams.entries());
   const headers = Object.fromEntries([...request.headers.entries()].map(([key, value]) => [key.toLowerCase(), value]));
+  delete headers["x-arquem-zenvia-token"];
+  delete headers["x-arquem-movidesk-token"];
+  Object.assign(headers, internalHeaders);
   let body;
   if (request.method !== "GET" && request.method !== "HEAD") {
     const raw = await request.text();
@@ -1123,7 +1127,16 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
   if (pathname === "/api/audit-production-metrics") return invokeNodeHandler(auditProductionMetricsHandler, request);
   if (pathname === "/api/movidesk") return movideskReadProxy(request, env);
-  if (pathname === "/api/voice-reconciliation") return invokeNodeHandler(voiceReconciliationHandler, request);
+  if (pathname === "/api/voice-reconciliation") {
+    const [zenviaToken, movideskToken] = await Promise.all([
+      getStoredIntegrationSecret(env, "zenvia_voice"),
+      getStoredIntegrationSecret(env, "movidesk")
+    ]);
+    const internalHeaders = {};
+    if (zenviaToken) internalHeaders["x-arquem-zenvia-token"] = zenviaToken;
+    if (movideskToken) internalHeaders["x-arquem-movidesk-token"] = movideskToken;
+    return invokeNodeHandler(voiceReconciliationHandler, request, internalHeaders);
+  }
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "M\xE9todo n\xE3o permitido" });
     try {
