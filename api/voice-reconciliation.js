@@ -301,8 +301,8 @@ async function movideskTickets(start,end,base,key,signal){
  }
  throw new Error('Muitos chamados; reduza o intervalo');
 }
-async function movideskDirectory(signal){
- const token=process.env.MOVIDESK_TOKEN;
+async function movideskDirectory(signal,tokenOverride){
+ const token=String(tokenOverride||process.env.MOVIDESK_TOKEN||"").trim();
  if(!token)throw Error('Cadastro Movidesk não configurado');
  const people=new Map();
  for(let skip=0;skip<5000;skip+=100){
@@ -354,7 +354,9 @@ export default async function handler(req,res){
  if(!directory&&!recording&&(!valid(start)||!valid(end)||end<start||(Date.parse(end)-Date.parse(start))/86400000>30))
   return res.status(400).json({ok:false,error:'Selecione até 31 dias corridos válidos'});
  const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
- const key=process.env.SUPABASE_SERVICE_ROLE_KEY,token=process.env.ZENVIA_VOICE_ACCESS_TOKEN;
+ const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ const token=String(req.headers["x-arquem-zenvia-token"]||process.env.ZENVIA_VOICE_ACCESS_TOKEN||"").trim();
+ const movideskToken=String(req.headers["x-arquem-movidesk-token"]||process.env.MOVIDESK_TOKEN||"").trim();
  if(!/^https:\/\//.test(base)||!key||(!directory&&!token))return res.status(503).json({ok:false,error:'Integrações não configuradas no servidor'});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
  try{
@@ -362,8 +364,8 @@ export default async function handler(req,res){
   if(access.code!==200)return res.status(access.code).json({ok:false,error:access.error});
   if(recording){const result=await recordingLink(callId,token,controller.signal);return res.status(result.code).json(result.code===200?{ok:true,url:result.url}:{ok:false,error:result.error});}
   if(directory){
-   if(!process.env.MOVIDESK_TOKEN)return res.status(503).json({ok:false,error:'Cadastro Movidesk não configurado no servidor.'});
-   return res.status(200).json({ok:true,...await movideskDirectory(controller.signal)});
+   if(!movideskToken)return res.status(503).json({ok:false,error:'Cadastro Movidesk não configurado no servidor.'});
+   return res.status(200).json({ok:true,...await movideskDirectory(controller.signal,movideskToken)});
   }
   try{uraDidFilter();}catch(_){return res.status(503).json({ok:false,error:'Configure os números DID da URA antes da conciliação.'});}
   if(process.env.ZENVIA_URA_SCOPE_CONFIRMED!=='true')
