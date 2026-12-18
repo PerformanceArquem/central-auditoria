@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readFile, rm, stat } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 
 const root = process.cwd();
@@ -30,6 +31,28 @@ async function resolveExisting(candidate) {
     try { if ((await stat(path)).isFile()) return path; } catch { /* try next extension */ }
   }
   return null;
+}
+
+
+function checkJavaScript(source, label) {
+  const result = spawnSync(process.execPath, ["--check", "--input-type=module"], {
+    input: source, encoding: "utf8", maxBuffer: 8 * 1024 * 1024
+  });
+  if (result.status !== 0) {
+    throw new Error("JavaScript syntax check failed for " + label + ":\n" + (result.stderr || result.stdout || "Unknown syntax error"));
+  }
+}
+
+function checkInlineScripts(html) {
+  let index = 0;
+  for (const match of html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)) {
+    const attributes = match[1] || "";
+    if (/\\bsrc\\s*=/i.test(attributes)) continue;
+    const type = /\\btype=["']([^"']+)["']/i.exec(attributes)?.[1]?.toLowerCase();
+    if (type && !["text/javascript", "application/javascript", "module"].includes(type)) continue;
+    const source = (match[2] || "").trim();
+    if (source) checkJavaScript(source, "index.html inline script " + (++index));
+  }
 }
 
 function htmlReferences(source) {
@@ -77,6 +100,8 @@ async function copyAsset(sourcePath) {
   const extension = extname(sourcePath).toLowerCase();
   if (!textExtensions.has(extension)) return;
   const source = await readFile(sourcePath, "utf8");
+  if ([".js", ".mjs", ".cjs"].includes(extension)) checkJavaScript(source, relativePath);
+  if (extension === ".html") checkInlineScripts(source);
   let references = [];
   if (extension === ".html") references = htmlReferences(source);
   else if (extension === ".css") references = cssReferences(source);
