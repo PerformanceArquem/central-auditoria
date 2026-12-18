@@ -1,3 +1,4 @@
+import auditProductionFlowHandler from "../api/audit-production-flow.js";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
 // Secrets are read from Worker bindings; no secret values belong in this file.
@@ -1068,6 +1069,39 @@ async function emailDeliveryControlProxy(request, env) {
   }
 }
 __name(emailDeliveryControlProxy, "emailDeliveryControlProxy");
+async function invokeNodeHandler(handler, request) {
+  const url = new URL(request.url);
+  const query = Object.fromEntries(url.searchParams.entries());
+  const headers = Object.fromEntries([...request.headers.entries()].map(([key, value]) => [key.toLowerCase(), value]));
+  let body;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const raw = await request.text();
+    if (raw) {
+      try { body = JSON.parse(raw); } catch { body = raw; }
+    }
+  }
+  const req = { method: request.method, query, headers, body };
+  let status = 200;
+  let response = null;
+  const responseHeaders = new Headers();
+  const res = {
+    setHeader(name, value) { responseHeaders.set(name, String(value)); return this; },
+    status(code) { status = code; return this; },
+    json(data) {
+      responseHeaders.set("Content-Type", "application/json; charset=utf-8");
+      response = new Response(JSON.stringify(data), { status, headers: responseHeaders });
+      return response;
+    },
+    end() {
+      response = new Response(null, { status, headers: responseHeaders });
+      return response;
+    }
+  };
+  const returned = await handler(req, res);
+  if (returned instanceof Response) return returned;
+  return response || json(500, { ok: false, error: "Resposta inválida do adaptador de compatibilidade." });
+}
+__name(invokeNodeHandler, "invokeNodeHandler");
 async function routeApi(request, env, pathname) {
   if (pathname === "/api/ticket-manager") {
     const url = new URL(request.url);
@@ -1112,6 +1146,7 @@ async function routeApi(request, env, pathname) {
     const result = await verifyAccess(request, env);
     return json(result.status, result.status === 200 ? { authenticated: true, email: result.email } : { authenticated: false, error: result.error });
   }
+  if (pathname === "/api/audit-production-flow") return invokeNodeHandler(auditProductionFlowHandler, request);
   return json(501, { ok: false, error: "Esta rota ainda n\xE3o foi migrada para o runtime Cloudflare de homologa\xE7\xE3o." });
 }
 __name(routeApi, "routeApi");
