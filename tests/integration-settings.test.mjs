@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 import integrationSettingsHandler from "../cloudflare/integration-settings.mjs";
 
 const ENV = {
@@ -173,5 +174,5 @@ test("UI and migration keep secrets out of browser-facing structures", async () 
   assert.match(migration, /alter table public\.integration_secret_registry enable row level security/i);
   assert.match(migration, /revoke all on function public\.integration_secret_get/i);
   assert.match(migration, /grant execute on function public\.integration_secret_get\(text\) to service_role/i);
-  assert.doesNotMatch(html, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/);
+  assert.doesNotMatch(html, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/);\n  const source = html.match(/<script type="text\\/plain" id="tm-application-source">([\\s\\S]*?)<\\/script>/);\n  assert.ok(source, "application source block exists");\n  assert.doesNotThrow(() => new vm.Script(source[1]), "application source parses");
 });
