@@ -1613,13 +1613,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             <div class="fg">
                                 <label>Atualização automática</label>
                                 <select id="liveAutoMin" onchange="$('autoMin').value=this.value;autoChanged()">
-                                    <option value="0">Desligada</option>
-                                    <option value="1">A cada 1 min</option>
-                                    <option value="5">A cada 5 min</option>
-                                    <option value="10">A cada 10 min</option>
-                                    <option value="15">A cada 15 min</option>
-                                    <option value="30">A cada 30 min</option>
-                                    <option value="60">A cada 60 min</option>
+                                    <option value="0">Desligada — usar dados do Supabase</option>
                                 </select>
                             </div>
                             <button class="b g" onclick="sync()">Atualizar agora</button>
@@ -1887,13 +1881,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             <div class="fg">
                                 <label>Atualização automática</label>
                                 <select id="autoMin" onchange="autoChanged()">
-                                    <option value="0">Desligada</option>
-                                    <option value="1">A cada 1 min (quase em tempo real)</option>
-                                    <option value="5">A cada 5 min</option>
-                                    <option value="10">A cada 10 min</option>
-                                    <option value="15">A cada 15 min</option>
-                                    <option value="30">A cada 30 min</option>
-                                    <option value="60">A cada 60 min</option>
+                                    <option value="0">Desligada — usar dados do Supabase</option>
                                 </select>
                             </div>
                             <button class="b g" onclick="sync()">Sincronizar agora</button>
@@ -1902,7 +1890,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                         </div>
                         <div id="log"></div>
                         
-                        <p style="color:var(--muted);margin:10px 0 0">Só entram horas realmente apontadas. Os dados compartilhados são carregados automaticamente do Supabase quando a sessão tem acesso autorizado. O cache local serve apenas como apoio. A verificação automática pode ocorrer a cada 1 minuto (quase em tempo real; depende da resposta da API e do limite de requisições do Movidesk). Alterações são registradas na aba Tempo real. Uma sincronização completa roda a cada 6 horas. Se a conexão cair, o sistema tenta de novo sozinho, com intervalos cada vez maiores. Para alertas instantâneos sem espera, será necessário configurar um webhook no backend.</p>
+                        <p style="color:var(--muted);margin:10px 0 0">Só entram horas realmente apontadas. Os dados compartilhados são carregados automaticamente do Supabase quando a sessão tem acesso autorizado. O cache local serve apenas como apoio. A consulta automática ao Movidesk fica desligada por padrão. A Central carrega o histórico do Supabase; a atualização manual consulta apenas alterações recentes, em lotes sequenciais de até 500 registros. A alimentação central do histórico é incremental e controlada pelo servidor.</p>
                         <p id="cacheInfo" style="margin:8px 0 0;font-weight:600"></p>
                     </div>
                     <div class="card">
@@ -3037,20 +3025,20 @@ async function sync(auto){
   localStorage.setItem('md_domain',dom);localStorage.setItem('md_ini',ini);
   CF=$('cfId').value.trim();localStorage.setItem('md_cf',CF);const SEL=SELECT+(CF?',customFieldValues':'');
   const began=Date.now(),t0=performance.now(),sig=[dom,ini,CF].join('|');
-  const full=!auto||!TK.size||sig!==lastSig||began-lastFull>AUTO_FULL_MS;
+  const full=false;const incrementalSince=lastSync||began-24*60*60*1000;
   if(auto){ // virou o dia com a página aberta: empurra a data final junto
     const today=iso(new Date());
     if(today!==lastToday){if($('endDate').value===lastToday)$('endDate').value=today;if($('fEnd').value===lastToday)$('fEnd').value=today;lastToday=today}
   }
   syncing=true;apiOn=true;lastTry=began;autoLabel();
   // sincronização completa: tudo desde a data inicial. Incremental: só o que mudou desde a última (com 5 min de folga).
-  const filter=full?`lastUpdate ge ${ini}T00:00:00.00z`:`lastUpdate ge ${new Date(lastSync-3e5).toISOString().slice(0,19)}.00z`;
+  const filter=`lastUpdate ge ${new Date(incrementalSince-3e5).toISOString().slice(0,19)}.00z`;
   const url=(exp,skip)=>'/api/movidesk?'+new URLSearchParams({$select:SEL,$expand:exp,$filter:filter,$orderby:'lastUpdate desc',$top:'100',$skip:String(skip)});
   const get=async(exp,skip)=>{
-    for(let i=0;i<6;i++){
+    for(let i=0;i<2;i++){
       const r=await window.tmFetch(url(exp,skip));
       if(r.status===401||r.status===403){const e=new Error('A API Movidesk recusou a requisição ('+r.status+'). Verifique a autorização do backend /api/movidesk; seu login no Supabase foi mantido.');e.status=r.status;throw e}
-      if(r.status===429){log('Limite da API atingido, aguardando 20s e continuando...');await sleep(20000);continue}
+      if(r.status===429){throw Object.assign(new Error('Limite do Movidesk atingido. A consulta foi interrompida sem novas tentativas.'),{status:429})}
       if(!r.ok){const body=await r.json().catch(()=>null);const e=new Error(body?.error||('Erro '+r.status));e.status=r.status;throw e}
       return r.json();
     }
@@ -3074,8 +3062,8 @@ async function sync(auto){
     const live=!auto&&full;
     let lastProgressRender=0;
     if(live){build(all);start(`API Movidesk (${all.length} tickets...)`);lastProgressRender=performance.now()}
-    const W=5;
-    while(!done&&all.length<20000){
+    const W=1;
+    while(!done&&all.length<500){
       log(`Buscando em paralelo... ${all.length} tickets`);
       const pages=await Promise.all(Array.from({length:W},(_,i)=>get(EXP,skip+i*100)));
       pages.forEach(p=>{all=all.concat(p);if(p.length<100)done=true});
@@ -3087,13 +3075,13 @@ async function sync(auto){
       }
     }
     detectTicketChanges(all);
-    if(full&&lastSig&&lastSig.split('|')[0]!==dom){
+    if(lastSig&&lastSig.split('|')[0]!==dom){
       TK=new Map(); // portal diferente: não misturar chamados de empresas diferentes
       localStorage.removeItem('md_alarm_scan_time');localStorage.removeItem('md_alarm_scan_complete');
     }
     all.forEach(t=>TK.set(String(t.id),slim(t)));
     const list=[...TK.values()];
-    lastSync=began;if(full)lastFull=began;lastSig=sig;fails=0;lastErr='';persist();
+    lastSync=began;lastSig=sig;fails=0;lastErr='';persist();
     if(full||all.length){
       firstTicket=list.find(t=>(t.actions||[]).length)||list[0]||null;
       build(list);start(`API Movidesk (${list.length} tickets)`,auto);
@@ -3101,7 +3089,7 @@ async function sync(auto){
     log(full?`Concluído em ${((performance.now()-t0)/1000).toFixed(1)}s: ${list.length} tickets, ${raw.length} lançamentos de tempo.`
             :`Atualizado: ${all.length} ticket(s) alterado(s), ${list.length} no total.`,'okc');
     if(!raw.length&&!auto) showTab(TK.size?'alerts':'diag');
-    if(!historyScanning&&!document.hidden)setTimeout(()=>scanHistorical(false),100); // após liberar o bloqueio de sincronização
+    // A varredura histórica é sempre manual; não dispara consultas adicionais ao Movidesk.
   }catch(e){
     fails++;lastErr=e.message;
     log('Erro: '+e.message+(e instanceof TypeError?' (falha de conexão com o servidor)':''),'err');
@@ -4142,7 +4130,7 @@ async function scanHistorical(force=false){
   if(!navigator.onLine){historyScanStatus='Sem conexão para varrer o histórico.';renderAlerts();return}
   historyScanning=true;
   if($('historyScanBtn'))$('historyScanBtn').disabled=true;
-  const MAX=20000,PAGE=100,select='id,createdDate,lastUpdate,closedIn,subject,category,status,serviceFirstLevel,ownerTeam,owner,clients,slaSolutionDate';
+  const MAX=500,PAGE=100,select='id,createdDate,lastUpdate,closedIn,subject,category,status,serviceFirstLevel,ownerTeam,owner,clients,slaSolutionDate';
   let scanned=0,changed=0,complete=false,expands=['owner,clients($expand=organization)','owner,clients',''],expIndex=0;
   try{
     for(let skip=0;skip<MAX;skip+=PAGE){
@@ -4178,7 +4166,7 @@ async function scanHistorical(force=false){
     if(!$('app').classList.contains('hide')){buildFilters(true);applyFilters()}
     else if(TK.size)start(`Supabase / Movidesk (${TK.size} tickets)`);
     await persist();
-    if(!complete)historyScanStatus='A varredura atingiu o limite de 20.000 registros; cobertura parcial. Restrinja a consulta no backend para garantir todos os abertos.';
+    if(!complete)historyScanStatus='A varredura manual atingiu o limite de 500 registros; cobertura parcial. Restrinja a consulta no backend para garantir todos os abertos.';
     else historyScanStatus=`Varredura concluída · ${scanned} registros consultados.`;
   }catch(e){
     historyScanStatus=`Não foi possível concluir a varredura histórica: ${e.message}. Os dados existentes foram preservados.`;
@@ -5328,7 +5316,7 @@ async function cloudBootstrap(){
     cloudMessage(`Supabase conectado · ${remote.length} chamado(s) recuperado(s)${cache?.tickets?.length?` · ${cache.tickets.length} do cache local conferidos`:''}.`,'okc');
     // Nao reenviar tickets restaurados do cache durante a abertura.
     // Apenas uma sincronizacao bem-sucedida da API Movidesk autoriza gravar novas versoes.
-    try{await cloudSaveState()}catch(e){cloudMessage('Supabase conectado · chamados recuperados. Não foi possível salvar as configurações: '+e.message,'err')}
+    // A abertura apenas lê configurações; não grava novamente o mesmo estado no Supabase.
     return true;
   }catch(e){cloudReady=false;cloudHydrating=false;cloudMessage('Não foi possível conectar ao Supabase: '+e.message,'err');return false}
 }
@@ -5361,13 +5349,13 @@ async function cloudPoll(){
     const st=await cloudApi('loadState');if(st.updated_at&&st.updated_at!==cloudStateUpdated){const active=document.activeElement;const editing=active&&/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);if(!editing){cloudHydrating=true;try{Object.entries(st.state||{}).forEach(([k,v])=>{if(k.startsWith('md_')&&!CLOUD_EXCLUDE.has(k)&&typeof v==='string')localStorage.setItem(k,v)})}finally{cloudHydrating=false}cloudStateUpdated=st.updated_at;applyCloudSettings();}}
   }catch(e){cloudMessage('Supabase temporariamente indisponível: '+e.message,'err')}finally{cloudPullBusy=false}
 }
-setInterval(cloudPoll,60000);
+setInterval(cloudPoll,300000);
 // Atualização periódica dos comparativos com os dados da sincronização direta.
 // Respeita o cache do painel e não inicia chamadas adicionais de escrita.
 setInterval(()=>{
   if(document.hidden||navigator.onLine===false)return;
   if($('cmpSource')?.value==='direct')refreshDirectComparisons(false);
-},300000);
+},900000);
 
 /* ---------- inicialização ---------- */
 $('domain').value=localStorage.getItem('md_domain')||'';
@@ -5378,7 +5366,7 @@ $('endDate').value=`${hoje.getFullYear()}-${pad(hoje.getMonth()+1)}-${pad(hoje.g
 $('cfId').value=localStorage.getItem('md_cf')||'';
 $('vipList').value=localStorage.getItem('md_vip')??['Dr Oculos','Ferri','Instituto','Paulo e Condah','Atacadão do Oculos','IMV','Paschoal LAB','Cardeal','Sr dos Oculos','Lux'].join('\n');
 try{const sv=JSON.parse(localStorage.getItem('md_rules')||'{}');RF.forEach(i=>{if(sv[i]!=null)$(i).value=sv[i]})}catch(e){}
-$('autoMin').value=localStorage.getItem('md_auto')??'5';
+$('autoMin').value='0';localStorage.setItem('md_auto','0');
 localStorage.removeItem('md_iakey'); localStorage.removeItem('md_iamode');
 lastToday=$('endDate').value;
 showTab('cfg');
@@ -5411,7 +5399,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
     if(cloudOK)log('Dados centrais atualizados; verificando alterações do Movidesk.','okc');
   }
   refreshDirectComparisons(false);
-  sync(true); // não altera cron, envio ou rastreamento de e-mails
+  // Sem consulta automática ao Movidesk na abertura. A Central usa os dados já carregados do Supabase.
 })();
 
         </script>
