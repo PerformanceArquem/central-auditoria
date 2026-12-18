@@ -38,8 +38,8 @@ jobs:
           "$CLI" pull
           node "$GITHUB_WORKSPACE/scripts/install-triage-extension.mjs" "$PWD" "$GITHUB_WORKSPACE/apps-script/intelligence-triage-mail.gs"
           "$CLI" push --force
-          "$CLI" deploy --deploymentId 'AKfycbxneXcD3j5v3_UL7AnlweC6wo7pTfXzYxSMsDwHkvz9JtCpRbmRa3C9HC22JSjZ0Mus' --description 'Triagem Inteligencia PDF XLSX 2026-11-13'
-          echo 'Extensão publicada no Web App existente. Nenhum e-mail enviado por este fluxo.' >> "$GITHUB_STEP_SUMMARY"
+          "$CLI" deploy --deploymentId 'AKfycbxneXcD3j5v3_UL7AnlweC6wo7pTfXzYxSMsDwHkvz9JtCpRbmRa3C9HC22JSjZ0Mus' --description 'Triagem Inteligencia HTML-only 2026-12-18'
+          echo 'Extensão HTML-only publicada no Web App existente. Nenhum e-mail enviado por este fluxo.' >> "$GITHUB_STEP_SUMMARY"
       - name: Remove temporary credential
         if: always()
         run: rm -f "$HOME/.clasprc.json"
