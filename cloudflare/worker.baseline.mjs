@@ -1,6 +1,7 @@
 import auditProductionFlowHandler from "../api/audit-production-flow.js";
 import auditProductionMetricsHandler from "../api/audit-production-metrics.js";
 import voiceReconciliationHandler from "../api/voice-reconciliation.js";
+import auditTicketInspectionHandler from "../api/audit-ticket-inspection.js";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
@@ -1114,6 +1115,7 @@ async function routeApi(request, env, pathname) {
     return ticketManagerSync(request, env);
   }
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
+  if (pathname === "/api/audit-ticket-inspection") return invokeNodeHandler(auditTicketInspectionHandler, request);
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
