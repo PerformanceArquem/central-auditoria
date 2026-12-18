@@ -18,12 +18,31 @@ async function md(params:Record<string,string>,allowMissing=false){
  if(!r.ok)throw Error('Movidesk HTTP '+r.status);return await r.json();
 }
 async function provider(action:string,payload:Record<string,unknown>={}){
- if(action==='triage_send_html_only')await assertEmailDeliveryEnabled(path=>db(path));
- const endpoint=new URL(env('GMAIL_WEBAPP_URL'));if(endpoint.hostname!=='script.google.com'||endpoint.protocol!=='https:'||!endpoint.pathname.endsWith('/exec'))throw Error('Web App corporativo inválido');
- const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:env('GMAIL_MAIL_SECRET'),action,...payload}),signal:AbortSignal.timeout(action==='triage_validate_html_only'&&payload.manual===true?90000:60000)});
- if(!r.ok)throw Error('Gmail Web App HTTP '+r.status);const result=await r.json();if(result.sucesso!==true)throw Error('Gmail Web App: '+String(result.erro||'recusado'));return result;
+ const endpoint=validUrl(),secret=env('GMAIL_MAIL_SECRET');
+ if(!secret)throw Error('Segredo do remetente corporativo indisponível');
+ const post=async(data:Record<string,unknown>)=>{
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:secret,...data}),signal:AbortSignal.timeout(90000)});
+  if(!response.ok)throw Error('Gmail Web App HTTP '+response.status);
+  const result=await response.json();
+  if(result.sucesso!==true)throw Error('Gmail Web App: '+String(result.erro||'recusado'));
+  return result;
+ };
+ if(action==='triage_validate_html_only'){
+  const html=String(payload.html||''),text=String(payload.texto||''),report=payload.report as any;
+  if(html.length<30||html.length>250000||text.length<10||!Array.isArray(report?.items))throw Error('Conteúdo HTML/texto incompleto');
+  const capabilities=await post({action:'capabilities'});
+  if(capabilities.ccSupported!==true)throw Error('Remetente corporativo sem suporte a cópias');
+  return {sucesso:true,sent:false,mailReady:true,htmlReady:true,htmlOnly:true,attachments:0,rows:report.items.length,manualReady:payload.manual===true};
+ }
+ if(action==='triage_send_html_only'){
+  await assertEmailDeliveryEnabled(path=>db(path));
+  const result=await post({email:String(payload.email||''),assunto:String(payload.assunto||''),texto:String(payload.texto||''),html:String(payload.html||''),cc:Array.isArray(payload.cc)?payload.cc:undefined});
+  if(result.anexos!==0)throw Error('Envio com anexos bloqueado');
+  const providerId='apps-script-html:'+String(await hashValue(String(payload.dispatchKey||''))).slice(0,24);
+  return {sucesso:true,accepted:true,attachments:0,providerId};
+ }
+ throw Error('Ação de provedor não suportada');
 }
-
 async function excludedTicketIds(ids:string[]){
  const result=new Set<string>();
  const clean=ids.filter(x=>/^\\d{1,20}$/.test(x));
