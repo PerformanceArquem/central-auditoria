@@ -1,8 +1,10 @@
 export const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+export const isDeletedTicket=value=>value===true||norm(value)==='true';
+export function filterExcludedTickets(tickets,excludedIds=[]){const excluded=new Set([...excludedIds].map(String));return tickets.filter(t=>!excluded.has(String(t.id))&&!isDeletedTicket(t.isDeleted));}
 export const instant=x=>Date.parse(/[zZ]$|[+-]\d\d:\d\d$/.test(String(x))?x:String(x)+'Z');
 export function classify(t,reference){
  const type=/^\s*(T[1-4])(?=\D|$)/i.exec(t.subject||'')?.[1]?.toUpperCase();
- if(!type||norm(t.ownerTeam)!=='inteligencia'||norm(t.serviceFirstLevel)!=='triagem'||t.isDeleted||/^(closed|resolved|canceled|cancelled)$/.test(norm(t.baseStatus))||/fechad|cancelad|concluid|resolvid|encerrad|finalizad/.test(norm(t.status)))return null;
+ if(!type||norm(t.ownerTeam)!=='inteligencia'||norm(t.serviceFirstLevel)!=='triagem'||isDeletedTicket(t.isDeleted)||/^(closed|resolved|canceled|cancelled)$/.test(norm(t.baseStatus))||/fechad|cancelad|concluid|resolvid|encerrad|finalizad/.test(norm(t.status)))return null;
  const h=(t.ownerHistories||[]).map(x=>({...x,at:instant(x.changedDate)})).sort((a,b)=>a.at-b.at);
  if(!h.length||h.some(x=>!Number.isFinite(x.at)||x.at>reference)||norm(h.at(-1).ownerTeam)!=='inteligencia')throw Error('Histórico de equipe inconsistente: '+t.id);
  let i=h.length-1;while(i>0&&norm(h[i-1].ownerTeam)==='inteligencia')i--;
