@@ -73,10 +73,16 @@ async function verifyAccess(request, env) {
     }
     stage = "supabase_auth_json";
     const user = await response.json();
-    const googleIdentity = (user.identities || []).some(
+    const identities = Array.isArray(user.identities) ? user.identities : [];
+    const googleIdentity = identities.some(
       (identity) => identity.provider === "google" && identity.identity_data?.email_verified === true && String(identity.identity_data.email || "").toLowerCase() === ALLOWED_EMAIL
     );
-    if (user.is_anonymous || !user.email_confirmed_at || String(user.email || "").toLowerCase() !== ALLOWED_EMAIL || !googleIdentity) {
+    // The approved account may authenticate through Supabase email/password as well as Google.
+    // A matching email identity is accepted only when Supabase confirms the account email below.
+    const confirmedEmailIdentity = identities.some(
+      (identity) => identity.provider === "email" && String(identity.identity_data?.email || "").toLowerCase() === ALLOWED_EMAIL
+    );
+    if (user.is_anonymous || !user.email_confirmed_at || String(user.email || "").toLowerCase() !== ALLOWED_EMAIL || !(googleIdentity || confirmedEmailIdentity)) {
       return { status: 403, error: "Esta conta n\xE3o tem acesso ao Ticket Manager." };
     }
     return { status: 200, email: ALLOWED_EMAIL };
