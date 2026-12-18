@@ -189,3 +189,44 @@ Nenhum registro foi inserido, atualizado ou excluído; nenhum e-mail foi enviado
 - Ainda falta executar a chamada autenticada de `support_peak_activity`, `support_quality_metrics`, alertas de monitoria e prévia executiva. A função exige sessão administrativa válida; não será contornada nem será solicitada senha/token.
 - CORS foi corrigido na allowlist do código, mas o preflight real do navegador ainda precisa ser observado na homologação.
 - Nenhum schema/dado do banco foi alterado; nenhuma rotina de cron foi alterada; nenhum e-mail real foi enviado; Vercel, domínio e DNS de produção permanecem intactos.
+
+
+## Fechamento da rodada de correções — 18/12/2026
+
+### Edge Function e origem Cloudflare
+
+- A função `audit-email-dispatch` está ativa na versão **195**.
+- CORS contém a origem exata do Worker de homologação. A allowlist não altera autenticação: as ações administrativas continuam exigindo usuário ativo com perfil admin, e ações de cron continuam exigindo o segredo de cron.
+- A ação `support_peak_activity` está registrada no roteamento administrativo e usa apenas datas e minutos reais da tabela `audit_direct_appointments`.
+- Foram removidos do fluxo oficial os gates `REPORT_ATTACHMENTS_ENABLED`, `attachment_probe`, `requireKeilaGeneratorReady` e os caminhos opcionais `createFiles`. As prévias Voz/Chat e comparativos retornam HTML/texto, sem arquivos.
+- O envio continua usando o corpo texto/HTML já existente no Gmail Apps Script; nenhuma mensagem foi enviada nesta correção.
+- A versão implantada mantém `verify_jwt=false` com autenticação administrativa interna e segredo de cron nos caminhos correspondentes.
+
+### Fonte sincronizada no GitHub
+
+- A fonte atualmente implantada e seus módulos auxiliares foram sincronizados para `supabase/functions/audit-email-dispatch/` e `supabase/functions/_shared/` nesta branch, incluindo os módulos de cobrança, relatórios, política de entrega e confirmação de leitura.
+- O arquivo `index.ts` no GitHub contém a versão com a ação de picos, CORS da homologação e política sem anexos.
+
+### Cloudflare e interface
+
+- O commit da interface `b14659d5b3499d47438bc082cc19e6856ab34956` concluiu build e deploy com sucesso.
+- Versão Cloudflare resultante: `f12872ad-0613-4c76-9678-41f4c2bf41f6`.
+- A sincronização posterior dos módulos Supabase gerou um novo build automático, inicialmente em fila; confirmar sua conclusão antes de encerrar a rodada.
+- A prévia executiva não exibe exportação Excel; o painel de anexos PDF/Excel foi removido; os textos da interface informam conteúdo no corpo do e-mail.
+- O painel de horários informa corretamente que a base atual não possui início/fim dos apontamentos. A comparação por dia da semana permanece disponível; picos por hora e intervalos não são calculáveis com o schema atual.
+
+### Verificações somente leitura
+
+- 983 apontamentos do Suporte nos últimos 30 dias, em tabela com data e duração, sem horários.
+- Distribuição real por dia da semana: segunda 201; terça 174; quarta 256; quinta 209; sexta 143 apontamentos.
+- Monitoria: 27 avaliações e 3 alertas, todos ainda em `routing_pending`.
+- Pré-vias históricas prontas: 201 diárias (último período até 16/12/2026) e 57 semanais (último período até 13/12/2026). Não foi criada uma prévia nova nesta rodada.
+
+### Pendências para a próxima validação
+
+- Confirmar o último build automático do Worker e validar a página servida após o deploy.
+- Observar um preflight CORS real originado do navegador da homologação.
+- Executar com sessão administrativa legítima as leituras de monitoria, alertas, qualidade do Suporte e a prévia executiva. Não usar service role para simular a sessão de um usuário nem contornar as verificações internas.
+- Validar o HTML da prévia executiva atualizada sem enviar e-mail real.
+
+Nenhuma tabela ou registro de negócio foi alterado; consultas SQL foram somente leitura. Nenhum e-mail real foi enviado. Cron, domínio/DNS de produção e projeto Vercel permaneceram intactos.
