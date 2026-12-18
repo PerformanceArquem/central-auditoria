@@ -23,3 +23,6 @@ head_sampling_rate = 1.0
 [observability.traces]
 enabled = true
 head_sampling_rate = 0.05
+
+[vars]
+ZENVIA_URA_SCOPE_CONFIRMED = "true"
