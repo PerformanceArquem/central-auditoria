@@ -1,6 +1,7 @@
 name = "central-auditoria-homologacao"
 main = "cloudflare/worker.baseline.mjs"
 compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 workers_dev = true
 preview_urls = true
 keep_vars = true
