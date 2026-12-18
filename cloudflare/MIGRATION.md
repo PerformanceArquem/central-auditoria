@@ -104,3 +104,5 @@ Uma verificação automática somente leitura foi agendada para 18/12/2026 às 0
 - A função `monitoria-ai` versão **19** permanece ativa, consulta a lista oficial `audit_reporting_excluded_ticket_ids` e usa o helper compartilhado `movidesk-action-validity` para impedir ações em chamados marcados como excluídos.
 
 - `audit-email-dispatch` foi atualizado para a versão **199**: removidas referências de texto a Excel nos corpos de e-mail e adicionado bloqueio final caso o Apps Script retorne qualquer anexo. O remetente recebe somente assunto, texto, HTML e CC; o pacote de dados permanece interno para enriquecer o corpo.
+
+- `alert-center-email-dispatch` versão **7** também passou a exigir `anexos === 0` na resposta do remetente. Assim, relatórios executivos, Triagem e alertas bloqueiam qualquer anexo no último ponto antes de considerar o envio aceito.
