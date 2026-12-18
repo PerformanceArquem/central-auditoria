@@ -1,3 +1,5 @@
+import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
+
 const ALLOWED_EMAIL = "performance@arquem.com.br";
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -1028,6 +1030,7 @@ async function routeApi(request, env, pathname) {
     return ticketManagerSync(request, env);
   }
 
+  if (pathname === "/api/admin/integrations") return integrationSettingsHandler(request, env, verifyAccess);
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
