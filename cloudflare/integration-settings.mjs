@@ -47,6 +47,14 @@ async function readBody(request) {
   } catch { return { error: "JSON inválido." }; }
 }
 
+function bindingSecret(env, integrationKey) {
+  if (integrationKey === "movidesk") return String(env.MOVIDESK_TOKEN || "").trim();
+  if (integrationKey === "zenvia_voice") {
+    return String(env.ZENVIA_VOICE_ACCESS_TOKEN || env.ZENVIA_ACCESS_TOKEN || "").trim();
+  }
+  return "";
+}
+
 function supabaseConfig(env) {
   const url = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
   const key = String(env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
@@ -78,19 +86,20 @@ async function loadSecret(config, integrationKey) {
 
 export async function getStoredIntegrationSecret(env, integrationKey) {
   if (!INTEGRATIONS.has(integrationKey)) return null;
+  const binding = bindingSecret(env, integrationKey);
   const cached = SECRET_CACHE.get(integrationKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (cached && cached.expiresAt > Date.now()) return cached.value || binding || null;
   const config = supabaseConfig(env);
-  if (!config) return null;
+  if (!config) return binding || null;
   try {
     const value = await loadSecret(config, integrationKey);
-    SECRET_CACHE.set(integrationKey, { value: value || null, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
-    return value;
+    const resolved = value || binding || null;
+    SECRET_CACHE.set(integrationKey, { value: resolved, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
+    return resolved;
   } catch {
-    // Keep the currently configured Worker binding as a safe fallback until
-    // the Vault migration is applied or a stored credential is available.
-    SECRET_CACHE.set(integrationKey, { value: null, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
-    return null;
+    // Prefer the encrypted Vault value; retain the existing Worker secret binding as fallback.
+    SECRET_CACHE.set(integrationKey, { value: binding || null, expiresAt: Date.now() + SECRET_CACHE_TTL_MS });
+    return binding || null;
   }
 }
 
@@ -252,7 +261,7 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
       const rows = Array.isArray(registry) ? registry : [];
       const configured = Object.fromEntries(["movidesk", "zenvia_voice"].map(key => {
         const row = rows.find(item => item.integration_key === key);
-        const fallbackConfigured = key === "movidesk" && !!String(env.MOVIDESK_TOKEN || "").trim();
+        const fallbackConfigured = !!bindingSecret(env, key);
         const latestTest = Array.isArray(history)
           ? history.find(item => item.integration_key === key && item.action === "test")
           : null;
@@ -384,7 +393,7 @@ export default async function integrationSettingsHandler(request, env, verifyAcc
   if (action === "test") {
     try {
       const secret = await loadSecret(config, integrationKey) ||
-        (integrationKey === "movidesk" ? String(env.MOVIDESK_TOKEN || "").trim() : "");
+        bindingSecret(env, integrationKey);
       if (!secret) return reply(409, { ok: false, error: "Cadastre a credencial antes de testar a conexão." });
       const message = integrationKey === "movidesk"
         ? await testMovidesk(secret)
