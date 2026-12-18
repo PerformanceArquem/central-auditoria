@@ -1,45 +1,34 @@
 # Migração da Central de Auditoria para Cloudflare
 
-## Objetivo e limites
+## Objetivo e arquitetura
 
-Esta branch isola a migração da hospedagem para Cloudflare Workers + Workers Static Assets. O repositório GitHub continua sendo a fonte do código. O projeto Supabase existente continua sendo a única base de dados e autenticação.
+Esta branch isola a migração da hospedagem para Cloudflare Workers + Workers Static Assets. GitHub continua como fonte do código; o projeto Supabase existente continua como única base de dados e autenticação.
 
-A Vercel deixa de ser dependência de execução. Ela será consultada apenas como referência de configuração e preservada para eventual retorno. Não criar proxy permanente Cloudflare -> Vercel, não transferir tráfego de produção nesta fase e não alterar DNS/domínios.
+Não é necessário um túnel de rede entre Vercel e Cloudflare. O fluxo correto é GitHub → Cloudflare (build e deploy), Cloudflare → Supabase (Auth e REST) e Cloudflare → APIs externas autorizadas. A Vercel deixa de ser dependência de runtime e permanece preservada como alternativa futura.
 
-## Arquitetura pretendida
-
-```text
-Navegador
-   |
-   v
-Cloudflare Worker + Static Assets
-   |             |               |
-   |             |               +--> APIs externas autorizadas (Movidesk / Zenvia)
-   |             |
-   |             +--> Supabase existente (Auth + REST/Postgres)
-   |
-   +--> arquivos estáticos da aplicação
-
-GitHub --> fonte versionada e implantação da homologação
-Vercel --> referência histórica / contingência, sem dependência em runtime
-Supabase Edge Functions + Cron --> continuam responsáveis pelos e-mails
-```
-
-**Não é necessário um túnel de rede entre Vercel e Cloudflare.** A comunicação correta é: Cloudflare recebe a aplicação versionada pelo GitHub e acessa diretamente o Supabase e as APIs externas usando variáveis e segredos próprios. A Vercel não deve ficar no caminho das requisições, pois isso manteria a dependência que estamos retirando.
-
-## Recursos encontrados (leitura, sem alteração de produção)
+## Recursos confirmados
 
 - Repositório: `PerformanceArquem/central-auditoria`.
+- Branch de migração: `migration/cloudflare-workers-homologation`.
 - Branch-base: `feat/relatorios-layout-executivo-keila`.
-- Projeto Vercel: `central-auditoria`, vinculado ao mesmo repositório GitHub.
-- Worker de homologação existente: `central-auditoria-homologacao`.
-- O binding `SUPABASE_URL` do Worker aponta para o projeto Supabase existente `dvaaicqajlppuigeyejr`; o projeto está ativo.
-- O Worker já possui bindings para `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MOVIDESK_TOKEN`, `ZENVIA_ACCESS_TOKEN` e `ASSETS`.
-- A chave de serviço do Supabase permanece como segredo no Worker; nenhum valor secreto é registrado neste repositório.
+- Worker de homologação: `central-auditoria-homologacao`.
+- Cloudflare Workers Builds já tinha integração com o repositório GitHub. A integração foi mantida e agora acompanha a branch isolada.
+- URL de homologação: https://central-auditoria-homologacao.performance-6d5.workers.dev/
+- O binding `SUPABASE_URL` aponta para o projeto Supabase existente `dvaaicqajlppuigeyejr`, confirmado ativo. Nenhum banco foi criado ou migrado.
+- Bindings existentes preservados: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MOVIDESK_TOKEN`, `ZENVIA_ACCESS_TOKEN` e `ASSETS`. Valores secretos não foram copiados para o Git.
 
-## Rotas da interface identificadas
+## Adaptações implementadas
 
-A leitura de `index.html` encontrou chamadas para:
+1. Capturado o Worker que já estava publicado e versionado em `cloudflare/worker.baseline.mjs`, como baseline gerado.
+2. Criado `wrangler.homologation.toml` para o Worker de homologação, com `keep_vars = true`, compatibilidade Node/process.env e binding de assets.
+3. Corrigido o diretório público: a configuração antiga usava `assets.directory = "."`; agora o Worker publica somente `dist/`.
+4. Criado `scripts/build-cloudflare.mjs`, que copia somente `index.html` e `production-flow.js` para `dist/`.
+5. Adaptada a rota `/api/audit-production-flow` para o runtime Fetch API por meio de uma ponte compatível com handlers Node `req/res`. O handler existente e o módulo CommonJS `lib/production-flow.cjs` são empacotados pelo Wrangler.
+6. Mantidos os handlers Cloudflare já existentes para as rotas principais da aplicação.
+
+## Rotas da aplicação
+
+O HTML principal chama:
 
 - `/api/public-config`
 - `/api/auth`
@@ -50,59 +39,56 @@ A leitura de `index.html` encontrou chamadas para:
 - `/api/audit-direct-comparisons`
 - `/api/audit-production-metrics`
 
-Essas rotas estão mapeadas no Worker de homologação atual. O código publicado também contém rotas auxiliares para controle de e-mail e reconciliação de voz. A existência do mapeamento ainda não substitui os testes de comportamento e autorização.
+O script complementar `production-flow.js`, também publicado em `dist/`, chama `/api/audit-production-flow`. Essa rota já foi adicionada ao Worker.
 
-## Pontos pendentes de compatibilidade
+O Worker mantém fallback HTTP 501 para handlers auxiliares ainda não migrados e que não foram identificados como dependências da interface atual, como prévia direta de produtividade, fonte auxiliar de relatórios e estimativa por IA. Devem ser migrados apenas se a auditoria de uso confirmar que continuam necessários.
 
-- O Worker atual tem um fallback HTTP 501 para rotas não migradas.
-- Há handlers da Vercel que usam a interface Node `req/res`; precisam de adaptador para Fetch API ou implementação nativa em Workers.
-- `api/audit-production-flow.js` importa um módulo CommonJS (`lib/production-flow.cjs`); requer conversão/teste específico antes de publicar essa rota no Worker.
-- `api/auth.js` e `api/_session.js` usam CommonJS; a autenticação já foi portada no Worker, mas deve ser comparada com as regras da versão do repositório.
-- Algumas variáveis da Vercel são próprias de integrações antigas/preview ou de conexão direta Postgres. Não copiar indiscriminadamente. Mapear apenas variáveis realmente usadas pelo código e confirmar a equivalência de cada uma.
-- O endpoint de reconciliação de voz continua explicitamente desabilitado no Worker atual; não habilitar sem homologar escopo, credenciais e regras.
+## Resultado do primeiro deploy isolado
 
-## Proteções obrigatórias
+- Build Cloudflare: sucesso.
+- Build UUID: `8f48b644-cacb-4d7e-8e97-2f969ad2ca18`.
+- Commit implantado: `c2f40b89f3283217048cb75cc10a38f7e0116722`.
+- Versão publicada: `1ff341d8-f890-4fc6-ad22-6b272c5c207d`.
+- O build executou o script de assets, encontrou exatamente dois arquivos em `dist/` e concluiu o deploy.
+- A configuração manteve os bindings e segredos existentes do Worker.
 
-1. Não criar, restaurar, migrar ou alterar schema/dados do Supabase.
-2. Não alterar Edge Functions, cron jobs, Apps Script ou configuração de disparo de e-mails.
-3. Não realizar envios reais durante testes de hospedagem.
-4. Não alterar domínio, DNS, tráfego de produção ou projeto Vercel nesta fase.
-5. Não gravar chaves, tokens, senhas ou strings de conexão no Git.
-6. Testar autenticação, perfis, consultas, gravações previstas, Movidesk, relatórios, monitoria e arquivos antes de qualquer corte.
-7. Manter rollback para a hospedagem anterior até aprovação final.
+## Testes executados após o deploy
 
-## Estado
+- Página inicial: carregou com o título esperado.
+- `production-flow.js`: servido pelo Worker.
+- `/api/public-config`: respondeu com a URL do mesmo projeto Supabase e chave publicável configurada; nenhum valor da chave foi registrado.
+- `/api/audit-production-flow`: deixou de responder 501 e passou a rejeitar requisição sem sessão com HTTP 401, confirmando que o adaptador está ativo e a proteção de autenticação é aplicada.
+- As rotas protegidas principais (`ticket-manager`, `audit-ticket-lookup`, `audit-forecast-variances`, `audit-direct-comparisons`, `audit-production-metrics` e `movidesk`) também responderam HTTP 401 sem sessão, sem retornar dados.
+- Caminhos de arquivos do repositório, como `/README.md`, retornaram o fallback da aplicação; o conteúdo do arquivo não foi servido como asset público.
 
-- [x] Branch isolada criada: `migration/cloudflare-workers-homologation`.
-- [x] Inventário inicial GitHub / Vercel / Cloudflare / Supabase (somente leitura).
-- [x] Confirmar que Cloudflare Workers Builds já tinha conexão com o repositório GitHub; a conexão foi mantida e o Worker de homologação passou a observar esta branch isolada.
-- [x] Corrigir a configuração de assets na branch: o arquivo antigo usava `assets.directory = "."`; a nova configuração publica somente `dist/`, contendo o HTML da aplicação.
-- [x] Configurar `keep_vars = true` para preservar variáveis configuradas no painel; segredos existentes permanecem preservados pelo Wrangler.
-- [x] Criar script de build mínimo e validar localmente a geração exclusiva de `dist/index.html` e a sintaxe TOML.
-- [x] Confirmação de que o Worker de homologação aponta para o Supabase existente.
-- [x] Capturar o Worker implantado como snapshot versionado em `cloudflare/worker.baseline.mjs` (bundle gerado; ainda não é a fonte modular definitiva).
-- [x] Smoke test da interface: a página inicial respondeu e apresentou o título esperado.
-- [x] Smoke test de configuração pública: `/api/public-config` respondeu com a URL do projeto Supabase existente e chave publicável configurada; nenhum valor de chave foi registrado.
-- [x] Teste negativo de segurança: seis rotas protegidas (`ticket-manager`, `audit-ticket-lookup`, `audit-forecast-variances`, `audit-direct-comparisons`, `audit-production-metrics` e `movidesk`) rejeitaram chamadas sem sessão com HTTP 401, sem retornar dados.
-- [ ] Comparar a lógica de autenticação do bundle com a versão-fonte e criar testes autenticados em homologação.
-- [ ] Completar/adaptar handlers auxiliares ainda não roteados (incluindo rastreabilidade de Produção e prévia direta), conforme uso confirmado.
-- [ ] Validar bindings e segredos necessários, sem expor valores.
-- [ ] Executar testes funcionais de homologação sem envio de e-mail.
-- [ ] Acompanhar o build Cloudflare iniciado para esta branch (build UUID `829086c8-892c-4937-a31a-15770121be25`); confirmar resultado e validar novamente interface/APIs após publicação.
-- [ ] Validar domínio e plano de rollback antes de qualquer mudança de tráfego.
-
+HTTP 401 é o resultado esperado para chamadas sem sessão. A autenticação real, perfil administrativo e leitura de dados protegidos ainda precisam de teste com sessão válida; nenhuma credencial foi solicitada ou exposta.
 
 ## Inventário seguro de variáveis (somente nomes)
 
-A comparação de nomes de variáveis do ambiente de produção Vercel com os bindings do Worker foi feita sem solicitar descriptografia nem exibir valores.
+A comparação com a Vercel foi feita sem descriptografar nem exibir valores.
 
-- O Worker já tem `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SERVICE_ROLE_KEY`; a URL foi conferida contra o projeto Supabase existente.
-- O Worker também tem `MOVIDESK_TOKEN` e `ZENVIA_ACCESS_TOKEN`.
-- `SUPABASE_ANON_KEY` não está como binding separado, mas a configuração pública do Worker usa a chave publicável já existente.
-- `SUPABASE_ALLOWED_EMAILS` existe na Vercel; o bundle atual do Worker usa uma regra explícita de conta autorizada. Essa diferença deve ser reconciliada com o código-fonte antes de trocar o mecanismo.
-- `ZENVIA_URA_SCOPE_CONFIRMED` existe na Vercel, mas não está no Worker. A reconciliação de voz permanece explicitamente desabilitada no bundle; não copiar o sinalizador como atalho para habilitá-la.
-- As variáveis `POSTGRES_*` são credenciais de integração/ligação direta, e não são necessárias para o fluxo REST atual da aplicação. Não copiá-las nem criar um segundo banco.
-- `AUDIT_ACCESS_KEY` e chaves de IA são usadas por handler auxiliar de estimativa, que não está entre as rotas chamadas pelo HTML atual. Não publicar nem habilitar esse handler sem validar necessidade e controles.
-- A lista de variáveis da Vercel contém configurações de Preview associadas a branches antigas; não tratá-las como configuração de produção nem copiá-las em lote. O Worker já mantém os bindings necessários para as rotas atuais, então nenhum valor secreto precisou ser extraído da Vercel nesta fase.
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já estão configuradas no Worker; a URL foi confirmada no projeto Supabase existente.
+- `MOVIDESK_TOKEN` e `ZENVIA_ACCESS_TOKEN` também já estão configuradas.
+- `SUPABASE_ANON_KEY` não está como binding separado, mas a chave publicável está configurada e é a preferida pelo código do Worker.
+- `SUPABASE_ALLOWED_EMAILS` existe na Vercel, mas a regra de acesso do Worker corresponde ao e-mail permitido em `api/_session.js`; não foi necessário copiar essa variável.
+- `ZENVIA_URA_SCOPE_CONFIRMED` não está no Worker. A reconciliação de voz continua desabilitada; não habilitar apenas copiando o sinalizador.
+- Variáveis `POSTGRES_*` são de integração/conexão direta e não são necessárias para o fluxo REST atual. Não copiar nem criar banco adicional.
+- `AUDIT_ACCESS_KEY` e chaves de IA pertencem a handler auxiliar não chamado pela interface atual; não foram migradas.
+- Variáveis de Preview de branches antigas não foram copiadas em lote.
 
-Os testes HTTP 401 são intencionais: demonstram que as rotas protegidas não entregam dados sem autenticação. A autenticação real, perfis administrativos e operações de gravação ainda exigem homologação com uma sessão válida; nenhum token foi solicitado ou exposto.
+## Proteções mantidas
+
+1. Nenhuma tabela, schema, dado, projeto ou configuração do Supabase foi alterado.
+2. Nenhuma Edge Function, cron job, Apps Script ou configuração de disparo de e-mails foi alterada.
+3. Nenhum e-mail real foi enviado durante os testes.
+4. Nenhum domínio, DNS, tráfego de produção ou configuração da Vercel foi alterado.
+5. Nenhuma chave, token, senha ou string de conexão foi gravada no Git.
+6. A homologação continua em URL `workers.dev`, separada da produção.
+
+## Próximas etapas
+
+- Testar login real e autorização administrativa sem alterar dados de produção.
+- Executar testes funcionais de consulta, monitoria, Movidesk e relatórios usando sessão válida.
+- Revisar se os handlers auxiliares não roteados ainda são usados por algum fluxo externo.
+- Validar o comportamento dos e-mails sem disparo real; Supabase Edge Functions e cron permanecem como estão.
+- Preparar domínio, corte gradual e rollback somente após os testes e aprovação final.
