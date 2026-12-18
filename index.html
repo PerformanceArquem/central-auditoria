@@ -1878,7 +1878,10 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                       <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <button type="button" class="p" id="integrationMovideskSave">Salvar credencial</button>
                         <button type="button" class="s" id="integrationMovideskTest">Testar conexão</button>
+                        <button type="button" class="s" id="integrationMovideskSyncStatus">Ver status da sincronização</button>
+                        <button type="button" class="s" id="integrationMovideskSync">Executar próximo lote</button>
                       </div>
+                      <p id="integrationMovideskSyncStatusText" class="subtle" style="font-size:12px;margin:8px 0 0">A sincronização incremental será executada somente quando você solicitar.</p>
                     </div>
                     <div style="border:1px solid #dce5f0;border-radius:10px;padding:14px;background:#fff">
                       <h3 style="margin:0 0 6px">Zenvia Voice</h3>
@@ -5513,12 +5516,12 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
         el('integrationZenviaStatus').textContent='Aguardando estrutura de armazenamento protegida.';
         el('integrationSupabaseStatus').textContent='Projeto identificado; estrutura de configurações pendente.';
         el('integrationSupabaseProject').textContent='Projeto: '+(data.supabase?.projectRef||'não identificado')+' · '+(data.supabase?.url||'URL indisponível');
-        for(const id of ['integrationMovideskSave','integrationMovideskTest','integrationZenviaSave','integrationZenviaTest'])el(id).disabled=true;
+        for(const id of ['integrationMovideskSave','integrationMovideskTest','integrationMovideskSyncStatus','integrationMovideskSync','integrationZenviaSave','integrationZenviaTest'])el(id).disabled=true;
         el('integrationSupabaseTest').disabled=false;
         renderHistory([]);
         return;
       }
-      for(const id of ['integrationMovideskSave','integrationMovideskTest','integrationZenviaSave','integrationZenviaTest','integrationSupabaseTest'])el(id).disabled=false;
+      for(const id of ['integrationMovideskSave','integrationMovideskTest','integrationMovideskSyncStatus','integrationMovideskSync','integrationZenviaSave','integrationZenviaTest','integrationSupabaseTest'])el(id).disabled=false;
       const m=data.integrations?.movidesk||{},z=data.integrations?.zenvia_voice||{};
       el('integrationMovideskStatus').textContent=m.configured?'Credencial cadastrada · '+(m.lastTestAt?(m.lastTestOk?'Último teste aprovado':'Último teste com falha'):'Ainda não testada'):'Credencial não cadastrada.';
       el('integrationZenviaStatus').textContent=z.configured?'Credencial cadastrada · '+(z.lastTestAt?(z.lastTestOk?'Último teste aprovado':'Último teste com falha'):'Ainda não testada'):'Credencial não cadastrada.';
@@ -5556,12 +5559,33 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
     }catch(error){setStatus(error.message||'Falha no teste de conexão.',true);await load();}
     finally{button.disabled=false;}
   }
+  async function syncMovidesk(action,buttonId){
+    const button=el(buttonId);button.disabled=true;
+    setStatus(action==='sync_movidesk'?'Executando o próximo lote incremental do Movidesk...':'Consultando o estado da sincronização incremental...');
+    try{
+      const data=await request(action,{action});
+      const operation=data.operation||{};
+      await load();
+      if(action==='sync_status'){
+        const state=operation.state||{};
+        const when=state.last_success_at?new Date(state.last_success_at).toLocaleString('pt-BR'):'ainda sem execução confirmada';
+        setStatus('Estado incremental consultado · próximo offset: '+(state.next_offset??'—')+' · última execução: '+when);
+      }else if(operation.skipped){
+        setStatus('Sincronização não iniciada: '+operation.skipped);
+      }else{
+        setStatus('Lote concluído · chamados lidos: '+(operation.read??0)+' · chamados salvos: '+(operation.saved??0)+' · apontamentos: '+(operation.appointments??0)+' · '+(operation.windowCompleted?'janela concluída':'há mais lotes pendentes'));
+      }
+    }catch(error){setStatus(error.message||'Falha na sincronização incremental.',true);}
+    finally{button.disabled=false;}
+  }
   el('integrationReload').addEventListener('click',load);
   el('integrationMovideskSave').addEventListener('click',()=>save('movidesk','integrationMovideskToken','integrationMovideskPortal','integrationMovideskSave'));
   el('integrationMovideskTest').addEventListener('click',()=>test('movidesk','integrationMovideskTest'));
   el('integrationZenviaSave').addEventListener('click',()=>save('zenvia_voice','integrationZenviaToken',null,'integrationZenviaSave'));
   el('integrationZenviaTest').addEventListener('click',()=>test('zenvia_voice','integrationZenviaTest'));
   el('integrationSupabaseTest').addEventListener('click',()=>test('supabase','integrationSupabaseTest'));
+  el('integrationMovideskSyncStatus').addEventListener('click',()=>syncMovidesk('sync_status','integrationMovideskSyncStatus'));
+  el('integrationMovideskSync').addEventListener('click',()=>syncMovidesk('sync_movidesk','integrationMovideskSync'));
   load();
 })();
 </script>
