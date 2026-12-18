@@ -1,10 +1,12 @@
 // Central de Auditoria — Movidesk incremental, piloto de produção controlado.
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
-import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
 const env=(name:string)=>Deno.env.get(name)?.trim()??"";
+const adminKey=()=>{try{const v=JSON.parse(env("SUPABASE_SECRET_KEYS")||"{}").default;if(typeof v==="string"&&v.trim())return v.trim();}catch{}return env("SUPABASE_SECRET_KEY")||env("SUPABASE_SERVICE_ROLE_KEY");};
+const publicKey=()=>{try{const v=JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS")||"{}").default;if(typeof v==="string"&&v.trim())return v.trim();}catch{}return env("SUPABASE_PUBLISHABLE_KEY")||env("SUPABASE_ANON_KEY");};
+const adminHeaders=(key:string,extra:Record<string,string>={})=>({apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),...extra});
 const SUPA=env("SUPABASE_URL").replace(/\/$/,"");
-const ROLE=env("SUPABASE_SERVICE_ROLE_KEY");
+const ROLE=adminKey();
 const API="https://api.movidesk.com/public/v1/tickets";
 const ORIGIN="https://central-auditoria-iota.vercel.app";
 function headers(req:Request){
@@ -43,11 +45,10 @@ function appointments(ticket:Record<string,unknown>){
  for(let ai=0;ai<acts.length;ai++){
   const action=acts[ai];
   const entries=Array.isArray(action.timeAppointments)?action.timeAppointments as Record<string,unknown>[]:[];
-  const deleted=!isScorableMovideskAction(action);
   function add(duration:unknown,person:unknown,date:unknown,activity:unknown,sector:unknown,key:string){
    const d=minutes(duration),day=iso(date??action.createdDate)?.slice(0,10);
-   if((!d||d>525600||!day)&&!deleted)return;
-   rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,source_action_id:String(action.id??ai),is_valid:!deleted,invalidated_at:deleted?new Date().toISOString():null,invalidation_reason:deleted?"movidesk_action_deleted":null,
+   if(!d||d>525600||!day)return;
+   rows.push({appointment_key:ticketId+":"+key,ticket_id:ticketId,
     collaborator_name:name(person)||name(ticket.owner)||"Não informado",
     sector:name(sector)||name(ticket.ownerTeam)||"Sem setor",
     activity:name(activity)||"Geral",appointment_date:day,duration_minutes:d,
@@ -65,8 +66,7 @@ function appointments(ticket:Record<string,unknown>){
 async function db(path:string,method="GET",payload?:unknown){
  if(!SUPA||!ROLE)throw Error("Configuração de Supabase indisponível");
  const response=await fetch(SUPA+"/rest/v1/"+path,{
-  method,headers:{apikey:ROLE,Authorization:"Bearer "+ROLE,
-   "Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},
+  method,headers:adminHeaders(ROLE,{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"}),
   ...(payload===undefined?{}:{body:JSON.stringify(payload)}),signal:AbortSignal.timeout(20000)});
  const body=await response.text();
  if(!response.ok)throw Error("Supabase HTTP "+response.status+": "+body.slice(0,200));
@@ -77,14 +77,32 @@ async function md(params:Record<string,string>){
  const token=env("MOVIDESK_TOKEN");if(!token)throw Error("MOVIDESK_TOKEN ausente");
  const url=new URL(API);url.searchParams.set("token",token);
  for(const [key,val] of Object.entries(params))url.searchParams.set(key,val);
- const r=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
- if(!r.ok)throw Error("Movidesk HTTP "+r.status);
- return r.json();
+ // Falhas temporárias são repetidas sem avançar o checkpoint do lote.
+ // Limitar a espera evita prender a Edge Function indefinidamente.
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const r=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+   if(r.ok)return await r.json();
+   if(![429,500,502,503,504].includes(r.status)||attempt===2)
+    throw Error("Movidesk HTTP "+r.status);
+   const retryAfter=Number(r.headers.get("Retry-After"));
+   const delay=Number.isFinite(retryAfter)&&retryAfter>0
+    ? Math.min(4000,retryAfter*1000):500*2**attempt;
+   await new Promise(resolve=>setTimeout(resolve,delay));
+  }catch(error){
+   if(attempt===2||!(
+    error instanceof TypeError||
+    error instanceof DOMException&&error.name==="TimeoutError"
+   ))throw error;
+   await new Promise(resolve=>setTimeout(resolve,500*2**attempt));
+  }
+ }
+ throw Error("Tentativas Movidesk esgotadas");
 }
 async function admin(req:Request){
  const authorization=req.headers.get("Authorization")??"";
  if(!/^Bearer\s+/.test(authorization))return false;
- const key=env("SUPABASE_ANON_KEY")||ROLE;
+ const key=publicKey();
  const response=await fetch(SUPA+"/auth/v1/user",{
   headers:{apikey:key,Authorization:authorization},signal:AbortSignal.timeout(10000)});
  if(!response.ok)return false;
@@ -118,17 +136,6 @@ async function saveTicket(t:Record<string,unknown>){
   last_update_source:iso(t.lastUpdate),
   closed_at_source:iso(t.closedIn??t.closedAt??t.closedDate),source_synced_at:now,
  }]);
- if(!isScorableMovideskTicket(t)){
-  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id),"PATCH",{is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_ticket_deleted"});
-  return 0;
- }
- const actions=Array.isArray(t.actions)?t.actions as Record<string,unknown>[]:[];
- for(let ai=0;ai<actions.length;ai++){
-  const action=actions[ai];if(isScorableMovideskAction(action))continue;
-  const actionId=String(action.id??ai),prefix=encodeURIComponent(id+":"+actionId+":%");
-  await db("audit_direct_appointments?ticket_id=eq."+encodeURIComponent(id)+"&appointment_key=like."+prefix,"PATCH",
-   {is_valid:false,invalidated_at:now,invalidation_reason:"movidesk_action_deleted",source_action_id:actionId});
- }
  const rows=appointments(t);
  if(rows.length)await db("audit_direct_appointments?on_conflict=appointment_key","POST",rows);
  return rows.length;
@@ -161,7 +168,7 @@ Deno.serve(async (req:Request)=>{
    let saved=0,pointCount=0;
    for(const item of items){
     const id=String(item.id??"");if(!/^\d+$/.test(id))throw Error("ID inválido na listagem");
-    const detail=await md({id,includeDeletedItems:"true"});
+    const detail=await md({id});
     if(!detail||String(detail.id??"")!==id)throw Error("Detalhe inválido: "+id);
     pointCount+=await saveTicket(detail);saved++;
    }
