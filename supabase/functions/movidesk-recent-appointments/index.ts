@@ -55,7 +55,7 @@ async function movidesk(params:Record<string,string>){
 }
 async function isAdmin(req:Request){
  const auth=req.headers.get('Authorization')||'';
- if(!/^Bearer\\s+\\S+/.test(auth))return false;
+ if(!/^Bearer\s+\S+/.test(auth))return false;
  const r=await fetch(SUPA+'/auth/v1/user',{headers:{apikey:E('SUPABASE_ANON_KEY')||ROLE,Authorization:auth},signal:AbortSignal.timeout(10000)});
  if(!r.ok)return false;
  const u=await r.json();
