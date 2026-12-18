@@ -47,3 +47,56 @@ Os handlers de voz validam a sessão e o perfil administrativo. O alias `ZENVIA_
 - Sem gravação, alteração de URA ou envio de mensagens na Zenvia durante os testes.
 - Sem envio de e-mails reais.
 - Sem troca de domínio/DNS de produção nesta fase.
+
+
+## Validação integrada — rodada de 18/12/2026
+
+### Publicação Cloudflare
+
+- Build mais recente da homologação: `b0e28fb6-043b-4da3-aaa4-2dac288b564e` — **success**.
+- Worker ativo: `4484438a-cf01-4bb2-aae2-a3c7d6bba5f3`, 100% do tráfego de homologação.
+- O build agora valida a sintaxe de todos os scripts JavaScript/MJS e de todos os blocos JavaScript inline de `index.html` antes de publicar.
+- Removidos os geradores e botões de arquivos dos relatórios de Triagem, IA, Executivo e pacote gerencial de Monitoria. As prévias permanecem em HTML dentro da Central. Exportações operacionais de formulários e dados de outras telas não fazem parte do fluxo de anexos.
+- A origem Cloudflare permanece somente em `workers.dev`; DNS e domínio de produção não foram alterados.
+
+### Supabase e Edge Functions
+
+- Projeto Supabase `dvaaicqajlppuigeyejr`: `ACTIVE_HEALTHY`, PostgreSQL 17.11.
+- `audit-email-dispatch` versão **198**: CORS da homologação confirmado na allowlist; ação `support_peak_activity` presente; removidos novos rastreadores de confirmação de leitura e gates de anexos.
+- `audit-ai-reports` versão **8**: filtros de chamados excluídos e `isDeleted` ativos.
+- `intelligence-triage-report` versão **22**: agora lê os tickets da tabela espelho `audit_direct_tickets` do Supabase, em vez de buscar e detalhar cada ticket diretamente na API Movidesk durante a geração. Mantém exclusões oficiais e bloqueio de chamados excluídos; envio HTML-only usa o Web App Gmail já implantado, sem anexos e sem necessidade de publicar extensão Apps Script.
+- A tentativa de publicação de uma extensão Apps Script separada falhou por autorização Google expirada (`invalid_grant`); nenhum código foi implantado por esse workflow. O fluxo atual não depende dessa publicação.
+
+### Movidesk
+
+- Cron jobs de sincronização ativos: `movidesk-direct-sync` e `movidesk-incremental-sync` a cada 5 minutos; sincronização recente de apontamentos em ciclos de 1–2 minutos.
+- Logs de Edge Functions da sincronização Movidesk mostram respostas HTTP 200 no período consultado.
+- Tabelas espelho: 6.388 tickets e 14.363 apontamentos. A consulta de fila encontrou 47 tickets com equipe `Inteligência` e serviço `Triagem`.
+- A execução da Triagem em 17/12 falhou com HTTP 500 por timeout de 20 segundos ao consultar a API Movidesk. A versão 22 elimina esse caminho redundante e usa o espelho atualizado pelo cron.
+
+### Zenvia
+
+- Worker possui segredo `ZENVIA_ACCESS_TOKEN`, ID da fila e configurações de ramais/extension IDs. O código de métricas usa `ZENVIA_VOICE_ACCESS_TOKEN` como primeira opção e faz fallback para `ZENVIA_ACCESS_TOKEN`.
+- A flag não sensível `ZENVIA_URA_SCOPE_CONFIRMED=true` foi replicada do ambiente Vercel para a homologação Cloudflare.
+- A configuração `ZENVIA_URA_DID_NUMBERS` não está presente no Worker. No Vercel ela está armazenada como variável criptografada e não pode ser lida de volta para transferência automática. Por isso, a reconciliação específica de URA continua bloqueada; não presumir ou inventar números DID.
+- As rotas `/api/audit-production-metrics` e `/api/voice-reconciliation` estão mapeadas no Worker. A conectividade externa Zenvia ainda não foi comprovada por uma chamada autenticada de ponta a ponta.
+
+### Leitura, alertas e relatórios
+
+- Monitoria no banco: 27 avaliações (19 aprovadas, 8 provisórias) e 3 alertas, todos em `routing_pending`.
+- Suporte: 983 apontamentos nos últimos 30 dias. A distribuição por dia da semana foi lida do banco; a fonte não contém horário inicial/final, portanto não permite picos por hora.
+- Pré-vias históricas prontas: 201 diárias e 57 semanais. Últimos períodos disponíveis na consulta: diária até 16/12 e semanal até 13/12.
+- Snapshot da Triagem mais recente antes da correção: referência 16/12, 5 itens; o job de 17/12 teve timeout. A rotina `intelligence-triage-weekdays-09h` continua ativa e a versão 22 será verificada na próxima execução.
+- A leitura direta do banco e a presença dos alertas foram confirmadas. A leitura pela interface com sessão administrativa, o preflight CORS real no navegador e uma nova prévia executiva não foram executados: não foi criada sessão artificial nem contornada a autenticação.
+- Nenhum e-mail de teste foi enviado. O envio programado existente não foi manualmente disparado.
+
+### Critérios para liberar produção
+
+1. Confirmar a próxima execução agendada da Triagem sem timeout e com resultado HTML-only.
+2. Executar leitura autenticada da Monitoria e abertura dos alertas com uma sessão administrativa legítima.
+3. Gerar e revisar uma nova prévia executiva HTML sem enviar e-mail de teste.
+4. Confirmar preflight CORS real no navegador da homologação.
+5. Cadastrar a lista correta de `ZENVIA_URA_DID_NUMBERS` para liberar reconciliação de URA.
+6. Somente então apresentar plano de cutover do domínio/DNS, com rollback preservando o projeto Vercel.
+
+Uma verificação automática somente leitura foi agendada para 18/12/2026 às 09:15 (horário de Brasília), após a execução programada da Triagem. Ela não envia e-mails nem altera dados/configurações.
