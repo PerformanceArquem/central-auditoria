@@ -270,3 +270,55 @@ test("monitoria: Zenvia não cai no sincronizador genérico enquanto a integraç
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("integrações: painel administrativo exige sessão antes de consultar o cofre", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("fetch não deveria ser chamado"); };
+  try {
+    const response = await routeApi(new Request("https://hml.test/api/admin/integrations"), env, "/api/admin/integrations");
+    assert.equal(response.status, 401);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("integrações: status Zenvia não revela credenciais e identifica ausência de cadastro", async t => {
+  const originalFetch = globalThis.fetch;
+  const user = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "performance@arquem.com.br",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    identities: [{
+      provider: "google",
+      identity_data: { email: "performance@arquem.com.br", email_verified: true }
+    }]
+  };
+  globalThis.fetch = async input => {
+    const url = new URL(input instanceof URL ? input.href : typeof input === "string" ? input : input.url);
+    if (url.pathname === "/auth/v1/user") return Response.json(user);
+    if (url.pathname === "/rest/v1/integration_secret_registry") return Response.json([]);
+    if (url.pathname === "/rest/v1/integration_config_audit") return Response.json([]);
+    throw new Error("Rota inesperada no teste: " + url.pathname);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await routeApi(new Request("https://hml.test/api/admin/integrations", {
+    headers: { Authorization: "Bearer test.access.token" }
+  }), env, "/api/admin/integrations");
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.integrations.zenvia_voice.configured, false);
+  assert.equal(JSON.stringify(body).includes("test-credential"), false);
+});
+
+test("interface: painel de integração Zenvia usa campo protegido e ações explícitas", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="integrationAdminCard"/);
+  assert.match(html, /id="integrationZenviaToken" type="password"/);
+  assert.match(html, //api/admin/integrations/);
+  assert.match(html, /integrationZenviaSave/);
+  assert.match(html, /integrationZenviaTest/);
+});
