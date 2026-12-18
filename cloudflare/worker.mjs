@@ -226,6 +226,77 @@ async function monitoriaAlerts(request, env) {
   }
 }
 
+async function monitoriaCandidatesPeople(request, env) {
+  if (request.method !== "GET") return json(405, { ok: false, error: "Método não permitido" });
+  const bearer = /^Bearer ([A-Za-z0-9._-]{1,16000})$/.exec(request.headers.get("Authorization") || "");
+  if (!bearer) return json(401, { ok: false, error: "Autenticação obrigatória" });
+  let config;
+  try { config = publicConfig(env); } catch { return json(503, { ok: false, error: "Supabase indisponível" }); }
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!serviceKey) return json(503, { ok: false, error: "Serviço de monitoria não configurado" });
+  const serviceHeaders = serviceKey.startsWith("sb_secret_")
+    ? { apikey: serviceKey, Accept: "application/json" }
+    : { apikey: serviceKey, Authorization: "Bearer " + serviceKey, Accept: "application/json" };
+  const signal = AbortSignal.timeout(12000);
+  let stage = "auth";
+  try {
+    const auth = await fetch(config.url + "/auth/v1/user", {
+      headers: { apikey: config.key, Authorization: "Bearer " + bearer[1] },
+      signal, redirect: "error"
+    });
+    if (!auth.ok) return json(401, { ok: false, error: "Sessão inválida" });
+    const user = await auth.json();
+    if (!user?.id) return json(401, { ok: false, error: "Usuário inválido" });
+    stage = "audit_users";
+    const aclUrl = new URL(config.url + "/rest/v1/audit_users");
+    aclUrl.search = new URLSearchParams({ select: "role,is_active", user_id: "eq." + user.id, limit: "1" });
+    const acl = await fetch(aclUrl, { headers: serviceHeaders, signal, redirect: "error" });
+    if (!acl.ok) return json(503, { ok: false, error: "Falha ao validar permissão" });
+    const profiles = await acl.json();
+    if (!Array.isArray(profiles) || !profiles.some(row => row.is_active === true && String(row.role).toLowerCase() === "admin")) {
+      return json(403, { ok: false, error: "Acesso restrito à Qualidade autorizada" });
+    }
+
+    const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+    const names = new Set();
+    let partial = false;
+    for (let page = 0; page < 10; page++) {
+      stage = "audit_direct_appointments";
+      const url = new URL(config.url + "/rest/v1/audit_direct_appointments");
+      url.search = new URLSearchParams({
+        select: "collaborator_name",
+        sector: "eq.Suporte",
+        appointment_date: "gte." + since,
+        order: "collaborator_name.asc",
+        limit: "1000",
+        offset: String(page * 1000)
+      });
+      const response = await fetch(url, { headers: serviceHeaders, signal, redirect: "error" });
+      if (!response.ok) return json(503, { ok: false, error: "Cadastro de colaboradores indisponível" });
+      const rows = await response.json();
+      if (!Array.isArray(rows)) return json(502, { ok: false, error: "Resposta inválida do cadastro de colaboradores" });
+      for (const row of rows) {
+        const name = String(row?.collaborator_name || "").trim().slice(0, 160);
+        if (name) names.add(name);
+      }
+      if (rows.length < 1000) break;
+      if (page === 9) partial = true;
+    }
+    return json(200, {
+      ok: true,
+      people: [...names].sort((a, b) => a.localeCompare(b, "pt-BR")).map(name => ({ name })),
+      partial,
+      source: "support_recent_appointments"
+    });
+  } catch (error) {
+    console.warn("[monitoria-candidates-people]", JSON.stringify({
+      stage,
+      failure: error?.name === "AbortError" || error?.name === "TimeoutError" ? "timeout" : "upstream"
+    }));
+    return json(503, { ok: false, error: "Não foi possível carregar os colaboradores do Suporte" });
+  }
+}
+
 async function ticketManagerSync(request, env) {
   const url = new URL(request.url);
   const action = url.searchParams.get('action') || '';
@@ -945,8 +1016,14 @@ async function emailDeliveryControlProxy(request, env) {
 async function routeApi(request, env, pathname) {
   if (pathname === "/api/ticket-manager") {
     const url = new URL(request.url);
+    if (url.searchParams.get("monitoria") === "candidates" && url.searchParams.get("mode") === "people") {
+      return monitoriaCandidatesPeople(request, env);
+    }
     if (url.searchParams.get("monitoria") === "reviews" && url.searchParams.get("kind") === "alerts") {
       return monitoriaAlerts(request, env);
+    }
+    if (url.searchParams.get("monitoria") === "zenvia") {
+      return json(503, { ok: false, error: "Integração Zenvia ainda não foi conectada ao runtime Cloudflare." });
     }
     return ticketManagerSync(request, env);
   }
