@@ -15,7 +15,7 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.pathname==='/auth/v1/user')return reply({id:'test'});
   if(u.pathname.endsWith('/audit_users'))return reply([{role:'admin',is_active:true}]);
   if(u.pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')){const b=JSON.parse(options.body);rpcCalls.push(b);const candidate=owner===b.p_name&&!reviewed?{ticketId:'123',date:'2026-12-01',interactions:2}:null;return reply({valid:true,candidateCount:reviewed?0:1,eligibleCount:candidate?1:0,sample:candidate,list:b.p_list&&candidate?[candidate]:[]},!historyFails);}
-  if(u.pathname.endsWith('/audit_direct_appointments'))return reply([{collaborator_name:'Ana',ticket_id:'123',appointment_date:'2026-12-01'}]);
+  if(u.pathname.endsWith('/audit_direct_appointments'))return reply(people??[{collaborator_name:ramalName,email:'ana@example.com',ticket_id:'123',appointment_date:'2026-12-01'}]);
   if(u.pathname.endsWith('/audit_reporting_excluded_ticket_ids'))return reply([]);
   if(u.pathname.endsWith('/audit_direct_tickets'))return reply([{ticket_id:'123',payload:{actions:[{description:'a'},{description:'b'}]}}]);
   if(u.pathname.endsWith('/audit_support_chat_times'))return reply([{ticket_id:'123',owner_name:owner}]);
