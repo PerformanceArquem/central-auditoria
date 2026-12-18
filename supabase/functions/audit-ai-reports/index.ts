@@ -51,6 +51,22 @@ async function ticketMap(ids:string[],base:string,key:string){
  }
  return result;
 }
+async function excludedTicketSet(ids:string[],base:string,key:string){
+ const result=new Set<string>();
+ const cleanIds=ids.filter(x=>/^\d{1,20}$/.test(x));
+ const chunks:string[][]=[];
+ for(let i=0;i<cleanIds.length;i+=120)chunks.push(cleanIds.slice(i,i+120));
+ for(let i=0;i<chunks.length;i+=4){
+  const pages=await Promise.all(chunks.slice(i,i+4).map(async part=>{
+   const items=part.map(v=>'"'+v+'"').join(',');
+   return rest('audit_reporting_excluded_ticket_ids?select=ticket_id&ticket_id=in.('+encodeURIComponent(items)+')',key,base);
+  }));
+  for(const page of pages)for(const row of page||[])result.add(String(row.ticket_id));
+ }
+ return result;
+}
+const isDeletedTicket=(value:unknown)=>value===true||fold(value)==='true';
+
 const rank=(rows:any[],field:string)=>[...rows.reduce((m:Map<string,{name:string,minutes:number,entries:number,tickets:Set<string>}>,r:any)=>{
  const v=clean(r[field]||'Não informado',95)||'Não informado';const o=m.get(v)||{name:v,minutes:0,entries:0,tickets:new Set<string>()};
  o.minutes+=r.duration_minutes;o.entries++;o.tickets.add(r.ticket_id);m.set(v,o);return m;
@@ -61,15 +77,20 @@ async function report(input:any,base:string,key:string){
  const filters={sector:clean(input.sector,80),collaborator:clean(input.collaborator,80),client:clean(input.client,80)};
  const appointments=await pageAppointments(from,to,base,key);
  const ticketIds=[...new Set(appointments.map(x=>String(x.ticket_id||'')).filter(Boolean))];
- const tickets=await ticketMap(ticketIds,base,key);
+ const [tickets,excluded]=await Promise.all([ticketMap(ticketIds,base,key),excludedTicketSet(ticketIds,base,key)]);
  const holidays=await rest('audit_email_holidays?select=holiday_date&holiday_date=gte.'+from+'&holiday_date=lte.'+to+'&affects_delivery=eq.true',key,base);
  const holidaySet=new Set((holidays||[]).map((x:any)=>x.holiday_date));
- const rows=appointments.map(a=>({...a,ticket_id:String(a.ticket_id||''),client:clientName(tickets.get(String(a.ticket_id))),duration_minutes:Math.max(0,Number(a.duration_minutes)||0)}))
+ const eligibleAppointments=appointments.filter(a=>{
+  const id=String(a.ticket_id||'');
+  return !id||(!excluded.has(id)&&!isDeletedTicket(tickets.get(id)?.isDeleted));
+ });
+ const excludedAppointments=appointments.length-eligibleAppointments.length;
+ const rows=eligibleAppointments.map(a=>({...a,ticket_id:String(a.ticket_id||''),client:clientName(tickets.get(String(a.ticket_id))),duration_minutes:Math.max(0,Number(a.duration_minutes)||0)}))
   .filter(x=>x.duration_minutes>0&&(!filters.sector||fold(x.sector).includes(fold(filters.sector)))&&(!filters.collaborator||fold(x.collaborator_name).includes(fold(filters.collaborator)))&&(!filters.client||fold(x.client).includes(fold(filters.client))));
  const working=(d:string)=>{const w=new Date(d+'T12:00:00Z').getUTCDay();return w!==0&&w!==6&&!holidaySet.has(d)};
  const outside=rows.filter(x=>!working(x.appointment_date));
  const sum=(a:any[])=>a.reduce((n,x)=>n+x.duration_minutes,0);
- const summary={metric:'Horas Apontadas (workTime do Movidesk)',periodFrom:from,periodTo:to,filters,records:rows.length,tickets:new Set(rows.map(x=>x.ticket_id)).size,totalHours:Number((sum(rows)/60).toFixed(2)),hoursOutsideBusinessDays:Number((sum(outside)/60).toFixed(2)),entriesOutsideBusinessDays:outside.length,holidayDates:[...holidaySet].sort(),source:'audit_direct_appointments + audit_direct_tickets',coverage:appointments.length,generatedAt:new Date().toISOString()};
+ const summary={metric:'Horas Apontadas (workTime do Movidesk)',periodFrom:from,periodTo:to,filters,records:rows.length,tickets:new Set(rows.map(x=>x.ticket_id)).size,totalHours:Number((sum(rows)/60).toFixed(2)),hoursOutsideBusinessDays:Number((sum(outside)/60).toFixed(2)),entriesOutsideBusinessDays:outside.length,holidayDates:[...holidaySet].sort(),source:'audit_direct_appointments + audit_direct_tickets + audit_reporting_excluded_ticket_ids',coverage:rows.length,excludedAppointments,generatedAt:new Date().toISOString()};
  const bySector=rank(rows,'sector'),byCollaborator=rank(rows,'collaborator_name'),byClient=rank(rows,'client'),byActivity=rank(rows,'activity');
  return {summary,bySector,byCollaborator,byClient,byActivity};
 }
