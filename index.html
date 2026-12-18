@@ -1858,7 +1858,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                     <h3>Dados compartilhados</h3>
                     <p id="cloudMsg" role="status" style="margin:0">Conectando automaticamente ao banco de dados...</p>
                 </div>
-                <section class="card" id="integrationAdminCard" aria-labelledby="integrationAdminTitle" style="border:1px solid #b8c9e8;background:#fbfcff">
+                <section class="card" id="integrationAdminCard" hidden aria-labelledby="integrationAdminTitle" style="border:1px solid #b8c9e8;background:#fbfcff">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
                     <div>
                       <h2 id="integrationAdminTitle" style="margin:0 0 4px">Configurações administrativas e integrações</h2>
@@ -5480,7 +5480,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
       ...(action==='status'?{}:{body:JSON.stringify(payload)})
     });
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||!data.ok)throw Error(data.error||'Não foi possível concluir a operação.');
+    if(!response.ok||!data.ok){const error=Error(data.error||'Não foi possível concluir a operação.');error.status=response.status;throw error;}
     return data;
   }
   function renderHistory(items){
@@ -5506,15 +5506,29 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
     setStatus('Consultando o status das integrações...');
     try{
       const data=await request('status');
+      root.hidden=false;
+      if(data.ready===false){
+        setStatus(data.message||'A estrutura segura ainda não está pronta.',true);
+        el('integrationMovideskStatus').textContent='Aguardando estrutura de armazenamento protegida.';
+        el('integrationZenviaStatus').textContent='Aguardando estrutura de armazenamento protegida.';
+        el('integrationSupabaseStatus').textContent='Projeto identificado; estrutura de configurações pendente.';
+        el('integrationSupabaseProject').textContent='Projeto: '+(data.supabase?.projectRef||'não identificado')+' · '+(data.supabase?.url||'URL indisponível');
+        for(const id of ['integrationMovideskSave','integrationMovideskTest','integrationZenviaSave','integrationZenviaTest'])el(id).disabled=true;
+        el('integrationSupabaseTest').disabled=false;
+        renderHistory([]);
+        return;
+      }
+      for(const id of ['integrationMovideskSave','integrationMovideskTest','integrationZenviaSave','integrationZenviaTest','integrationSupabaseTest'])el(id).disabled=false;
       const m=data.integrations?.movidesk||{},z=data.integrations?.zenvia_voice||{};
       el('integrationMovideskStatus').textContent=m.configured?'Credencial cadastrada · '+(m.lastTestAt?(m.lastTestOk?'Último teste aprovado':'Último teste com falha'):'Ainda não testada'):'Credencial não cadastrada.';
       el('integrationZenviaStatus').textContent=z.configured?'Credencial cadastrada · '+(z.lastTestAt?(z.lastTestOk?'Último teste aprovado':'Último teste com falha'):'Ainda não testada'):'Credencial não cadastrada.';
-      if(m.portalUrl)el('integrationMovideskPortal').value=m.portalUrl;
+      if(m.portalUrl){el('integrationMovideskPortal').value=m.portalUrl;if(el('domain')){el('domain').value=m.portalUrl;localStorage.setItem('md_domain',m.portalUrl);}}
       el('integrationSupabaseStatus').textContent=data.supabase?.connected?'Conexão do backend disponível.':'Conexão não confirmada.';
       el('integrationSupabaseProject').textContent='Projeto: '+(data.supabase?.projectRef||'não identificado')+' · '+(data.supabase?.url||'URL indisponível')+' · Chave pública: '+(data.supabase?.publishableConfigured?'configurada':'não identificada');
       renderHistory(data.history);
       setStatus('Status atualizado. Nenhuma credencial foi exibida.');
     }catch(error){
+      if(error.status===401||error.status===403)root.hidden=true;
       renderHistory([]);
       setStatus(error.message||'Falha ao carregar configurações.',true);
     }finally{button.disabled=false;}
