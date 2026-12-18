@@ -1257,13 +1257,10 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
  <div class="card">
   <h3>Monitor de envios e integridade da sincronização</h3>
   <p class="subtle">Consulta administrativa. Exibe mensagens confirmadas pelo provedor, falhas e tentativas pendentes, sem realizar novos envios.</p>
-  <div class="row noprint" style="align-items:center"><button type="button" class="s" id="imDispatchRefresh">↻ Consultar envios</button> <button type="button" class="s" id="imAttachmentsCheck">Verificar PDF e Excel (sem envio)</button></div>
+  <div class="row noprint" style="align-items:center"><button type="button" class="s" id="imDispatchRefresh">↻ Consultar envios</button> </div>
   <p id="imDispatchStatus" class="subtle" role="status">Clique para verificar o histórico recente de disparos.</p>
-  <p id="imAttachmentsStatus" class="subtle" role="status">Anexos PDF/XLSX: aguardando validação da integração Gmail.</p>
-  <p class="subtle" style="margin:7px 0 14px">
-   Para ativar os anexos: <a href="https://github.com/PerformanceArquem/central-auditoria/blob/main/apps-script/arquem-relatorios-anexos.gs" target="_blank" rel="noopener noreferrer">abrir extensão do Apps Script</a>,
-   executar <code>arquemTesteAnexosSemEnvio</code>, cadastrar o modelo Google Docs timbrado e validar o retorno antes de habilitar o envio.
-  </p>
+  <p id="imAttachmentsStatus" class="subtle" role="status">Relatórios entregues somente no corpo do e-mail; sem anexos.</p>
+  
   <div id="imDispatchKpis" class="kpis"></div>
   <div class="tw" style="margin-top:10px"><table id="imDispatchTable">
    <thead><tr><th>Destinatário</th><th>Período</th><th>Tipo</th><th>Status</th><th>Enviado em</th><th>Ocorrência</th></tr></thead><tbody></tbody>
@@ -1776,14 +1773,6 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
         <table><thead><tr><th>Setor</th><th>Colaborador</th><th>Último apontamento importado</th><th>Apontamentos</th><th>Observação</th></tr></thead>
           <tbody id="emailCoverageRows"><tr><td colspan="5">Consultando Supabase...</td></tr></tbody></table>
       </div>
-    </div>
-    <div class="card noprint" id="emailAttachmentReadinessCard" style="margin-top:16px;border-left:4px solid #218c89;background:#f7fbfa">
-      <div class="row" style="align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <div><h3 style="margin:0 0 5px">PDF e Excel · validação dos anexos</h3>
-          <p class="subtle" style="margin:0">Consulta segura ao gerador oficial para verificar se o modelo timbrado e os formatos PDF/XLSX foram homologados. Não gera anexos nem envia e-mails.</p></div>
-        <button type="button" class="s" id="emailAttachmentCheckButton" onclick="emailAttachmentCheck()">Verificar disponibilidade</button>
-      </div>
-      <p id="emailAttachmentCheckStatus" class="coverage-note" role="status">Verificação ainda não executada nesta sessão.</p>
     </div>
     <div class="card" id="emailOfficialManualPanel" style="margin-top:16px;border-left:4px solid #2457d6;background:#f8faff">
       <h3>Enviar relatório manual de teste</h3>
@@ -3822,36 +3811,6 @@ function alarmEmailDraft(){
  $('alarmEmailMessage').value=templates[tone]||templates.cordial;
  alarmEmailInvalidate();
 }
-async function emailAttachmentCheck(){
- const status=$('emailAttachmentCheckStatus'),button=$('emailAttachmentCheckButton');
- if(!status||!button)return;
- button.disabled=true;
- status.textContent='Conferindo o serviço de anexos autenticado. Nenhum e-mail será enviado...';
- try{
-   const client=window.tmEmailAdminClient;
-   if(!client)throw Error('É necessário entrar com perfil de administrador.');
-   const {data,error}=await client.functions.invoke('audit-email-dispatch',{
-     body:{action:'attachment_health'}
-   });
-   if(error){
-     let detail=error.message||'Consulta indisponível';
-     try{const server=await error.context?.json?.();if(server?.error)detail=server.error}catch(_){}
-     throw Error(detail);
-   }
-   if(!data?.ok)throw Error(data?.error||'Resposta inválida do serviço de anexos.');
-   const formats=Array.isArray(data.formats)?data.formats.filter(x=>x==='pdf'||x==='xlsx'):[];
-   const ready=data.ready===true,enabled=data.enabled===true;
-   const keilaReady=data.keilaGeneratorReady===true;
-   const general=ready&&enabled?'PDF e Excel corporativos: gerador ativo.':ready?'PDF e Excel corporativos: homologados, mas o envio de anexos está desativado.':'PDF e Excel corporativos: pendentes — '+String(data.status||'revisar o serviço e o papel timbrado')+'.';
-   const specific=keilaReady?'Relatório Keila: versão com qualidade homologada.':'Relatório Keila: a homologação específica de qualidade ainda não foi confirmada pelo Web App.';
-   status.textContent=general+' '+specific+' Consulta sem envio de e-mails.'+(formats.length?' Formatos: '+formats.join(' e ')+'.':'');
-   status.style.color=keilaReady&&ready&&enabled?'#167052':'#936018';
- }catch(e){
-   status.textContent='Não foi possível validar os anexos: '+String(e?.message||e)+'. Nenhum e-mail foi enviado.';
-   status.style.color='#a23737';
- }finally{button.disabled=false}
-}
-
 const ccReasonMessage={
  ready:'Serviço Gmail confirmou suporte a cópias (CC).',
  missing_secret:'Integração indisponível: chave de autenticação do serviço Gmail não configurada no servidor.',
@@ -6803,18 +6762,6 @@ function exportExcel(){
  status('Planilha Excel exportada. Nenhum e-mail enviado.');
 }
 
-async function checkAttachments(){
- const button=el('imAttachmentsCheck'),status=el('imAttachmentsStatus');
- button.disabled=true;
- status.textContent='Verificando recursos do Gmail sem enviar mensagens...';
- try{
-   const result=await call({action:'attachment_health'});
-   status.textContent='Anexos PDF/XLSX: '+(result.ready?'gerador informado como pronto':'pendentes')+
-     '. '+result.status+' · Ativação automática: '+(result.enabled?'ligada':'desligada')+
-     '. Esta verificação não gera arquivos e não confirma a marca-d’água visual.';
- }catch(e){status.textContent='Não foi possível verificar anexos: '+e.message}
- finally{button.disabled=false}
-}
 async function monitorDispatch(){
  el('imDispatchRefresh').disabled=true;
  el('imDispatchStatus').textContent='Conferindo envios e sincronização...';
@@ -6834,7 +6781,7 @@ async function monitorDispatch(){
   table('imDispatchTable',recent.map(x=>'<tr><td>'+esc(x.recipient)+'</td><td>'+esc(x.from)+' a '+esc(x.to)+'</td>'+
    '<td>'+esc(x.kind)+'</td><td>'+esc(x.status)+(x.stalled?' · Revisar':'')+'</td><td>'+esc(openDate(x.sentAt))+'</td>'+
    '<td>'+esc(x.error||'—')+'</td></tr>'));
-  el('imAttachmentsStatus').textContent=(d.attachmentIntegration?.enabled?'Anexos PDF/XLSX: ':'Anexos PDF/XLSX pendentes: ')+(d.attachmentIntegration?.status||'Verificar Apps Script');
+  el('imAttachmentsStatus').textContent='Relatórios entregues somente no corpo do e-mail; sem anexos.';
   const incremental=d.sync?.incremental||{}, reconciliation=d.sync?.reconciliation||{};
    const syncLabel=(label,item)=>label+': '+(item.fresh?'atualizada':'ATENÇÃO')+
      ' ('+(item.ageMinutes==null?'sem confirmação':item.ageMinutes+' min desde a última conclusão')+')';
@@ -6884,7 +6831,7 @@ window.clientImpactInit=()=>{
   el('imScope').addEventListener('change',()=>el('imCustomWrap').style.display=el('imScope').value==='custom'?'':'none');
   el('imLoad').addEventListener('click',load);el('imExcel').addEventListener('click',exportExcel);
   el('imDispatchRefresh').addEventListener('click',monitorDispatch);
-   el('imAttachmentsCheck').addEventListener('click',checkAttachments);
+   
   el('imGoalRefresh').addEventListener('click',loadGoals);el('imGoalSave').addEventListener('click',saveGoal);
   el('imGoalFrom').value=today;el('imGoalFrom').min=today;
   el('imVipReload').addEventListener('click',vips);el('imVipSave').addEventListener('click',saveVip);
@@ -7262,11 +7209,10 @@ function showReconciliation(){
    const button=el('zvReportPreview');button.disabled=true;el('zvReportStatus').textContent='Preparando prévia sem envio...';
    try{
     const client=window.tmEmailAdminClient;if(!client)throw Error('Faça login novamente');
-    const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'voice_chat_preview',recipientId:'a4748115-e1d6-42dc-a8d1-706b8129219f',from:el('zvStart').value,to:el('zvEnd').value,createFiles:true}});
+    const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'voice_chat_preview',recipientId:'a4748115-e1d6-42dc-a8d1-706b8129219f',from:el('zvStart').value,to:el('zvEnd').value}});
     if(error||!data?.ok)throw Error(data?.error||error?.message||'Prévia indisponível');
     el('zvReportFrame').srcdoc=data.html;el('zvReportFrame').style.display='block';
     el('zvReportStatus').replaceChildren(document.createTextNode('Prévia com dados reais. Nenhum email enviado. '));
-    for(const file of data.files||[]){const link=document.createElement('a');link.href=file.url;link.textContent=file.name;link.target='_blank';link.rel='noopener';el('zvReportStatus').append(link,document.createTextNode(' · '));}
    }catch(e){el('zvReportStatus').textContent='Prévia indisponível: '+e.message;}
    finally{button.disabled=false;}
   });
