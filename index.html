@@ -1858,6 +1858,52 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                     <h3>Dados compartilhados</h3>
                     <p id="cloudMsg" role="status" style="margin:0">Conectando automaticamente ao banco de dados...</p>
                 </div>
+                <section class="card" id="integrationAdminCard" aria-labelledby="integrationAdminTitle" style="border:1px solid #b8c9e8;background:#fbfcff">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                    <div>
+                      <h2 id="integrationAdminTitle" style="margin:0 0 4px">Configurações administrativas e integrações</h2>
+                      <p class="subtle" style="margin:0">Área exclusiva da conta administradora. Credenciais protegidas pelo Supabase Vault e utilizadas somente no servidor.</p>
+                    </div>
+                    <button type="button" class="s" id="integrationReload">Atualizar status</button>
+                  </div>
+                  <p id="integrationAdminStatus" role="status" aria-live="polite" class="subtle" style="margin:12px 0">Carregando status das integrações...</p>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px">
+                    <div style="border:1px solid #dce5f0;border-radius:10px;padding:14px;background:#fff">
+                      <h3 style="margin:0 0 6px">Movidesk</h3>
+                      <p id="integrationMovideskStatus" class="subtle" style="margin:0 0 10px">Status não consultado.</p>
+                      <label for="integrationMovideskPortal">Endereço do portal</label>
+                      <input id="integrationMovideskPortal" type="url" inputmode="url" placeholder="https://empresa.movidesk.com" autocomplete="url" style="width:100%;margin:5px 0 10px">
+                      <label for="integrationMovideskToken">Token da API</label>
+                      <input id="integrationMovideskToken" type="password" autocomplete="new-password" placeholder="Cole o token para cadastrar ou substituir" style="width:100%;margin:5px 0 10px">
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="p" id="integrationMovideskSave">Salvar credencial</button>
+                        <button type="button" class="s" id="integrationMovideskTest">Testar conexão</button>
+                      </div>
+                    </div>
+                    <div style="border:1px solid #dce5f0;border-radius:10px;padding:14px;background:#fff">
+                      <h3 style="margin:0 0 6px">Zenvia Voice</h3>
+                      <p id="integrationZenviaStatus" class="subtle" style="margin:0 0 10px">Status não consultado.</p>
+                      <label for="integrationZenviaToken">Token de acesso</label>
+                      <input id="integrationZenviaToken" type="password" autocomplete="new-password" placeholder="Cole o token para cadastrar ou substituir" style="width:100%;margin:5px 0 10px">
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="p" id="integrationZenviaSave">Salvar credencial</button>
+                        <button type="button" class="s" id="integrationZenviaTest">Testar conexão</button>
+                      </div>
+                    </div>
+                    <div style="border:1px solid #dce5f0;border-radius:10px;padding:14px;background:#fff">
+                      <h3 style="margin:0 0 6px">Supabase</h3>
+                      <p id="integrationSupabaseStatus" class="subtle" style="margin:0 0 10px">Status não consultado.</p>
+                      <p id="integrationSupabaseProject" style="font-size:12px;overflow-wrap:anywhere;margin:0 0 12px">Projeto configurado no servidor.</p>
+                      <button type="button" class="s" id="integrationSupabaseTest">Testar leitura do banco</button>
+                      <p class="subtle" style="font-size:12px;margin:10px 0 0">URL e chave pública são verificadas. A chave administrativa nunca é exibida nem editada nesta tela.</p>
+                    </div>
+                  </div>
+                  <div style="margin-top:14px">
+                    <h3 style="margin:0 0 6px">Histórico de alterações e testes</h3>
+                    <div id="integrationHistory" class="subtle" role="region" aria-label="Histórico de integrações">Nenhum evento carregado.</div>
+                  </div>
+                  <p class="subtle" style="font-size:12px;margin:12px 0 0">Salvar uma credencial não inicia sincronização. Os testes fazem somente uma consulta de leitura; a sincronização continua sob comando separado.</p>
+                </section>
                 
 
 <div id="t-load">
@@ -5414,7 +5460,97 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
   sync(true); // não altera cron, envio ou rastreamento de e-mails
 })();
 
-        </script>
+        
+/* ---------- Configurações administrativas de integrações ---------- */
+(()=>{
+  const el=id=>document.getElementById(id);
+  const root=el('integrationAdminCard');
+  if(!root||root.dataset.bound==='1')return;
+  root.dataset.bound='1';
+  const status=el('integrationAdminStatus');
+  const setStatus=(message,isError=false)=>{status.textContent=message;status.style.color=isError?'#a12622':'';};
+  async function request(action,payload={}){
+    const session=await window.tmAuth.getSession();
+    if(!session?.access_token)throw Error('Sessão expirada. Entre novamente.');
+    const response=await fetch('/api/admin/integrations',{
+      method:action==='status'?'GET':'POST',
+      cache:'no-store',
+      credentials:'same-origin',
+      headers:{Authorization:'Bearer '+session.access_token,...(action==='status'?{}:{'Content-Type':'application/json'})},
+      ...(action==='status'?{}:{body:JSON.stringify(payload)})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw Error(data.error||'Não foi possível concluir a operação.');
+    return data;
+  }
+  function renderHistory(items){
+    const host=el('integrationHistory');
+    host.replaceChildren();
+    if(!Array.isArray(items)||!items.length){host.textContent='Nenhuma alteração ou teste registrado.';return;}
+    const list=document.createElement('div');
+    list.style.cssText='display:grid;gap:6px';
+    for(const item of items.slice(0,20)){
+      const line=document.createElement('div');
+      line.style.cssText='border-bottom:1px solid #e5eaf1;padding:6px 0';
+      const when=item.created_at?new Date(item.created_at).toLocaleString('pt-BR'):'Data não informada';
+      const service=item.integration_key==='zenvia_voice'?'Zenvia Voice':item.integration_key==='movidesk'?'Movidesk':'Supabase';
+      const action=item.action==='save'?'credencial salva':'teste de conexão';
+      const result=item.result==='success'?'concluído':'falhou';
+      line.textContent=when+' · '+service+' · '+action+' · '+result+' · '+(item.actor_email||'administrador');
+      list.appendChild(line);
+    }
+    host.appendChild(list);
+  }
+  async function load(){
+    const button=el('integrationReload');button.disabled=true;
+    setStatus('Consultando o status das integrações...');
+    try{
+      const data=await request('status');
+      const m=data.integrations?.movidesk||{},z=data.integrations?.zenvia_voice||{};
+      el('integrationMovideskStatus').textContent=m.configured?'Credencial cadastrada · '+(m.lastTestAt?(m.lastTestOk?'Último teste aprovado':'Último teste com falha'):'Ainda não testada'):'Credencial não cadastrada.';
+      el('integrationZenviaStatus').textContent=z.configured?'Credencial cadastrada · '+(z.lastTestAt?(z.lastTestOk?'Último teste aprovado':'Último teste com falha'):'Ainda não testada'):'Credencial não cadastrada.';
+      if(m.portalUrl)el('integrationMovideskPortal').value=m.portalUrl;
+      el('integrationSupabaseStatus').textContent=data.supabase?.connected?'Conexão do backend disponível.':'Conexão não confirmada.';
+      el('integrationSupabaseProject').textContent='Projeto: '+(data.supabase?.projectRef||'não identificado')+' · '+(data.supabase?.url||'URL indisponível')+' · Chave pública: '+(data.supabase?.publishableConfigured?'configurada':'não identificada');
+      renderHistory(data.history);
+      setStatus('Status atualizado. Nenhuma credencial foi exibida.');
+    }catch(error){
+      renderHistory([]);
+      setStatus(error.message||'Falha ao carregar configurações.',true);
+    }finally{button.disabled=false;}
+  }
+  async function save(integrationKey,tokenId,portalId,buttonId){
+    const button=el(buttonId),secret=el(tokenId).value;
+    if(!secret.trim()){setStatus('Informe o token antes de salvar.',true);return;}
+    button.disabled=true;setStatus('Salvando a credencial no armazenamento protegido...');
+    try{
+      const payload={action:'save',integrationKey,secret};
+      if(portalId)payload.portalUrl=el(portalId).value.trim();
+      const data=await request('save',payload);
+      el(tokenId).value='';
+      setStatus(data.message||'Credencial salva. O valor foi limpo do formulário.');
+      await load();
+    }catch(error){setStatus(error.message||'Falha ao salvar a credencial.',true);}
+    finally{button.disabled=false;}
+  }
+  async function test(integrationKey,buttonId){
+    const button=el(buttonId);button.disabled=true;setStatus('Executando uma consulta de leitura para testar a conexão...');
+    try{
+      const data=await request('test',{action:'test',integrationKey});
+      setStatus(data.message||'Conexão validada.');
+      await load();
+    }catch(error){setStatus(error.message||'Falha no teste de conexão.',true);await load();}
+    finally{button.disabled=false;}
+  }
+  el('integrationReload').addEventListener('click',load);
+  el('integrationMovideskSave').addEventListener('click',()=>save('movidesk','integrationMovideskToken','integrationMovideskPortal','integrationMovideskSave'));
+  el('integrationMovideskTest').addEventListener('click',()=>test('movidesk','integrationMovideskTest'));
+  el('integrationZenviaSave').addEventListener('click',()=>save('zenvia_voice','integrationZenviaToken',null,'integrationZenviaSave'));
+  el('integrationZenviaTest').addEventListener('click',()=>test('zenvia_voice','integrationZenviaTest'));
+  el('integrationSupabaseTest').addEventListener('click',()=>test('supabase','integrationSupabaseTest'));
+  load();
+})();
+</script>
         <script>
         (() => {
           const form = document.getElementById('tm-login');
