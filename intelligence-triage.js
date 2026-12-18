@@ -120,9 +120,7 @@
    emailSnapshot=preview.snapshotId;
    el('itEmailFrame').srcdoc=preview.html;
    el('itEmailFrame').hidden=false;
-   const size=n=>new Intl.NumberFormat('pt-BR').format(Math.ceil(n/1024))+' KB';
-   el('itEmailStatus').textContent=preview.subject+' · '+preview.rows+' chamado(s) · Para: '+preview.to+
-    ' · CC: '+(preview.cc.join(', ')||'—')+' · PDF: '+size(preview.pdfBytes)+' · Excel: '+size(preview.xlsxBytes);
+   el('itEmailStatus').textContent=preview.subject+' · '+preview.rows+' chamado(s) · Para: '+preview.to+' · CC: '+(preview.cc.join(', ')||'—')+' · Somente corpo do e-mail, sem anexos.';
   });
  }
  function sendEmail(){
@@ -191,9 +189,8 @@
    el('itEmailSend').addEventListener('click',sendEmail);
    initCopies();
    el('itEmailTo').addEventListener('change',()=>{renderCopies();invalidateEmail()});
-   el('itExportSelected').addEventListener('change',invalidateEmail);
-   el('itXlsx').addEventListener('click',excel);
-   el('itPdf').addEventListener('click',pdf);
+   el('itPreviewSelected').addEventListener('change',invalidateEmail);
+
    el('itSelectAll').addEventListener('click',()=>toggleVisible(true));
    el('itClearSelection').addEventListener('click',()=>{selectedIds.clear();paint()});
    el('itSelectVisible').addEventListener('change',e=>toggleVisible(e.target.checked));
