@@ -583,6 +583,7 @@ function arquemXlsx_(p, keep) {
     ['Indicador','Resultado'],
     (p.productionFlow?[
       ['Relatório',p.title],['Início',p.from],['Fim',p.to],
+      ['Fluxo','Quantidade'],
       ['Entradas',Number(p.productionFlow.entered)||0],
       ['Saídas',Number(p.productionFlow.exited)||0]
     ]:[['Relatório',p.title],['Início',p.from],['Fim',p.to],
@@ -601,6 +602,14 @@ function arquemXlsx_(p, keep) {
     aggregateTabs.forEach(([title,count])=>{
       arquemCreateSheet_(ss,title,['Indicador','Quantidade'],[[title,count]]);
     });
+    const chart=first.newChart().setChartType(Charts.ChartType.BAR)
+      .addRange(first.getRange(5,1,3,2))
+      .setNumHeaders(1)
+      .setPosition(9,4,0,0)
+      .setOption('title','Entradas x Saídas da Produção')
+      .setOption('legend',{position:'none'})
+      .build();
+    first.insertChart(chart);
   }
   if(!p.productionFlow){
   if(p.productionFlow && Array.isArray(p.productionWorkload)){
