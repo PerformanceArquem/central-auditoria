@@ -2,7 +2,7 @@ name: Instalar e testar gerador Keila sem email
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/pr58-timing-probe-adjustment-count]
     paths:
       - '.github/workflows/install-keila-appsscript.yml'
 permissions:
