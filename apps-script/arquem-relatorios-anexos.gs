@@ -471,13 +471,7 @@ function arquemPdf_(p, keep) {
     const warning=body.appendParagraph('ATENÇÃO: histórico do Movidesk em importação. Comparativos anuais são preliminares.');
     warning.editAsText().setForegroundColor('#a36618').setBold(true);
   }
-  if(p.productionFlow && Array.isArray(p.productionWorkload)){
-    arquemAddHeading_(body,'Equipe · horas e apontamentos');
-    const lines=[['Colaborador','Horas','Apontamentos']];
-    p.productionWorkload.slice(0,100).forEach(x=>lines.push([
-      String(x.name||''),arquemH_(x.hoursMinutes),String(x.appointments||0)]));
-    arquemEstilizarTabelaPdf_(body.appendTable(lines));
-  } else if(p.productionQuality){
+  if(p.productionQuality){
     arquemAddHeading_(body,'Qualidade dos colaboradores');
     const qs=p.productionQuality;
     const ratings=qs.reduce((sum,x)=>sum+Number(x.ratings||0),0);
@@ -532,9 +526,8 @@ function arquemPdf_(p, keep) {
       p.customers.slice(0,30).map(x=>[String(x.name||''),arquemH_(x.minutes),String(x.tickets||0)]))));
   }
   if ((p.tickets||[]).length){
-    arquemAddHeading_(body,p.productionFlow?'Chamados movimentados na Produção':'Chamados que exigem atenção');
+    arquemAddHeading_(body,'Chamados que exigem atenção');
     const ticketRows=p.tickets.slice(0,65);
-    if(p.productionFlow && p.tickets.length>65)body.appendParagraph('PDF: os primeiros 65 eventos aparecem abaixo. O Excel contém até 450 movimentações; os totais consolidados consideram todo o período.');
     const ticketTable=body.appendTable([['Chamado','Cliente','Responsável','Status','Tempo']].concat(
       ticketRows.map(x=>[
         '#'+String(x.id||''),String(x.client||''),String(x.owner||''),
@@ -569,9 +562,7 @@ function arquemPdf_(p, keep) {
     }
   }
   arquemAddHeading_(body,'Observações metodológicas');
-  body.appendParagraph(p.productionFlow?
-    'Contagens de chamados distintos por direção; um chamado pode entrar e sair no mesmo período. Finalizações não são transferências. Verifique a cobertura da sincronização.':
-    'Dados da Central de Auditoria/Movidesk sincronizados. Horas apontadas não são controle de ponto. A ausência de registros não comprova ausência de trabalho. Categorias de risco podem se sobrepor.');
+  body.appendParagraph('Dados da Central de Auditoria/Movidesk sincronizados. Horas apontadas não são controle de ponto. A ausência de registros não comprova ausência de trabalho. Categorias de risco podem se sobrepor.');
   doc.saveAndClose();
   return DriveApp.getFileById(file.getId()).getAs(MimeType.PDF);
 }
@@ -612,12 +603,6 @@ function arquemXlsx_(p, keep) {
     first.insertChart(chart);
   }
   if(!p.productionFlow){
-  if(p.productionFlow && Array.isArray(p.productionWorkload)){
-    const work=arquemCreateSheet_(ss,'Equipe Produção',
-      ['Colaborador','Horas apontadas','Apontamentos'],
-      p.productionWorkload.map(x=>[x.name,arquemExcelHora_(x.hoursMinutes),Number(x.appointments)||0]));
-    arquemFormatarHoras_(work,[2],p.productionWorkload.length);
-  }
   if(p.productionQuality){
     const qs=p.productionQuality;
     const quality=arquemCreateSheet_(ss,'Qualidade',
