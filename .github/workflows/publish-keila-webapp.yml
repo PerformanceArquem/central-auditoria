@@ -48,7 +48,7 @@ jobs:
           test -f "Código.js"
           test -f "arquem-relatorios-anexos.gs.js"
           grep -q 'function arquemHomologarKeilaSemEnvio' "arquem-relatorios-anexos.gs.js"
-          grep -q 'arquem-3-keila-quality' "arquem-relatorios-anexos.gs.js"
+          grep -q 'arquem-9-keila-summary-only' "arquem-relatorios-anexos.gs.js"
           test "$(grep -hF 'function doPost(' -- *.js | wc -l)" -eq 1
           DEPLOYMENT='AKfycbxneXcD3j5v3_UL7AnlweC6wo7pTfXzYxSMsDwHkvz9JtCpRbmRa3C9HC22JSjZ0Mus'
           "$CLI" deployments > "$RUNNER_TEMP/keila-deployments-before"

@@ -1,0 +1,7 @@
+/.git/
+/.wrangler/
+/.github/
+/node_modules/
+/tests/
+/supabase/
+/apps-script/

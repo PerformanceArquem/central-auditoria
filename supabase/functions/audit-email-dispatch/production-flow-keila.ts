@@ -19,43 +19,35 @@ const iso=(value:unknown)=>{
 const day=(v:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
 const fmt=(v:string)=>new Date(v).toLocaleString('pt-BR',{timeZone:TZ});
 const name=(v:unknown)=>String((v as Row)?.businessName||(v as Row)?.name||'Não identificado').slice(0,150);
-export type FlowMovement={id:string;subject:string;client:string;direction:'entry'|'exit';at:string;fromTeam:string;toTeam:string;responsible:string;actor:string;url:string};
+/**
+ * Calcula somente totais agregados de entradas e saídas para o relatório da Keila.
+ * IDs e históricos são usados transitoriamente para deduplicar chamados; nenhum
+ * identificador, assunto, cliente, colaborador ou detalhe de movimentação é exportado.
+ */
 export function buildKeilaProductionFlow(rows:Row[],from:string,to:string){
- const movements:FlowMovement[]=[];
+ const entryIds=new Set<string>();
+ const exitIds=new Set<string>();
  for(const r of rows){
   const id=String(r.ticket_id||'');
   if(!/^\d{1,12}$/.test(id))continue;
   const raw=(Array.isArray(r.ownerHistories)?r.ownerHistories:[]) as Row[];
-  const ordered=raw.map((h,i)=>({...h,ownerTeam:h.ownerTeam,owner:h.owner,changedBy:h.changedBy,at:iso(h.changedDate),order:i}))
+  const ordered: Array<Row & {at:string|null;order:number}>=raw.map((h,i)=>({...h,at:iso(h.changedDate),order:i}))
    .filter(h=>h.at).sort((a,b)=>String(a.at).localeCompare(String(b.at))||a.order-b.order);
   let previous:Row|null=null;
   for(const h of ordered){
-   const currentProduction=production(h.ownerTeam),previousProduction=production(previous?.ownerTeam);
+   const currentProduction=production(h.ownerTeam);
+   const previousProduction=production(previous?.ownerTeam);
    let direction:'entry'|'exit'|null=null;
    if(currentProduction&&!previousProduction)direction='entry';
    else if(previous&&previousProduction&&!currentProduction)direction='exit';
    if(direction&&day(String(h.at))>=from&&day(String(h.at))<=to){
-    const client=(Array.isArray(r.clients)?r.clients[0]:null) as Row|null;
-    const org=client?.organization as Row|null;
-    movements.push({
-     id,subject:String(r.subject||'Sem assunto').slice(0,240),
-     client:String(org?.businessName||client?.businessName||'Não informado').slice(0,120),
-     direction,at:String(h.at),
-     fromTeam:String(previous?.ownerTeam||'Abertura / origem não registrada').slice(0,100),
-     toTeam:String(h.ownerTeam||'Sem equipe').slice(0,100),
-     responsible:name(h.owner),actor:name(h.changedBy),
-     url:'https://arquem.movidesk.com/Ticket/Edit/'+id
-    });
+    if(direction==='entry')entryIds.add(id);
+    else exitIds.add(id);
    }
    previous=h;
   }
  }
- movements.sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
- const entries=movements.filter(m=>m.direction==='entry');
- const exits=movements.filter(m=>m.direction==='exit');
- const unique=(items:FlowMovement[])=>new Set(items.map(m=>m.id)).size;
- return {from,to,entered:unique(entries),exited:unique(exits),
-  entryMovements:entries.length,exitMovements:exits.length,movements};
+ return {from,to,entered:entryIds.size,exited:exitIds.size};
 }
 /**
  * Email da Keila: somente duas métricas de fluxo.
@@ -99,10 +91,7 @@ export function keilaProductionReport(
     schema:'arquem-mail-v1',
     title,from:data.from,to:data.to,partial:false,historicalIncomplete:false,
     metrics:{entered,exited},
-    productionFlow:{entered,exited,movements:data.movements.map(m=>({
-      id:m.id,direction:m.direction,at:m.at,subject:m.subject,client:m.client,
-      fromTeam:m.fromTeam,toTeam:m.toTeam,responsible:m.responsible,actor:m.actor
-    }))},
+    productionFlow:{entered,exited},
     collaborators:[],customers:[],activities:[],daily:[],tickets:[],forecastVariances:[]
   };
   return {title,text,html,packet,limited:false};

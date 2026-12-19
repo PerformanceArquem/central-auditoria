@@ -17,4 +17,4 @@ jobs:
       - name: Check script syntax
         run: node --check < apps-script/arquem-relatorios-anexos.gs
       - name: Check attachments activation policy with mocked services
-        run: node --test tests/appsscript-attachment-readiness.test.mjs
+        run: node --test tests/appsscript-attachment-readiness.test.mjs tests/appsscript-keila-dry-run.test.mjs
