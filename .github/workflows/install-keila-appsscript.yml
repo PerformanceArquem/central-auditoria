@@ -53,7 +53,7 @@ jobs:
           "$GITHUB_WORKSPACE/node_modules/.bin/clasp" push --force
           "$GITHUB_WORKSPACE/node_modules/.bin/clasp" pull
           sha256sum -c "$RUNNER_TEMP/keila-original-sha"
-          grep -q 'arquem-3-keila-quality' "arquem-relatorios-anexos.gs.js"
+          grep -q 'arquem-9-keila-summary-only' "arquem-relatorios-anexos.gs.js"
           grep -q 'function arquemTesteKeilaSemEnvio' "arquem-relatorios-anexos.gs.js"
           echo 'Código de anexos atualizado e outros arquivos preservados. Não houve envio de e-mail.' >> "$GITHUB_STEP_SUMMARY"
       - name: Confirmar instalação sem execução nem envio
