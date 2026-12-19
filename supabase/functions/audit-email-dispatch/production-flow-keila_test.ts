@@ -20,14 +20,14 @@ Deno.test('Keila: conta chamados distintos por direção e exporta somente totai
   ];
   const data=buildKeilaProductionFlow(rows,'2026-11-02','2026-11-08');
   check(data.entered===2,'Must count two distinct entries');
-  check(data.exited===1,'Must count one exit in the requested period');
+  check(data.exited===2,'A ticket that enters and exits in the period counts once in each direction');
   const report=keilaProductionReport(data,'weekly');
   const text=report.text.toLowerCase();
   const html=report.html.toLowerCase();
   const packet=JSON.stringify(report.packet).toLowerCase();
-  check(text.includes('entradas: 2')&&text.includes('saídas: 1'),'Email must include both counts');
+  check(text.includes('entradas: 2')&&text.includes('saídas: 2'),'Email must include both counts');
   check(html.includes('entradas')&&html.includes('saídas')&&html.includes('comparativo'),'Email must include comparison chart labels');
-  check(report.packet.productionFlow.entered===2 && report.packet.productionFlow.exited===1,'Packet counts must match');
+  check(report.packet.productionFlow.entered===2 && report.packet.productionFlow.exited===2,'Packet counts must match');
   check(Object.keys(report.packet.productionFlow).sort().join(',')==='entered,exited','Packet must contain aggregate fields only');
   for(const forbidden of ['5001','5002','5003','assunto','cliente reservado','movements','ticket_id','responsible','ownerhistories','productionworkload','productionquality','tickets":[{']){
     check(![text,html,packet].some(p=>p.includes(forbidden)),'Disallowed Keila content: '+forbidden);
