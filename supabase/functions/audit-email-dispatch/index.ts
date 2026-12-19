@@ -1463,7 +1463,7 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
    const checkFrom=task.kind==='monthly'&&shift(task.to,-6)>task.from?shift(task.to,-6):task.from;
    const coverage=await recentCoverage(checkFrom,task.to);
    if(!coverage.ready){results.push({recipient:'Keila',kind:task.kind,skipped:'Conciliação do período incompleta'});continue;}
-   rows ??= await list('audit_direct_tickets','?select=ticket_id,subject:payload->>subject,ownerHistories:payload->ownerHistories,clients:payload->clients');
+   rows ??= await list('audit_direct_tickets','?select=ticket_id,ownerHistories:payload->ownerHistories');
    await requireKeilaGeneratorReady();
    const data=buildKeilaProductionFlow(rows,task.from,task.to);
    const content=keilaProductionReport(data,task.kind);
