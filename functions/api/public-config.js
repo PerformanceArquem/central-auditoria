@@ -1,5 +1,5 @@
 export async function onRequestGet({ env }) {
-  const supabaseUrl = String(env.SUPABASE_URL || "").replace(/\\/+$/, "");
+  const supabaseUrl = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
   const supabaseAnonKey =
     env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "";
 
@@ -8,7 +8,15 @@ export async function onRequestGet({ env }) {
     "Cache-Control": "no-store",
   };
 
-  if (!/^https:\\/\\/[a-z0-9-]+\\.supabase\\.co$/.test(supabaseUrl) || !supabaseAnonKey) {
+  let validUrl = false;
+  try {
+    const parsed = new URL(supabaseUrl);
+    validUrl = parsed.protocol === "https:" &&
+      parsed.hostname.endsWith(".supabase.co") &&
+      parsed.pathname === "/";
+  } catch {}
+
+  if (!validUrl || !supabaseAnonKey) {
     return new Response(
       JSON.stringify({ error: "Configuração de autenticação indisponível no ambiente de homologação." }),
       { status: 503, headers },
