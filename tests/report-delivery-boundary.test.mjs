@@ -22,6 +22,13 @@ test('official report delivery sends only HTML and text, never PDF/XLSX payloads
     'Do not expect attachment counts from Apps Script');
 });
 
+
+test('backend exposes no attachment health or probe path',()=>{
+  assert.ok(!backend.includes("attachment_health"),'No obsolete attachment health action');
+  assert.ok(!backend.includes("attachment_probe"),'No obsolete cron attachment probe');
+  assert.ok(!backend.includes("attachmentIntegration"),'Dispatch health must not advertise attachment status');
+});
+
 test('Keila report remains isolated and scheduled dispatch remains idempotent',()=>{
   const start=backend.indexOf('async function dispatchKeilaProductionFlow(');
   const end=backend.indexOf('\ntype ReportTotals',start);
