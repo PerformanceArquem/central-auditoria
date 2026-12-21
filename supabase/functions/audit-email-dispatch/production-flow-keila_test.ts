@@ -13,7 +13,7 @@ Deno.test('Keila: somente rastreabilidade de entradas e saídas',()=>{
   for(const forbidden of ['horas','apontamentos','colaborador','qualidade','csat','avaliaç','média','notas','responsável','origem','destino','movimentaç','productionworkload','productionquality','tickets":[{']){
     check(![text,html,packet].some(p=>p.includes(forbidden)),'Disallowed Keila content: '+forbidden);
   }
-  check(Array.isArray(report.packet.tickets) && report.packet.tickets.length===0,'No tickets in Keila email attachment');
+  check(Array.isArray(report.packet.tickets) && report.packet.tickets.length===0,'No ticket-level details in Keila email');
 });
 
 Deno.test('Keila recipient identity uses canonical email and does not depend on stale database ID',()=>{
