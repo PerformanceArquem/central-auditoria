@@ -22,7 +22,7 @@ O backend não envia `reportData` ao Apps Script, não consulta capacidades de a
 
 ## Código legado
 
-`arquem-relatorios-anexos.gs` é mantido no repositório apenas como referência histórica. Ele contém funções específicas de PDF/XLSX e não faz parte do fluxo vigente. Não copiar para o projeto executor, não publicar e não usar como critério de CI ou homologação.
+`arquem-relatorios-anexos.gs` e `central-auditoria-emails-completo.gs` são mantidos no repositório apenas como referências históricas. Contêm implementação legada de PDF/XLSX e não fazem parte do fluxo vigente. Não copiar para o projeto executor, não publicar e não usar como critério de CI ou homologação. Os workflows antigos de instalação, publicação e teste real desses anexos foram removidos desta branch.
 
 ## Regras do relatório da Keila
 
