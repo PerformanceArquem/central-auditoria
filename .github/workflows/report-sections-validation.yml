@@ -31,9 +31,5 @@ jobs:
         run: deno test supabase/functions/audit-email-dispatch/report-sections_test.ts
       - name: Verify Keila contains no ratings or CSAT
         run: deno test supabase/functions/audit-email-dispatch/production-flow-keila_test.ts
-      - name: Check Apps Script JavaScript syntax
-        run: |
-          cp apps-script/arquem-relatorios-anexos.gs /tmp/arquem-relatorios-anexos.js
-          node --check /tmp/arquem-relatorios-anexos.js
-      - name: Verify Keila attachments do not leak details
-        run: node --test tests/keila-attachments-boundary.test.mjs
+      - name: Verify email-only report delivery and Keila data boundaries
+        run: node --test tests/report-delivery-boundary.test.mjs
