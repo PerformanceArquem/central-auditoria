@@ -1,37 +1,35 @@
-# Publicação controlada — anexos da Central de Auditoria
+# Apps Script — integração de e-mail sem anexos
 
-## Objetivo
-Atualizar o gerador de anexos **sem modificar a autenticação, segredos, URL pública e `doPost` principal**. A versão vigente fica mantida até os testes passarem.
+## Escopo vigente (21/12/2026)
 
-## Código-fonte
-- Arquivo auxiliar: `apps-script/arquem-relatorios-anexos.gs`
-- **Não** usar esse auxiliar para substituir integralmente o `doPost`; manter suas validações atuais.
-- A função de envio deve passar `reportData` para `arquemCreateReportAttachments_` e inserir os dois blobs no `GmailApp.sendEmail(...,{attachments:anexos})`.
-- O endpoint `action: 'capabilities'` só pode ser exposto depois da validação do segredo existente.
+Todos os relatórios da Central de Auditoria são entregues exclusivamente no corpo da mensagem, em HTML e texto. **Nenhum relatório deve gerar ou anexar PDF, XLSX ou Excel.**
 
-## Etapas na conta Google executora
-1. Abrir o **projeto original do Google Apps Script** que recebe os envios da Arquem.
-2. Fazer uma cópia de segurança do script atual e identificar a implantação Web App vigente.
-3. Substituir **somente o conteúdo do arquivo auxiliar** pelos comandos do `.gs` do repositório. Preservar `doPost`, `MAIL_SECRET`, URL, identidade de execução, permissões e integrações atuais.
-4. Conferir a propriedade `ARQUEM_PAPEL_TIMBRADO_DOC_ID` e o acesso do executor ao modelo Google Docs.
-5. Executar **sem envio** no editor, na ordem:
-   - `arquemValidarPublicacaoSemEnvio()`
-   - `arquemHomologarSecoesSemEnvio()`
-   - `arquemHomologarKeilaSemEnvio()` — deve retornar 2 anexos, sem incluir detalhes de movimentações nos arquivos
-   - `arquemHomologarCSATSemEnvio()` — deve retornar 2 anexos e classificar nota **8** como positiva.
-6. Conferir se `arquemCapacidadesAnexos_()` retorna `paperTemplateConfigured: true`, `keilaProductionReady: true` e `csatNotesReady: true`. A versão de Rastreabilidade exigida pelo backend é **arquem-9-keila-totals-only**.
-7. Implantar uma **nova versão da implantação existente** (e não uma URL separada), preservando o acesso já autorizado. Depois consultar a ação de leitura `attachment_probe` no backend; ela não envia mensagens.
-8. Testar geração e conteúdo dos PDF/XLSX com dados **fictícios** antes de autorizar disparo real. Validar: **Keila** com PDF contendo somente Entradas/Saídas e XLSX com aba **Resumo** e gráfico comparativo, sem IDs, nomes, clientes, responsáveis, movimentações detalhadas ou abas ocultas; **CSAT de Suporte** continua com notas 8–10 e abas próprias, somente para destinatários autorizados.
-9. Só depois, validar um envio de e-mail **expressamente autorizado**, com proteção por período e destinatário, sem reenvio automático de mensagens antigas.
+O Google Apps Script permanece como transporte existente para Gmail, recebendo:
+- destinatário já autorizado pelo backend;
+- assunto;
+- corpo em texto;
+- corpo HTML.
 
-## Regras operacionais
-- Envio matinal em **lotes de até 2 relatórios**, entre 08h45 e 08h59, segunda–sexta, exceto feriados cadastrados.
-- Relatórios diários tomam o último dia útil como referência. O trabalho de fins de semana/feriados deve continuar discriminado, sem criar jornada obrigatória.
-- CSAT positivo: notas 8, 9 e 10; negativas: 1–7. Carla e Kassio recebem CSAT do Suporte e o detalhamento de avaliações disponibilizado pela origem.
-- Rastreabilidade da Keila: exclusivamente **totais de entradas e saídas e gráfico comparativo**. Detalhes de movimentações permanecem na Central de Auditoria e **não podem integrar** e-mail, PDF ou Excel. Sem horas, apontamentos, responsáveis, clientes, chamados ou CSAT.
-- O parcial da equipe às 12h é uma rotina separada.
+O backend não envia `reportData` ao Apps Script, não consulta capacidades de anexos e não depende de propriedades, modelos ou funções de geração de arquivos.
+
+## Operação permitida
+
+- Preservar o `doPost`, autenticação, segredo, URL pública, identidade de execução e permissões atuais.
+- Não criar nova implantação nem alterar a implantação vigente para retirar ou habilitar recursos de anexos.
+- Não instalar o auxiliar legado `arquem-relatorios-anexos.gs`.
+- Não executar `arquemHomologarKeilaSemEnvio()`, `arquemHomologarCSATSemEnvio()` ou rotinas de geração de arquivos como requisito de homologação.
+- A validação do transporte de e-mail deve ocorrer separadamente, sem disparar mensagens reais sem autorização explícita.
+
+## Código legado
+
+`arquem-relatorios-anexos.gs` é mantido no repositório apenas como referência histórica. Ele contém funções específicas de PDF/XLSX e não faz parte do fluxo vigente. Não copiar para o projeto executor, não publicar e não usar como critério de CI ou homologação.
+
+## Regras do relatório da Keila
+
+A Keila recebe somente Rastreabilidade da Produção com totais agregados de entradas e saídas e gráfico comparativo no conteúdo do e-mail. Não incluir IDs, nomes, clientes, responsáveis, chamados, movimentações detalhadas, apontamentos ou CSAT.
 
 ## Restrições
-- **Não** publicar o novo backend nem o Web App declarando anexos homologados se a função de testes não tiver sido executada.
-- **Não** manipular flags de homologação manualmente.
-- **Não** gerar/enviar mensagens em duplicidade para verificar aparência.
+
+- Não enviar e-mails de teste sem autorização expressa.
+- Não alterar destinatários, segredos, URL, permissões ou implantação do Apps Script.
+- Não reativar geração de anexos por configuração, flag ou rotina agendada.
