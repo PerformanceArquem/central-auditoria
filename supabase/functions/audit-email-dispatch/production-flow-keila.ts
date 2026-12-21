@@ -63,7 +63,7 @@ export function buildKeilaProductionFlow(rows:Row[],from:string,to:string){
 /**
  * Email da Keila: somente duas métricas de fluxo.
  * A rastreabilidade completa permanece na fonte de dados do sistema,
- * nunca no e-mail ou nos anexos deste relatório.
+ * nunca no conteúdo do e-mail deste relatório.
  */
 export function keilaProductionReport(
   data:ReturnType<typeof buildKeilaProductionFlow>,
