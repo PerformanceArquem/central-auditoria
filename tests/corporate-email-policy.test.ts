@@ -10,7 +10,7 @@ Deno.test("nomes de infraestrutura nao aparecem em mensagens",()=>{
  expect(!/supabase|vercel|apps script|postgres/i.test(clean),"nome tecnicos visiveis");
  expect(clean.includes("plataforma interna"),"referencia institucional ausente");
 });
-Deno.test("pacote PDF e Excel tambem segue politica",()=>{
+Deno.test("pacote de dados do relatório segue a política corporativa",()=>{
  const packet={schema:"arquem-mail-v1",title:"Relatório Supabase",customers:[{
    name:"Cliente",note:"Dados no Vercel"}],tickets:[{
     id:"100769",url:"https://arquem.movidesk.com/Ticket/Edit/100769"
