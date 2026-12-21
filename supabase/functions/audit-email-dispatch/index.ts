@@ -943,54 +943,19 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   const cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
   const cleanReportData=reportData?corporatePacket(reportData):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
-  // Relatórios oficiais jamais podem sair sem os dois anexos exigidos. Testes de integração sem pacote permanecem separados.
-  if(cleanReportData && E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-    throw new Error('Envio bloqueado: PDF e Excel obrigatórios; habilite e valide os anexos no servidor.');
-  const withAttachments=!!cleanReportData;
+  // Relatórios são entregues no corpo HTML/texto; PDF e XLSX não fazem parte do produto.
   const endpoint=validUrl();
-  if(withAttachments) {
-    // Exigir gerador validado e modelo timbrado antes de tentar um envio com anexos.
-    const cap=await fetch(endpoint,{
-      method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-      signal:AbortSignal.timeout(12000)
-    });
-    if(!cap.ok)throw new Error('Verificação de anexos indisponível (HTTP '+cap.status+')');
-    const capabilities=await cap.json().catch(()=>null) as R|null;
-    if(capabilities?.sucesso!==true || !Array.isArray(capabilities.formats) ||
-       !capabilities.formats.includes('pdf') || !capabilities.formats.includes('xlsx') ||
-       capabilities.paperTemplateConfigured!==true)
-      throw new Error('PDF/XLSX ainda não validados no Apps Script com papel timbrado');
-    // Aplicar a regra também no ponto final de envio, independentemente
-    // de qual rotina criou o pacote de Rastreabilidade da Produção.
-    if(cleanReportData?.productionFlow && (
-       capabilities.attachmentsVersion!=='arquem-9-keila-totals-only' ||
-       capabilities.keilaProductionReady!==true))
-      throw new Error('Rastreabilidade bloqueada: o Apps Script não confirmou o gerador exclusivo e homologado da Keila');
-    const sections=cleanReportData?.reportSections as R|undefined;
-    if(cleanReportData?.timing&&capabilities.postCloseAdjustmentsSupported!==true)
-      throw new Error('Gerador ainda não homologado para observações de ajustes posteriores ao fechamento');
-    const customSections=sections && typeof sections==='object' &&
-      ['daily_detail','customers','activities'].some(k=>sections[k]===false);
-    // Do not send restricted data through a legacy attachment generator.
-    if(customSections && capabilities.sectionPermissionsSupported!==true)
-      throw new Error('Envio bloqueado: Apps Script instalado não confirma suporte às seções personalizadas. Atualize e homologue os anexos.');
-  }
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: E('GMAIL_MAIL_SECRET'), email, assunto: cleanSubject,
-      texto: cleanText, html: cleanHtml,
-      ...(withAttachments?{reportData:cleanReportData}:{}) }),
+      texto: cleanText, html: cleanHtml }),
     signal: AbortSignal.timeout(60000)
   });
   if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
   let result: R;
   try { result = await res.json(); } catch { throw new Error('Apps Script nao retornou JSON'); }
   if (result.sucesso !== true) throw new Error('Apps Script recusou mensagem: ' + safe(result.erro));
-  // Caso o provedor aceite a mensagem mas não retorne anexos, registrar a
-  // divergência para auditoria. Não tentar reenviar automaticamente.
-  if(withAttachments && Number(result.anexos)!==2)
-    throw new Error('Entrega de PDF/XLSX não confirmada pelo Apps Script. Verificar Gmail antes de qualquer reenvio.');
+  // O aceite do Apps Script confirma o processamento da mensagem, não a entrega na caixa postal.
 }
 async function isAdmin(req: Request) {
   const token = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') || '')?.[1];
@@ -1008,111 +973,8 @@ async function isAdmin(req: Request) {
 async function adminAction(payload: R) {
   const action = String(payload.action);
   if (action === 'attachment_health') {
-    // Consulta autenticada ao Apps Script, sem e-mail e sem anexos gerados.
-    // Não expor URL privada ou segredos no retorno administrativo.
-    const flag=E('REPORT_ATTACHMENTS_ENABLED')==='true';
-    if (!E('GMAIL_WEBAPP_URL') || !E('GMAIL_MAIL_SECRET'))
-      return json({ok:true,enabled:flag,ready:false,
-        status:'Integração Gmail incompleta no servidor; verificar configurações.'});
-    try {
-      const response=await fetch(validUrl(),{
-        method:'POST',redirect:'follow',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-        signal:AbortSignal.timeout(12000)
-      });
-      if(!response.ok)return json({ok:true,enabled:flag,ready:false,
-        status:'Apps Script indisponível para verificação (HTTP '+response.status+').'});
-      const capabilities=await response.json().catch(()=>null) as R|null;
-      const formats=Array.isArray(capabilities?.formats)?capabilities.formats:[];
-      const ready=capabilities?.sucesso===true &&
-        formats.includes('pdf') && formats.includes('xlsx') &&
-        capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-9-keila-totals-only'&&capabilities?.keilaProductionReady===true;
-      const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
-      return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
-        postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
-        sectionPermissionsSupported:capabilities?.sectionPermissionsSupported===true,
-        templateConfigured:capabilities?.paperTemplateConfigured===true,
-        formats:formats.filter(x=>x==='pdf'||x==='xlsx'),
-        status:ready?(flag?'PDF/XLSX habilitados; validar entrega real em teste autorizado.':
-          'Gerador e timbrado anunciados pelo Apps Script; falta autorizar a ativação.'):
-          'Apps Script não confirmou PDF, Excel e papel timbrado configurado.'});
-    }catch(ex){
-      return json({ok:true,enabled:flag,ready:false,
-        status:'Falha na verificação do Apps Script: '+safe(err(ex))});
-    }
-  }
-  if (action === 'dispatch_health') {
-    // Monitor administrativo de leitura: nenhuma reserva de envio ou disparo.
-    const [history, incremental, recentSync, logs, recipients] = await Promise.all([
-      state(),
-      db('audit_incremental_state?job_name=eq.movidesk_incremental&select=last_success_at,last_error,window_end&limit=1'),
-      db('audit_recent_reconcile_state?job_name=eq.movidesk_recent_reconcile&select=completed,last_success_at,last_error,period_start,period_end,next_offset&limit=1'),
-      db('audit_email_sector_dispatches?select=recipient_id,report_kind,period_from,period_to,status,created_at,sent_at,error_message&order=created_at.desc&limit=100'),
-      db('audit_email_recipients?select=id,name&limit=200')
-    ]);
-    const now = Date.now();
-    const ageMinutes = (value: unknown): number | null => {
-      const parsed = Date.parse(String(value || ''));
-      return Number.isFinite(parsed) ? Math.max(0, Math.round((now - parsed) / 60000)) : null;
-    };
-    const names = new Map<string,string>((recipients as R[]).map(x => [String(x.id), safe(x.name)]));
-    const records = (logs as R[]).map(x => {
-      const elapsed = ageMinutes(x.created_at);
-      return {
-        recipient: names.get(String(x.recipient_id)) || 'Destinatário não identificado',
-        from: String(x.period_from || ''),
-        to: String(x.period_to || ''),
-        kind: String(x.report_kind || ''),
-        status: String(x.status || ''),
-        sentAt: x.sent_at || null,
-        stalled: x.status === 'processing' && elapsed !== null && elapsed > 30,
-        error: safe(x.error_message || '')
-      };
-    });
-    const incr = (incremental as R[])[0] || {};
-    const rec = (recentSync as R[])[0] || {};
-    const incrementalAge = ageMinutes(incr.last_success_at);
-    const recentAge = ageMinutes(rec.last_success_at);
-    return json({
-      ok: true, release: RELEASE_ID, checkedAt: new Date(now).toISOString(),
-      summary: {
-        sent: records.filter(x => x.status === 'sent').length,
-        failed: records.filter(x => x.status === 'failed').length,
-        processing: records.filter(x => x.status === 'processing').length,
-        staleProcessing: records.filter(x => x.stalled).length
-      },
-      recent: records,
-      historical: {
-        completed: history.completed === true,
-        nextOffset: history.next_offset,
-        updatedAt: history.updated_at,
-        error: safe(history.last_error || '')
-      },
-      sync: {
-        incremental: {
-          lastSuccess: incr.last_success_at || null,
-          ageMinutes: incrementalAge,
-          fresh: incrementalAge !== null && incrementalAge <= 30 && !incr.last_error,
-          error: safe(incr.last_error || '')
-        },
-        reconciliation: {
-          completed: rec.completed === true,
-          lastSuccess: rec.last_success_at || null,
-          ageMinutes: recentAge,
-          fresh: rec.completed === true && recentAge !== null && recentAge <= 720 && !rec.last_error,
-          periodFrom: rec.period_start || null,
-          periodTo: rec.period_end || null,
-          error: safe(rec.last_error || '')
-        }
-      },
-      attachmentIntegration: {
-        enabled: false,
-        status: 'Confirmação automática de anexos ainda não implementada; verificar teste no Apps Script.'
-      },
-      note: 'Envio aceito pelo provedor não comprova entrega na caixa postal. Monitor somente leitura.'
-    });
+    return json({ok:true,enabled:false,ready:true,formats:[],
+      status:'PDF e XLSX não fazem parte dos relatórios Arquem; entrega somente em HTML/texto.'});
   }
   if (action === 'directory') {
     // Consulta administrativa. A ultima data importada nao prova atividade nem ausencia de trabalho.
@@ -1399,7 +1261,7 @@ function scheduledReports(today:string, hol:Set<string>, recipients:R[]):Schedul
 }
 
 // Relatório separado de rastreabilidade: não interfere nas inscrições existentes da Keila.
-// Requer habilitação explícita depois da validação dos anexos e da cobertura histórica.
+// A entrega é somente HTML/texto; não depende de anexos ou capacidades do Apps Script.
 function keilaFlowPeriods(today:string,hol:Set<string>) {
  const dow=weekday(today);
  const business=![0,6].includes(dow)&&!hol.has(today);
@@ -1424,33 +1286,12 @@ const isKeilaRecipient=(r:R)=>isKeilaProductionFlowRecipient(r);
 const recipientQuality=async(r:R,from:string,to:string,getQuality:ReturnType<typeof supportRatingCache>)=>
  isKeilaRecipient(r)?{text:'',html:'',metric:null}:getQuality(r,from,to);
 
-// O envio exclusivo de Keila exige gerador de fluxo de Produção validado;
-// nunca depende de indicadores de satisfação ou avaliação de qualidade.
-async function requireKeilaGeneratorReady() {
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')
-  throw new Error('Envio Keila bloqueado: PDF e Excel não habilitados');
- const endpoint=validUrl();
- const res=await fetch(endpoint,{
-  method:'POST',redirect:'follow',
-  headers:{'Content-Type':'text/plain;charset=utf-8'},
-  body:JSON.stringify({token:E('GMAIL_MAIL_SECRET'),action:'capabilities'}),
-  signal:AbortSignal.timeout(12000)
- });
- if(!res.ok)throw new Error('Gerador da Keila indisponível');
- const capability=await res.json().catch(()=>null) as R|null;
- const formats=Array.isArray(capability?.formats)?capability.formats:[];
- if(capability?.sucesso!==true || capability?.paperTemplateConfigured!==true ||
-    capability?.attachmentsVersion!=='arquem-9-keila-totals-only' ||
-     capability?.keilaProductionReady!==true ||
-    !formats.includes('pdf') || !formats.includes('xlsx'))
-  throw new Error('Envio Keila bloqueado: gerador PDF/Excel de Produção ainda não homologado');
-}
-
+// O relatório exclusivo da Keila não depende de gerador de anexos.
 async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipients:R[]) {
  if(E('PRODUCTION_FLOW_KEILA_ENABLED')!=='true')return [];
  const matches=recipients.filter(r=>recipientAllows(r,'production_flow')&&isKeilaProductionFlowRecipient(r));
  if(matches.length!==1)throw new Error('Relatório de Produção: cadastro exclusivo de Keila não validado');
- if(E('REPORT_ATTACHMENTS_ENABLED')!=='true')throw new Error('Relatório de Produção exige PDF e Excel habilitados');
+
  const rec=matches[0];
  const tasks=keilaFlowPeriods(today,hol);
  if(!tasks.length)return [];
@@ -1469,7 +1310,7 @@ async function dispatchKeilaProductionFlow(today:string,hol:Set<string>,recipien
    const coverage=await recentCoverage(checkFrom,task.to);
    if(!coverage.ready){results.push({recipient:'Keila',kind:task.kind,skipped:'Conciliação do período incompleta'});continue;}
    rows ??= await list('audit_direct_tickets','?select=ticket_id,subject:payload->>subject,ownerHistories:payload->ownerHistories,clients:payload->clients');
-   await requireKeilaGeneratorReady();
+
    const data=buildKeilaProductionFlow(rows,task.from,task.to);
    const content=keilaProductionReport(data,task.kind);
    const inserted=await db('audit_email_sector_dispatches?on_conflict=dispatch_key',{
