@@ -972,10 +972,6 @@ async function isAdmin(req: Request) {
 }
 async function adminAction(payload: R) {
   const action = String(payload.action);
-  if (action === 'attachment_health') {
-    return json({ok:true,enabled:false,ready:true,formats:[],
-      status:'PDF e XLSX não fazem parte dos relatórios Arquem; entrega somente em HTML/texto.'});
-  }
   if (action === 'dispatch_health') {
     // Monitor administrativo de leitura: nenhuma reserva de envio ou disparo.
     const [history, incremental, recentSync, logs, recipients] = await Promise.all([
@@ -1039,12 +1035,6 @@ async function adminAction(payload: R) {
           periodTo: rec.period_end || null,
           error: safe(rec.last_error || '')
         }
-      },
-      attachmentIntegration: {
-        enabled: false,
-        ready: true,
-        formats: [],
-        status: 'PDF e XLSX não fazem parte dos relatórios; conteúdo entregue em HTML/texto.'
       },
       note: 'Envio aceito pelo provedor não comprova entrega na caixa postal. Monitor somente leitura.'
     });
@@ -2140,7 +2130,7 @@ async function handleRequest(req: Request): Promise<Response> {
   try { payload = await req.json(); } catch { return json({ error: 'JSON invalido' }, 400); }
   try {
     const action = String(payload.action || '');
-    if (action === 'ticket_charge_capabilities' || action === 'ticket_charge_ai_draft' || action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_send' || action === 'dashboard_report' || action === 'director_preview' || action === 'status' || action === 'test' || action === 'directory' || action === 'manual_official' || action === 'preview_audit' || action === 'dispatch_health' || action === 'attachment_health' || action === 'support_quality_metrics') {
+    if (action === 'ticket_charge_capabilities' || action === 'ticket_charge_ai_draft' || action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_send' || action === 'dashboard_report' || action === 'director_preview' || action === 'status' || action === 'test' || action === 'directory' || action === 'manual_official' || action === 'preview_audit' || action === 'dispatch_health' || action === 'support_quality_metrics') {
       if (!await isAdmin(req)) return json({ error: 'Acesso reservado ao administrador autenticado' }, 403);
       return action === 'ticket_charge_capabilities' ? json({ok:true,aiAvailable:E('GEMINI_AI_DRAFT_ENABLED')==='true'&&!!E('GEMINI_API_KEY'),guidanceAvailable:true})
         : action === 'ticket_charge_ai_draft' ? await ticketChargeAiDraft(payload)
@@ -2152,7 +2142,7 @@ async function handleRequest(req: Request): Promise<Response> {
         : action === 'support_quality_metrics' ? await supportQualityMetrics(payload)
         : await adminAction(payload);
     }
-    if (action !== 'dispatch' && action !== 'dispatch_noon_partial' && action !== 'dispatch_weekly_preliminary' && action !== 'prepare' && action !== 'attachment_probe' && action !== 'timing_probe') return json({ error: 'Acao desconhecida' }, 400);
+    if (action !== 'dispatch' && action !== 'dispatch_noon_partial' && action !== 'dispatch_weekly_preliminary' && action !== 'prepare' && action !== 'timing_probe') return json({ error: 'Acao desconhecida' }, 400);
     const expected = E('REPORT_CRON_SECRET');
     if (!expected || req.headers.get('x-report-secret') !== expected) return json({ error: 'Cron nao autorizado' }, 401);
     if(action==='timing_probe'){
@@ -2163,7 +2153,7 @@ async function handleRequest(req: Request): Promise<Response> {
       const timing=await reportTiming({recipientId:id,reportKind:'daily',from:shift(dateBR(),-1),to:shift(dateBR(),-1),reportSections:reportSectionFlags(rec)},db,list);
       return json({ok:true,sent:false,recipientId:id,status:timing?.status,adjustmentCount:Array.isArray(timing?.adjustments)?timing.adjustments.length:0,noticePresent:!!timing?.notice,presentation:{version:'arquem-visual-v1',subject:reportSubject(rec,'daily',shift(dateBR(),-1),shift(dateBR(),-1)),heading:reportIdentity(rec).title,hierarchy:reportIdentity(rec).hierarchy,csatAllowed:canReceiveCsat(rec)}});
     }
-    return action === 'dispatch_noon_partial' ? await dispatchNoonPartial() : action === 'attachment_probe' ? await adminAction({action:'attachment_health'}) : action === 'prepare' ? await prepareReports() : action === 'dispatch_weekly_preliminary' ? await dispatchWeeklyPreliminary() : await dispatch(payload);
+    return action === 'dispatch_noon_partial' ? await dispatchNoonPartial() : action === 'prepare' ? await prepareReports() : action === 'dispatch_weekly_preliminary' ? await dispatchWeeklyPreliminary() : await dispatch(payload);
   } catch (ex) { console.error('audit-email-dispatch:', err(ex)); return json({ ok: false, error: err(ex), release: RELEASE_ID }, 500); }
 }
 
@@ -2172,7 +2162,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return withCors(req, new Response(null, { status: 204 }));
   const auditPayload=await req.clone().json().catch(()=>({}));
   const response=await handleRequest(req);
-  if(['dispatch','prepare','attachment_probe','timing_probe'].includes(String(auditPayload.action))){
+  if(['dispatch','prepare','timing_probe'].includes(String(auditPayload.action))){
     const summary=await response.clone().json().catch(()=>({error:'Resposta inválida'}));
     await db('audit_email_run_logs',{method:'POST',body:JSON.stringify({
       action:String(auditPayload.action),batch_group:auditPayload.batchGroup||null,
