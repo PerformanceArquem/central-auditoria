@@ -1042,7 +1042,9 @@ async function adminAction(payload: R) {
       },
       attachmentIntegration: {
         enabled: false,
-        status: 'Confirmação automática de anexos ainda não implementada; verificar teste no Apps Script.'
+        ready: true,
+        formats: [],
+        status: 'PDF e XLSX não fazem parte dos relatórios; conteúdo entregue em HTML/texto.'
       },
       note: 'Envio aceito pelo provedor não comprova entrega na caixa postal. Monitor somente leitura.'
     });
