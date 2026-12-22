@@ -10,6 +10,7 @@ on:
       - "api/voice-reconciliation.js"
       - "server/audit-production-flow.mjs"
       - "tests/monitoria-*.test.mjs"
+      - "tests/voice-reconciliation.test.mjs"
 
 permissions:
   contents: read
@@ -32,4 +33,4 @@ jobs:
           node --check server/audit-production-flow.mjs
           node --check api/voice-reconciliation.js
       - name: Run Monitoria regression tests
-        run: node --test tests/monitoria-*.test.mjs
+        run: node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs
