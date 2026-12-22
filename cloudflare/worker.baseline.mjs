@@ -7,6 +7,7 @@ import adminIndexHtml from "./admin-settings-index.mjs";
 import monitoriaCandidatesHandler from "../lib/monitoria-candidates-handler.js";
 import monitoriaZenviaHandler from "../lib/monitoria-zenvia-handler.js";
 import monitoriaReviewsHandler from "../lib/monitoria-reviews-handler.js";
+import monitoriaMovideskHandler from "../lib/monitoria-movidesk-handler.js";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
@@ -1159,6 +1160,9 @@ async function routeApi(request, env, pathname) {
     }
     if (monitoria === "candidates") {
       return invokeNodeHandler(monitoriaCandidatesHandler, request, {}, env);
+    }
+    if (monitoria === "movidesk") {
+      return invokeNodeHandler(monitoriaMovideskHandler, request, {}, env);
     }
     if (monitoria === "zenvia") {
       return invokeNodeHandler(monitoriaZenviaHandler, request, {}, env);
