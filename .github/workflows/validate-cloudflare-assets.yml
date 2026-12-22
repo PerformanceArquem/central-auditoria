@@ -1,0 +1,45 @@
+name: Validate Cloudflare public assets
+
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "scripts/build-cloudflare.mjs"
+      - "monitoria-*.js"
+      - "ai-reports.js"
+      - "ui/**"
+      - "lib/**"
+      - "alert-center/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-public-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build Cloudflare assets
+        run: node scripts/build-cloudflare.mjs
+      - name: Verify Monitoria modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            monitoria-ui.js \
+            monitoria-manual.js \
+            monitoria-selection.js \
+            monitoria-unified-layout.js \
+            monitoria-chat-view.js \
+            monitoria-chat-pdf.js \
+            monitoria-evidence-download.js \
+            lib/ticket-manager-insights.mjs; do
+            test -s "dist/$file"
+          done
+          echo "Monitoria and reports dependencies are present in dist/."
