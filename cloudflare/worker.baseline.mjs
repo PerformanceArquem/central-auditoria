@@ -5,6 +5,7 @@ import auditTicketInspectionHandler from "../server/audit-ticket-inspection.mjs"
 import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
 import adminIndexHtml from "./admin-settings-index.mjs";
 import monitoriaCandidatesHandler from "../lib/monitoria-candidates-handler.js";
+import monitoriaZenviaHandler from "../lib/monitoria-zenvia-handler.js";
 import monitoriaReviewsHandler from "../lib/monitoria-reviews-handler.js";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
@@ -1158,6 +1159,9 @@ async function routeApi(request, env, pathname) {
     }
     if (monitoria === "candidates") {
       return invokeNodeHandler(monitoriaCandidatesHandler, request, {}, env);
+    }
+    if (monitoria === "zenvia") {
+      return invokeNodeHandler(monitoriaZenviaHandler, request, {}, env);
     }
     return ticketManagerSync(request, env);
   }
