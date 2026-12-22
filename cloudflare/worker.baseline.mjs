@@ -1109,7 +1109,7 @@ async function emailDeliveryControlProxy(request, env) {
   }
 }
 __name(emailDeliveryControlProxy, "emailDeliveryControlProxy");
-async function invokeNodeHandler(handler, request, internalHeaders = {}) {
+async function invokeNodeHandler(handler, request, internalHeaders = {}, runtimeEnv = {}) {
   const url = new URL(request.url);
   const query = Object.fromEntries(url.searchParams.entries());
   const headers = Object.fromEntries([...request.headers.entries()].map(([key, value]) => [key.toLowerCase(), value]));
@@ -1140,7 +1140,7 @@ async function invokeNodeHandler(handler, request, internalHeaders = {}) {
       return response;
     }
   };
-  const returned = await handler(req, res);
+  const returned = await handler(req, res, runtimeEnv);
   if (returned instanceof Response) return returned;
   return response || json(500, { ok: false, error: "Resposta inválida do adaptador de compatibilidade." });
 }
@@ -1154,10 +1154,10 @@ async function routeApi(request, env, pathname) {
       return monitoriaAlerts(request, env);
     }
     if (monitoria === "reviews") {
-      return invokeNodeHandler(monitoriaReviewsHandler, request);
+      return invokeNodeHandler(monitoriaReviewsHandler, request, {}, env);
     }
     if (monitoria === "candidates") {
-      return invokeNodeHandler(monitoriaCandidatesHandler, request);
+      return invokeNodeHandler(monitoriaCandidatesHandler, request, {}, env);
     }
     return ticketManagerSync(request, env);
   }
