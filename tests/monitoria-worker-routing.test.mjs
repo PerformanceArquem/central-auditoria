@@ -3,15 +3,31 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const worker = await readFile(new URL('../cloudflare/worker.baseline.mjs', import.meta.url), 'utf8');
+const candidates = await readFile(new URL('../lib/monitoria-candidates-handler.js', import.meta.url), 'utf8');
+const reviews = await readFile(new URL('../lib/monitoria-reviews-handler.js', import.meta.url), 'utf8');
 
-test('Cloudflare Worker sends Monitoria collaborator lookup to candidates handler', () => {
+test('Cloudflare Worker sends Monitoria collaborator lookup to candidates handler with runtime env', () => {
   assert.match(worker, /import monitoriaCandidatesHandler from ["']\.\.\/lib\/monitoria-candidates-handler\.js["']/);
-  assert.match(worker, /monitoria === "candidates"[\s\S]*?invokeNodeHandler\(monitoriaCandidatesHandler, request\)/);
+  assert.match(worker, /monitoria === "candidates"[\s\S]*?invokeNodeHandler\(monitoriaCandidatesHandler, request, \{\}, env\)/);
 });
 
-test('Cloudflare Worker sends Monitoria report/history requests to reviews handler', () => {
+test('Cloudflare Worker sends Monitoria report/history requests to reviews handler with runtime env', () => {
   assert.match(worker, /import monitoriaReviewsHandler from ["']\.\.\/lib\/monitoria-reviews-handler\.js["']/);
-  assert.match(worker, /monitoria === "reviews"[\s\S]*?invokeNodeHandler\(monitoriaReviewsHandler, request\)/);
+  assert.match(worker, /monitoria === "reviews"[\s\S]*?invokeNodeHandler\(monitoriaReviewsHandler, request, \{\}, env\)/);
+});
+
+test('Node-compatible adapter forwards runtime env as the handler third argument', () => {
+  assert.match(worker, /async function invokeNodeHandler\(handler, request, internalHeaders = \{\}, runtimeEnv = \{\}\)/);
+  assert.match(worker, /handler\(req, res, runtimeEnv\)/);
+});
+
+test('Monitoria handlers read Supabase bindings directly from Cloudflare runtime env', () => {
+  assert.match(candidates, /handler\(req,res,runtimeEnv=\{\}\)/);
+  assert.match(candidates, /runtimeEnv\.SUPABASE_URL/);
+  assert.match(candidates, /runtimeEnv\.SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(reviews, /authenticate\(req,runtimeEnv=\{\}\)/);
+  assert.match(reviews, /runtimeEnv\.SUPABASE_URL/);
+  assert.match(reviews, /runtimeEnv\.SUPABASE_SERVICE_ROLE_KEY/);
 });
 
 test('Monitoria alerts keep their dedicated Cloudflare implementation', () => {
