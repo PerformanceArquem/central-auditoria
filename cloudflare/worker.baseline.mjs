@@ -1,7 +1,9 @@
-import auditProductionFlowHandler from "../api/audit-production-flow.js";
+import auditProductionFlowHandler from "../server/audit-production-flow.mjs";
 import auditProductionMetricsHandler from "../api/audit-production-metrics.js";
 import voiceReconciliationHandler from "../api/voice-reconciliation.js";
-import auditTicketInspectionHandler from "../api/audit-ticket-inspection.js";
+import auditTicketInspectionHandler from "../server/audit-ticket-inspection.mjs";
+import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
+import adminIndexHtml from "./admin-settings-index.mjs";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
@@ -65,16 +67,26 @@ async function verifyAccess(request, env) {
       redirect: "follow",
       signal: AbortSignal.timeout(1e4)
     });
+    if (response.status >= 300 && response.status < 400) {
+      console.warn("[movidesk-proxy]", JSON.stringify({ upstreamStatus: response.status, failure: "upstream_redirect" }));
+      return json(502, { error: "Movidesk retornou um redirecionamento; por segurança, ele não foi seguido.", source: "movidesk", retryable: true, diagnostic: { category: "upstream_redirect", upstreamStatus: response.status } });
+    }
     if (!response.ok) {
       console.warn("[auth-runtime]", JSON.stringify({ stage, upstreamStatus: response.status }));
       return response.status === 401 || response.status === 403 ? { status: 401, error: "Sess\xE3o expirada. Entre novamente." } : { status: 503, error: "N\xE3o foi poss\xEDvel verificar a sess\xE3o no Supabase." };
     }
     stage = "supabase_auth_json";
     const user = await response.json();
-    const googleIdentity = (user.identities || []).some(
+    const identities = Array.isArray(user.identities) ? user.identities : [];
+    const googleIdentity = identities.some(
       (identity) => identity.provider === "google" && identity.identity_data?.email_verified === true && String(identity.identity_data.email || "").toLowerCase() === ALLOWED_EMAIL
     );
-    if (user.is_anonymous || !user.email_confirmed_at || String(user.email || "").toLowerCase() !== ALLOWED_EMAIL || !googleIdentity) {
+    // The approved account may authenticate through Supabase email/password as well as Google.
+    // A matching email identity is accepted only when Supabase confirms the account email below.
+    const confirmedEmailIdentity = identities.some(
+      (identity) => identity.provider === "email" && String(identity.identity_data?.email || "").toLowerCase() === ALLOWED_EMAIL
+    );
+    if (user.is_anonymous || !user.email_confirmed_at || String(user.email || "").toLowerCase() !== ALLOWED_EMAIL || !(googleIdentity || confirmedEmailIdentity)) {
       return { status: 403, error: "Esta conta n\xE3o tem acesso ao Ticket Manager." };
     }
     return { status: 200, email: ALLOWED_EMAIL };
@@ -988,61 +1000,83 @@ async function auditProductionMetrics(request, env) {
 }
 __name(auditProductionMetrics, "auditProductionMetrics");
 async function movideskReadProxy(request, env) {
-  if (request.method !== "GET") return json(405, { error: "M\xE9todo n\xE3o permitido" });
+  if (request.method !== "GET") return json(405, { error: "Método não permitido" });
   const access = await verifyAccess(request, env);
   if (access.status !== 200) return json(access.status, { error: access.error });
-  const token = String(env.MOVIDESK_TOKEN || "").trim();
-  if (!token) return json(503, { error: "Integra\xE7\xE3o Movidesk n\xE3o configurada no servidor." });
+  const managedToken = await getStoredIntegrationSecret(env, "movidesk");
+  const token = String(managedToken || env.MOVIDESK_TOKEN || "").trim();
+  if (!token) return json(503, { error: "Integração Movidesk não configurada no servidor." });
   const incoming = new URL(request.url).searchParams;
   const allowed = ["$select", "$expand", "$filter", "$orderby", "$top", "$skip"];
   const params = new URLSearchParams();
   for (const key of allowed) {
     const values = incoming.getAll(key);
-    if (values.length > 1) return json(400, { error: "Par\xE2metro inv\xE1lido: " + key });
+    if (values.length > 1) return json(400, { error: "Parâmetro inválido: " + key });
     if (!values.length) continue;
     const value = values[0];
-    if (value.length > 3e3) return json(400, { error: "Par\xE2metro muito longo: " + key });
+    if (value.length > 3e3) return json(400, { error: "Parâmetro muito longo: " + key });
     params.set(key, value);
   }
   const top = Number(params.get("$top") || 100), skip = Number(params.get("$skip") || 0);
   if (!Number.isInteger(top) || top < 1 || top > 100 || !Number.isInteger(skip) || skip < 0 || skip > 1e6) {
-    return json(400, { error: "Pagina\xE7\xE3o inv\xE1lida" });
+    return json(400, { error: "Paginação inválida" });
   }
   params.set("$top", String(top));
   params.set("$skip", String(skip));
   params.set("token", token);
   const url = "https://api.movidesk.com/public/v1/tickets?" + params.toString();
   try {
-    let response;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        response = await fetch(url, { method: "GET", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(attempt === 0 ? 12e3 : 1e4), redirect: "error" });
-        if (![429, 502, 503, 504].includes(response.status) || attempt === 1) break;
-      } catch (error) {
-        if (error?.name === "TimeoutError" || error?.name === "AbortError") {
-          if (attempt === 1) return json(504, { error: "Tempo de resposta do Movidesk excedido. Tente novamente.", source: "movidesk", retryable: true });
-          continue;
-        }
-        throw error;
-      }
-    }
-    if (!response?.ok) {
-      console.warn("[movidesk-proxy]", JSON.stringify({ upstreamStatus: response?.status || 0 }));
-      if (response?.status === 429) return json(429, { error: "Limite de requisi\xE7\xF5es do Movidesk atingido", source: "movidesk", retryable: true });
-      if (response?.status === 401 || response?.status === 403) return json(502, { error: "Movidesk recusou as credenciais configuradas no servidor", source: "movidesk" });
+    const response = await fetch(url, { method: "GET", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30e3), redirect: "manual" });
+    if (!response.ok) {
+      console.warn("[movidesk-proxy]", JSON.stringify({ upstreamStatus: response.status }));
+      if (response.status === 429) return json(429, { error: "Limite de requisições do Movidesk atingido", source: "movidesk", retryable: true });
+      if (response.status === 401 || response.status === 403) return json(502, { error: "Movidesk recusou as credenciais configuradas no servidor", source: "movidesk" });
       return json(502, { error: "Falha na consulta Movidesk", source: "movidesk" });
     }
     let data;
-    try {
-      data = await response.json();
-    } catch {
-      return json(502, { error: "Movidesk retornou JSON inv\xE1lido ou incompleto", source: "movidesk", retryable: true });
-    }
+    try { data = await response.json(); }
+    catch { return json(502, { error: "Movidesk retornou JSON inválido ou incompleto", source: "movidesk", retryable: true }); }
     if (!Array.isArray(data)) return json(502, { error: "Resposta inesperada da API Movidesk", source: "movidesk" });
     return new Response(JSON.stringify(data), { status: 200, headers: JSON_HEADERS });
   } catch (error) {
-    console.warn("[movidesk-proxy]", JSON.stringify({ failure: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "upstream" }));
-    return json(502, { error: "Falha de comunica\xE7\xE3o com a API Movidesk" });
+    const safeLabel = value => typeof value === "string" && /^[A-Za-z0-9_.-]{1,48}$/.test(value) ? value : null;
+    const classifyMessage = value => {
+      const message = typeof value === "string" ? value : "";
+      if (/getaddrinfo|dns|name resolution|ENOTFOUND|EAI_AGAIN/i.test(message)) return "dns_lookup";
+      if (/tls|certificate|cert_|ssl|handshake/i.test(message)) return "tls_handshake";
+      if (/ECONNREFUSED|connection refused/i.test(message)) return "connection_refused";
+      if (/ECONNRESET|socket hang up|connection reset/i.test(message)) return "connection_reset";
+      if (/timeout|timed out|ETIMEDOUT/i.test(message)) return "timeout";
+      if (/fetch failed/i.test(message)) return "fetch_failed";
+      if (/blocked|disallowed|forbidden/i.test(message)) return "blocked_or_policy";
+      return message ? "other_error" : "no_message";
+    };
+    const chain = [];
+    const seen = new Set();
+    let current = error;
+    for (let depth = 0; current && depth < 3 && !seen.has(current); depth++) {
+      seen.add(current);
+      let keys = [];
+      try { keys = Object.getOwnPropertyNames(current).filter(key => /^[A-Za-z0-9_]{1,32}$/.test(key)).slice(0, 12); } catch {}
+      const raw = current?.code;
+      const code = typeof raw === "string" && /^[A-Z0-9_-]{1,48}$/i.test(raw) ? raw : null;
+      chain.push({ depth, name: safeLabel(current?.name) || (depth === 0 ? "Error" : "Unknown"), code, messageClass: classifyMessage(current?.message), propertyNames: keys });
+      current = current?.cause;
+    }
+    const cause = error?.cause || null;
+    const rawCode = cause?.code || error?.code || "";
+    const errorCode = typeof rawCode === "string" && /^[A-Z0-9_-]{1,40}$/i.test(rawCode) ? rawCode : "";
+    const name = typeof error?.name === "string" ? error.name : "Error";
+    const codes = chain.map(item => item.code).filter(Boolean);
+    const failure = name === "TimeoutError" || name === "AbortError" || codes.includes("ETIMEDOUT") ? "timeout"
+      : codes.some(code => ["ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH"].includes(code)) ? "dns"
+      : codes.some(code => ["CERT_HAS_EXPIRED", "ERR_TLS_CERT_ALTNAME_INVALID", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"].includes(code)) ? "tls"
+      : codes.some(code => ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE"].includes(code)) ? "connection"
+      : "network";
+    const safeName = safeLabel(name) || "Error";
+    const diagnostic = { category: failure, errorName: safeName, errorCode: errorCode || null, causeChain: chain };
+    console.warn("[movidesk-proxy]", JSON.stringify({ failure, diagnostic }));
+    return json(502, { error: "Falha de comunicação com a API Movidesk", source: "movidesk", retryable: true, diagnostic });
   }
 }
 __name(movideskReadProxy, "movideskReadProxy");
@@ -1073,10 +1107,13 @@ async function emailDeliveryControlProxy(request, env) {
   }
 }
 __name(emailDeliveryControlProxy, "emailDeliveryControlProxy");
-async function invokeNodeHandler(handler, request) {
+async function invokeNodeHandler(handler, request, internalHeaders = {}) {
   const url = new URL(request.url);
   const query = Object.fromEntries(url.searchParams.entries());
   const headers = Object.fromEntries([...request.headers.entries()].map(([key, value]) => [key.toLowerCase(), value]));
+  delete headers["x-arquem-zenvia-token"];
+  delete headers["x-arquem-movidesk-token"];
+  Object.assign(headers, internalHeaders);
   let body;
   if (request.method !== "GET" && request.method !== "HEAD") {
     const raw = await request.text();
@@ -1115,13 +1152,25 @@ async function routeApi(request, env, pathname) {
     return ticketManagerSync(request, env);
   }
   if (pathname === "/api/audit-ticket-lookup") return ticketLookup(request, env);
+  if (pathname === "/api/admin/integrations") return integrationSettingsHandler(request, env, verifyAccess);
   if (pathname === "/api/audit-ticket-inspection") return invokeNodeHandler(auditTicketInspectionHandler, request);
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
   if (pathname === "/api/audit-production-metrics") return invokeNodeHandler(auditProductionMetricsHandler, request);
   if (pathname === "/api/movidesk") return movideskReadProxy(request, env);
-  if (pathname === "/api/voice-reconciliation") return invokeNodeHandler(voiceReconciliationHandler, request);
+  if (pathname === "/api/voice-reconciliation") {
+    const voiceAccess = await verifyAccess(request, env);
+    if (voiceAccess.status !== 200) return json(voiceAccess.status, { ok: false, error: voiceAccess.error });
+    const [zenviaToken, movideskToken] = await Promise.all([
+      getStoredIntegrationSecret(env, "zenvia_voice"),
+      getStoredIntegrationSecret(env, "movidesk")
+    ]);
+    const internalHeaders = {};
+    if (zenviaToken) internalHeaders["x-arquem-zenvia-token"] = zenviaToken;
+    if (movideskToken) internalHeaders["x-arquem-movidesk-token"] = movideskToken;
+    return invokeNodeHandler(voiceReconciliationHandler, request, internalHeaders);
+  }
   if (pathname === "/api/public-config") {
     if (request.method !== "GET") return json(405, { error: "M\xE9todo n\xE3o permitido" });
     try {
@@ -1159,6 +1208,14 @@ var worker_default = {
       return routeApi(request, env, url.pathname);
     }
     if (!env.ASSETS) return new Response("Assets binding n\xE3o configurado.", { status: 503 });
+    if ((url.pathname === "/" || url.pathname === "/index.html") && request.method === "GET") {
+      return new Response(adminIndexHtml, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store"
+        }
+      });
+    }
     return env.ASSETS.fetch(request);
   }
 };

@@ -206,13 +206,14 @@ async function auth(req,base,key,signal){
  const u=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+bearer[1]},signal});
  if(!u.ok)return {code:401,error:'Sessão inválida'};
  const user=await u.json();
- const url=new URL(base+'/rest/v1/audit_users');url.searchParams.set('select','role,is_active');
- url.searchParams.set('user_id','eq.'+user.id);url.searchParams.set('limit','1');
- const p=await fetch(url,{headers:{apikey:key,Authorization:'Bearer '+key},signal});
- if(!p.ok)return {code:503,error:'Permissões indisponíveis'};
- const rows=await p.json();
- return Array.isArray(rows)&&rows.some(x=>String(x.role).toLowerCase()==='admin'&&x.is_active!==false)
-  ?{code:200}:{code:403,error:'Apenas administradores podem conciliar chamadas'};
+ const googleIdentity=Array.isArray(user?.identities)&&user.identities.some(identity=>{
+  const data=identity?.identity_data||{};
+  return identity?.provider==='google'&&data.email_verified===true&&
+   String(data.email||'').toLowerCase()==='performance@arquem.com.br';
+ });
+ return !user?.is_anonymous&&!!user?.email_confirmed_at&&
+  String(user?.email||'').toLowerCase()==='performance@arquem.com.br'&&googleIdentity
+  ?{code:200}:{code:403,error:'Apenas a conta administradora autorizada pode conciliar chamadas'};
 }
 // Retorna apenas entradas em DIDs explicitamente confirmados como encaminhados à URA.
 // A API DID demonstra chegada ao número; a passagem efetiva pelo menu depende do fluxo/ webhook.
@@ -301,8 +302,8 @@ async function movideskTickets(start,end,base,key,signal){
  }
  throw new Error('Muitos chamados; reduza o intervalo');
 }
-async function movideskDirectory(signal){
- const token=process.env.MOVIDESK_TOKEN;
+async function movideskDirectory(signal,tokenOverride){
+ const token=String(tokenOverride||process.env.MOVIDESK_TOKEN||"").trim();
  if(!token)throw Error('Cadastro Movidesk não configurado');
  const people=new Map();
  for(let skip=0;skip<5000;skip+=100){
@@ -354,7 +355,9 @@ export default async function handler(req,res){
  if(!directory&&!recording&&(!valid(start)||!valid(end)||end<start||(Date.parse(end)-Date.parse(start))/86400000>30))
   return res.status(400).json({ok:false,error:'Selecione até 31 dias corridos válidos'});
  const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
- const key=process.env.SUPABASE_SERVICE_ROLE_KEY,token=process.env.ZENVIA_VOICE_ACCESS_TOKEN;
+ const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ const token=String(req.headers["x-arquem-zenvia-token"]||process.env.ZENVIA_VOICE_ACCESS_TOKEN||"").trim();
+ const movideskToken=String(req.headers["x-arquem-movidesk-token"]||process.env.MOVIDESK_TOKEN||"").trim();
  if(!/^https:\/\//.test(base)||!key||(!directory&&!token))return res.status(503).json({ok:false,error:'Integrações não configuradas no servidor'});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
  try{
@@ -362,8 +365,8 @@ export default async function handler(req,res){
   if(access.code!==200)return res.status(access.code).json({ok:false,error:access.error});
   if(recording){const result=await recordingLink(callId,token,controller.signal);return res.status(result.code).json(result.code===200?{ok:true,url:result.url}:{ok:false,error:result.error});}
   if(directory){
-   if(!process.env.MOVIDESK_TOKEN)return res.status(503).json({ok:false,error:'Cadastro Movidesk não configurado no servidor.'});
-   return res.status(200).json({ok:true,...await movideskDirectory(controller.signal)});
+   if(!movideskToken)return res.status(503).json({ok:false,error:'Cadastro Movidesk não configurado no servidor.'});
+   return res.status(200).json({ok:true,...await movideskDirectory(controller.signal,movideskToken)});
   }
   try{uraDidFilter();}catch(_){return res.status(503).json({ok:false,error:'Configure os números DID da URA antes da conciliação.'});}
   if(process.env.ZENVIA_URA_SCOPE_CONFIRMED!=='true')
