@@ -357,7 +357,7 @@ test('provider rejection reports the failing stage without returning upstream se
  console:{error:(...args)=>logs.push(args)},
  process:{env:{SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'service-secret',ZENVIA_VOICE_ACCESS_TOKEN:'voice-secret',ZENVIA_URA_DID_NUMBERS:'4130135878',ZENVIA_URA_SCOPE_CONFIRMED:'true'}},
  fetch:async url=>{const u=new URL(url);
-  if(u.pathname==='/auth/v1/user')return {ok:true,json:async()=>({id:'admin'})};
+  if(u.pathname==='/auth/v1/user')return {ok:true,json:async()=>({id:'admin',email:'performance@arquem.com.br',email_confirmed_at:'2026-12-22T12:00:00Z',is_anonymous:false,identities:[{provider:'google',identity_data:{email:'performance@arquem.com.br',email_verified:true}}]})};
   if(u.pathname==='/rest/v1/audit_users')return {ok:true,json:async()=>[{role:'admin',is_active:true}]};
   if(u.hostname==='voice-api.zenvia.com')return {ok:false,status:403,json:async()=>({message:'voice-secret'})};
   return {ok:true,json:async()=>[]};
