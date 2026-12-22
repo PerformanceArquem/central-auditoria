@@ -4,6 +4,8 @@ import voiceReconciliationHandler from "../api/voice-reconciliation.js";
 import auditTicketInspectionHandler from "../server/audit-ticket-inspection.mjs";
 import integrationSettingsHandler, { getStoredIntegrationSecret } from "./integration-settings.mjs";
 import adminIndexHtml from "./admin-settings-index.mjs";
+import monitoriaCandidatesHandler from "../lib/monitoria-candidates-handler.js";
+import monitoriaReviewsHandler from "../lib/monitoria-reviews-handler.js";
 // Snapshot of the existing Cloudflare homologation Worker, captured for source control.
 // Migration adapter: route /api/audit-production-flow through the Node req/res compatibility bridge.
 // This is a generated/bundled baseline, not yet the maintainable source entry point.
@@ -1146,8 +1148,16 @@ __name(invokeNodeHandler, "invokeNodeHandler");
 async function routeApi(request, env, pathname) {
   if (pathname === "/api/ticket-manager") {
     const url = new URL(request.url);
-    if (url.searchParams.get("monitoria") === "reviews" && url.searchParams.get("kind") === "alerts") {
+    const monitoria = url.searchParams.get("monitoria");
+    const kind = url.searchParams.get("kind");
+    if (monitoria === "reviews" && kind === "alerts") {
       return monitoriaAlerts(request, env);
+    }
+    if (monitoria === "reviews") {
+      return invokeNodeHandler(monitoriaReviewsHandler, request);
+    }
+    if (monitoria === "candidates") {
+      return invokeNodeHandler(monitoriaCandidatesHandler, request);
     }
     return ticketManagerSync(request, env);
   }
