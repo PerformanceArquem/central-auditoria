@@ -1,0 +1,36 @@
+name: Validate recovered Cloudflare Worker source
+
+on:
+  push:
+    branches:
+      - "recovery/cloudflare-worker-source-sync"
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - "api/voice-reconciliation.js"
+      - "server/audit-production-flow.mjs"
+      - "tests/monitoria-*.test.mjs"
+      - "tests/voice-reconciliation.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-worker-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check Worker source syntax
+        run: |
+          node --check cloudflare/worker.baseline.mjs
+          node --check cloudflare/integration-settings.mjs
+          node --check cloudflare/admin-settings-index.mjs
+          node --check server/audit-production-flow.mjs
+          node --check api/voice-reconciliation.js
+      - name: Run Monitoria regression tests
+        run: node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs
