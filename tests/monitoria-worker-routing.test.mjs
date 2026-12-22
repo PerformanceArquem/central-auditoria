@@ -14,6 +14,11 @@ test('Cloudflare Worker sends Monitoria report/history requests to reviews handl
   assert.match(worker, /monitoria === "reviews"[\s\S]*?invokeNodeHandler\(monitoriaReviewsHandler, request\)/);
 });
 
+test('Worker passes the Cloudflare environment to Node-compatible handlers', () => {
+  assert.match(worker, /async function invokeNodeHandler\\(handler, request, internalHeaders = \\{\\}, runtimeEnv = \\{\\}\\)/);
+  assert.match(worker, /handler\\(req, res, runtimeEnv\\)/);
+});
+
 test('Monitoria alerts keep their dedicated Cloudflare implementation', () => {
   assert.match(worker, /monitoria === "reviews" && kind === "alerts"[\s\S]*?monitoriaAlerts\(request, env\)/);
 });
