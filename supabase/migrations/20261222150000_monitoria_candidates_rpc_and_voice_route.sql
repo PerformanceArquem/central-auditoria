@@ -31,7 +31,7 @@ appointments AS MATERIALIZED (
     AND a.collaborator_name = p_name
     AND a.appointment_date BETWEEN p_from AND p_to
     AND a.ticket_id ~ '^[0-9]{1,12}$'
-    AND pg_catalog.coalesce(t.payload->'isDeleted', 'false'::jsonb) <> 'true'::jsonb
+    AND coalesce(t.payload->'isDeleted', 'false'::jsonb) <> 'true'::jsonb
     -- Inline the exact exclusions from audit_reporting_excluded_ticket_ids.
     -- This avoids re-expanding that view for each appointment row.
     AND pg_catalog.upper(pg_catalog.btrim(t.payload->>'subject'))
@@ -66,10 +66,10 @@ eligible AS MATERIALIZED (
       END
     ) AS action
     WHERE pg_catalog.jsonb_typeof(action) = 'object'
-      AND pg_catalog.coalesce(action->'isDeleted', 'false'::jsonb)
+      AND coalesce(action->'isDeleted', 'false'::jsonb)
         IN ('false'::jsonb, 'null'::jsonb, '0'::jsonb, '""'::jsonb)
-      AND pg_catalog.btrim(pg_catalog.coalesce(
-        pg_catalog.nullif(action->>'description', ''),
+      AND pg_catalog.btrim(coalesce(
+        nullif(action->>'description', ''),
         action->>'htmlDescription',
         ''
       )) <> ''
@@ -78,7 +78,7 @@ eligible AS MATERIALIZED (
     -- audit_support_chat_times is a view over audit_direct_tickets and
     -- yields exactly one row per ticket. Read its owner directly from the
     -- payload already fetched above instead of repeatedly scanning that view.
-    AND pg_catalog.nullif(
+    AND nullif(
       pg_catalog.btrim((a.payload->'owner')->>'businessName'),
       ''
     ) = p_name
