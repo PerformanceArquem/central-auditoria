@@ -41,7 +41,7 @@ export default async function handler(req,res){
   }
   const today=currentDate(),from=today.slice(0,7)+'-01',prevTo=addDays(from,-1),prevFrom=prevTo.slice(0,7)+'-01';
   async function all(table,columns,params={},options={}){
-   let data=[];const pageSize=options.pageSize||PAGE,order=options.order|| (table==='audit_direct_tickets'?'ticket_id.asc':'appointment_key.asc');
+   let data=[];const pageSize=options.pageSize||PAGE,order=Object.prototype.hasOwnProperty.call(options,'order')?options.order:(table==='audit_direct_tickets'?'ticket_id.asc':'appointment_key.asc');
    for(let offset=0;offset<MAX;offset+=pageSize){
     const u=new URL(base+'/rest/v1/'+table);
     u.searchParams.set('select',columns);if(order)u.searchParams.set('order',order);
