@@ -6,6 +6,7 @@ const worker = await readFile(new URL('../cloudflare/worker.baseline.mjs', impor
 const candidates = await readFile(new URL('../lib/monitoria-candidates-handler.js', import.meta.url), 'utf8');
 const reviews = await readFile(new URL('../lib/monitoria-reviews-handler.js', import.meta.url), 'utf8');
 const zenvia = await readFile(new URL('../lib/monitoria-zenvia-handler.js', import.meta.url), 'utf8');
+const movidesk = await readFile(new URL('../lib/monitoria-movidesk-handler.js', import.meta.url), 'utf8');
 
 test('Cloudflare Worker sends Monitoria collaborator lookup to candidates handler with runtime env', () => {
   assert.match(worker, /import monitoriaCandidatesHandler from ["']\.\.\/lib\/monitoria-candidates-handler\.js["']/);
@@ -41,4 +42,20 @@ test('Cloudflare Worker sends Monitoria voice requests to the dedicated Zenvia h
   assert.match(zenvia, /handler\(req,res,runtimeEnv=\{\}\)/);
   assert.match(zenvia, /env\.ZENVIA_ACCESS_TOKEN/);
   assert.match(zenvia, /env\.SUPABASE_SERVICE_ROLE_KEY/);
+});
+
+
+test('Cloudflare Worker routes Monitoria Movidesk history reads to the dedicated handler with runtime env', () => {
+  assert.match(worker, /import monitoriaMovideskHandler from ["']\.\.\/lib\/monitoria-movidesk-handler\.js["']/);
+  assert.match(worker, /monitoria === "movidesk"[\s\S]*?invokeNodeHandler\(monitoriaMovideskHandler, request, \{\}, env\)/);
+});
+
+test('Movidesk monitoria handler reads Cloudflare bindings from runtime env and does not use invalid redirects', () => {
+  assert.match(movidesk, /handler\(req,res,runtimeEnv=\{\}\)/);
+  assert.match(movidesk, /authorize\(req,env\)/);
+  assert.match(movidesk, /env\.SUPABASE_URL/);
+  assert.match(movidesk, /env\.SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(movidesk, /env\.MOVIDESK_TOKEN/);
+  assert.match(movidesk, /redirect:'manual'/);
+  assert.doesNotMatch(movidesk, /process\.env\./);
 });
