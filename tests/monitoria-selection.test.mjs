@@ -5,7 +5,7 @@ import voice from '../lib/monitoria-zenvia-handler.js';
 const prior={fetch:globalThis.fetch,env:{...process.env}};
 test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const k of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN']){if(prior.env[k]===undefined)delete process.env[k];else process.env[k]=prior.env[k];}});
 const res=()=>({statusCode:200,setHeader(){},status(c){this.statusCode=c;return this},json(b){this.body=b;return this}});
-function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,login='ana@example.com',people=null,links=[],linksFail=false}={}){
+function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,login='ana@example.com',people=null,links=[],linksFail=false,rosterName='Ana',extensionName='Ana'}={}){
  process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test';process.env.ZENVIA_VOICE_ACCESS_TOKEN='test';
  const calls=[];
  const rpcCalls=[];calls.rpcCalls=rpcCalls;
@@ -15,13 +15,13 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.pathname==='/auth/v1/user')return reply({id:'test'});
   if(u.pathname.endsWith('/audit_users'))return reply([{role:'admin',is_active:true}]);
   if(u.pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')){const b=JSON.parse(options.body);rpcCalls.push(b);const candidate=owner===b.p_name&&!reviewed?{ticketId:'123',date:'2026-12-01',interactions:2}:null;return reply({valid:true,candidateCount:reviewed?0:1,eligibleCount:candidate?1:0,sample:candidate,list:b.p_list&&candidate?[candidate]:[]},!historyFails);}
-  if(u.pathname.endsWith('/audit_direct_appointments'))return reply([{collaborator_name:'Ana',ticket_id:'123',appointment_date:'2026-12-01'}]);
+  if(u.pathname.endsWith('/audit_direct_appointments'))return reply([{collaborator_name:rosterName,ticket_id:'123',appointment_date:'2026-12-01'}]);
   if(u.pathname.endsWith('/audit_direct_tickets'))return reply([{ticket_id:'123',payload:{actions:[{description:'a'},{description:'b'}]}}]);
   if(u.pathname.endsWith('/audit_support_chat_times'))return reply([{ticket_id:'123',owner_name:owner}]);
   if(u.pathname.endsWith('/audit_monitoria_reviews'))return reply(reviewed?[{source_id:u.searchParams.get('channel')==='eq.chat'?'123':'10',recording_kind:'outbound'}]:[],!historyFails);
   if(u.pathname.endsWith('/audit_monitoria_extension_links'))return reply(links,!linksFail);
   if(u.pathname.endsWith('/audit_email_recipients'))return reply(people??[{email:'ana@example.com',collaborator_name:ramalName}]);
-  if(u.pathname==='/ramal/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:7,login}]}});
+  if(u.pathname==='/ramal/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:7,login,nome:extensionName}]}});
   if(u.pathname==='/chamada/relatorio')return reply({sucesso:true,dados:{relatorio:[{id:10,ramal_id_origem:7,data_criacao:'2026-12-01',destino:{duracao_falada_segundos:30}},{id:11,ramal_id_origem:8,destino:{duracao_falada_segundos:30}}]}});
   if(u.pathname==='/did/relatorio')return reply({sucesso:true,dados:{relatorio:[]}});
   throw Error('Unexpected '+u.pathname);
@@ -38,7 +38,8 @@ test('nome sem correspondência não recebe ligação de outro colaborador',asyn
 test('busca manual por data funciona sem colaborador',async()=>{const calls=setup();const r=res();await voice(request({action:'calls',collaborator:''}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,2);assert.equal(calls.some(u=>u.pathname==='/ramal/relatorio'),false);});
 test('busca de voz rejeita período maior que 31 dias',async()=>{setup();const r=res();await voice(request({action:'calls',from:'2026-01-01'}),r);assert.equal(r.statusCode,400);});
 
-test('login vazio não vincula ramal a cadastro com email vazio',async()=>{setup({login:'',people:[{email:'',collaborator_name:'Ana'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
+test('nome abreviado do seletor encontra nome completo único no cadastro e na Zenvia',async()=>{setup({login:'',people:[],rosterName:'Ana Maria',extensionName:'Ana Maria'});const r=res();await voice(request({action:'calls',collaborator:'Ana M.'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
+test('login vazio não vincula ramal a cadastro com email vazio',async()=>{setup({login:'',people:[{email:'',collaborator_name:'Ana'}],extensionName:'Nome diferente'});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
 test('login compartilhado por colaboradores diferentes bloqueia o vínculo',async()=>{setup({people:[{email:'ana@example.com',collaborator_name:'Ana'},{email:'ana@example.com',collaborator_name:'Outra pessoa'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
 test('login normalizado aceita espaços e diferenças de caixa',async()=>{setup({login:' ANA@EXAMPLE.COM ',people:[{email:' ana@example.com ',collaborator_name:'Ana'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
 
