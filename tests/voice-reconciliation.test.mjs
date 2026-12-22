@@ -270,7 +270,7 @@ test('date validation accepts 8 and 31 inclusive days and rejects longer or inva
  vm.runInContext(source+'\nthis.handler=handler;',context);
  const request=async(start,end)=>{
   const res={setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
-  await context.handler({method:'GET',query:{start,end}},res);
+  await context.handler({method:'GET',headers:{},query:{start,end}},res);
   return res;
  };
  for(const [start,end] of [['2026-11-01','2026-11-08'],['2026-10-01','2026-10-31'],['2026-11-23','2026-11-23']]){
@@ -292,7 +292,7 @@ test('directory loads independently of dates, URA and Zenvia, paginates and omit
  process:{env:{SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'service',MOVIDESK_TOKEN:'secret'}},
  fetch:async(url)=>{
   const u=new URL(url);requests.push(u);
-  if(u.pathname==='/auth/v1/user')return {ok:true,json:async()=>({id:'admin'})};
+  if(u.pathname==='/auth/v1/user')return {ok:true,json:async()=>({id:'admin',email:'performance@arquem.com.br',email_confirmed_at:'2026-12-22T12:00:00Z',is_anonymous:false,identities:[{provider:'google',identity_data:{email:'performance@arquem.com.br',email_verified:true}}]})};
   if(u.pathname==='/rest/v1/audit_users')return {ok:true,json:async()=>[{role:'admin',is_active:true}]};
   assert.equal(u.pathname,'/public/v1/persons');
   const rows=u.searchParams.get('$skip')==='0'
@@ -316,11 +316,11 @@ test('directory rejects non-admin access before consulting Movidesk',async()=>{
  let calls=0;
  const ctx=vm.createContext({Date,Math,Number,String,Array,Object,Set,Map,URL,JSON,parseInt,AbortController,setTimeout,clearTimeout,
  process:{env:{SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'service',MOVIDESK_TOKEN:'secret'}},
- fetch:async()=>{calls++;return {ok:true,json:async()=>calls===1?{id:'user'}:[{role:'viewer',is_active:true}]};}});
+ fetch:async()=>{calls++;return {ok:true,json:async()=>({id:'user',email:'viewer@example.com',email_confirmed_at:'2026-12-22T12:00:00Z',is_anonymous:false,identities:[{provider:'google',identity_data:{email:'viewer@example.com',email_verified:true}}]})};}});
  vm.runInContext(source+'\nthis.handler=handler;',ctx);
  const res={setHeader(){},status(code){this.code=code;return this;},json(body){return this;}};
  await ctx.handler({method:'GET',headers:{authorization:'Bearer user'},query:{action:'directory'}},res);
- assert.equal(res.code,403);assert.equal(calls,2);
+ assert.equal(res.code,403);assert.equal(calls,1);
 });
 
 test('employee selector uses Movidesk membership even with no reconciled calls',()=>{
