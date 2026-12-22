@@ -1,5 +1,6 @@
-import { copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const ROOT = process.cwd();
 const OUTPUT = resolve(ROOT, "dist");
@@ -16,15 +17,15 @@ function localReference(raw) {
   return clean;
 }
 
-function referencedFiles(source, filePath) {
+function referencedFiles(source, filePath, rootDir) {
   const found = new Set();
   const add = (value) => {
     const clean = localReference(value);
     if (!clean) return;
     const candidate = clean.startsWith("/")
-      ? resolve(ROOT, "." + clean)
+      ? resolve(rootDir, "." + clean)
       : resolve(dirname(filePath), clean);
-    const rel = relative(ROOT, candidate);
+    const rel = relative(rootDir, candidate);
     if (rel.startsWith(".." + sep) || rel === ".." || extname(candidate) === "") return;
     if (PUBLIC_EXTENSIONS.has(extname(candidate).toLowerCase())) found.add(candidate);
   };
@@ -66,9 +67,9 @@ export async function collectPublicAssets(root = ROOT) {
     }
     visited.add(current);
 
-    const source = await (await import("node:fs/promises")).readFile(current, "utf8");
+    const source = await readFile(current, "utf8");
     if ([".html", ".js", ".mjs", ".css"].includes(extname(current).toLowerCase())) {
-      for (const dependency of referencedFiles(source, current)) {
+      for (const dependency of referencedFiles(source, current, absoluteRoot)) {
         if (!visited.has(dependency)) queue.push(dependency);
       }
     }
@@ -104,6 +105,6 @@ async function build() {
   console.log("Monitoria modules and transitive browser dependencies included.");
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   await build();
 }
