@@ -30,6 +30,10 @@ jobs:
           node --check cloudflare/worker.baseline.mjs
           node --check cloudflare/integration-settings.mjs
           node --check cloudflare/admin-settings-index.mjs
+          node --check lib/monitoria-candidates-handler.js
+          node --check lib/monitoria-reviews-handler.js
+          node --check lib/monitoria-approved-revision.js
+          node --check lib/monitoria-review-validation.js
           node --check server/audit-production-flow.mjs
           node --check api/voice-reconciliation.js
       - name: Run Monitoria regression tests
