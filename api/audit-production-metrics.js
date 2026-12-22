@@ -2,7 +2,7 @@ import zenviaVoiceHandler from '../lib/zenvia-voice.js';
 import {triageReport} from '../lib/intelligence-triage.js';
 // Relatório mensal automático da Produção a partir das tabelas consolidadas.
 // Leitura somente, acesso administrativo obrigatório, sem chaves no navegador.
-const ZONE='America/Sao_Paulo',MAX=20000,PAGE=1000;
+const ZONE='America/Sao_Paulo',MAX=20000,PAGE=1000,TICKET_PAGE=250;
 const name=x=>typeof x==='string'?x:String(x?.businessName||x?.name||'');
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const isProd=x=>/\bproducao\b|\bcpo\b/.test(norm(x));
@@ -40,25 +40,25 @@ export default async function handler(req,res){
    return res.status(200).json(report);
   }
   const today=currentDate(),from=today.slice(0,7)+'-01',prevTo=addDays(from,-1),prevFrom=prevTo.slice(0,7)+'-01';
-  async function all(table,columns,params={}){
-   let data=[];
-   for(let offset=0;offset<MAX;offset+=PAGE){
+  async function all(table,columns,params={},options={}){
+   let data=[];const pageSize=options.pageSize||PAGE,order=options.order|| (table==='audit_direct_tickets'?'ticket_id.asc':'appointment_key.asc');
+   for(let offset=0;offset<MAX;offset+=pageSize){
     const u=new URL(base+'/rest/v1/'+table);
-    u.searchParams.set('select',columns);u.searchParams.set('order',table==='audit_direct_tickets'?'ticket_id.asc':'appointment_key.asc');
-    u.searchParams.set('limit',String(PAGE));u.searchParams.set('offset',String(offset));
+    u.searchParams.set('select',columns);if(order)u.searchParams.set('order',order);
+    u.searchParams.set('limit',String(pageSize));u.searchParams.set('offset',String(offset));
     for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
     const response=await fetch(u,{headers:h,signal:ctrl.signal});
     if(!response.ok)throw new Error('Falha ao consultar dados da Produção');
     const batch=await response.json();if(!Array.isArray(batch))throw Error('Resposta inválida do banco');
     data.push(...batch);
-    if(batch.length<PAGE)return data;
+    if(batch.length<pageSize)return data;
    }
    throw new Error('Limite de leitura atingido; reduzir janela do relatório');
   }
   const [tickets,appointments,sync]=await Promise.all([
-    all('audit_direct_tickets','ticket_id,payload,created_at_source,closed_at_source,last_update_source',{'payload->>ownerTeam':'eq.Produção - CPO'}),
-    all('audit_direct_appointments','appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes'),
-    all('audit_recent_reconcile_state','completed,last_error,last_success_at,period_start,period_end',{'job_name':'eq.movidesk_recent_reconcile'})
+    all('audit_direct_tickets','ticket_id,payload,created_at_source,closed_at_source,last_update_source',{'payload->>ownerTeam':'eq.Produção - CPO'},{pageSize:TICKET_PAGE,order:'ticket_id.asc'}),
+    all('audit_direct_appointments','appointment_key,ticket_id,collaborator_name,sector,activity,appointment_date,duration_minutes',{}, {order:'appointment_key.asc'}),
+    all('audit_recent_reconcile_state','completed,last_error,last_success_at,period_start,period_end',{'job_name':'eq.movidesk_recent_reconcile'},{pageSize:1,order:null})
   ]);
   const known=new Map(tickets.map(x=>[String(x.ticket_id),x]));
   const relevant=appointments.filter(a=>isProd(a.sector)||known.has(String(a.ticket_id)));
