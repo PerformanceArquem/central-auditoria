@@ -1,6 +1,9 @@
 name: Validate Cloudflare public assets
 
 on:
+  push:
+    branches:
+      - "fix/cloudflare-static-assets-monitoria"
   pull_request:
     paths:
       - "index.html"
