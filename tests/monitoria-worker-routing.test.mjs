@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const worker = await readFile(new URL('../cloudflare/worker.baseline.mjs', import.meta.url), 'utf8');
 const candidates = await readFile(new URL('../lib/monitoria-candidates-handler.js', import.meta.url), 'utf8');
 const reviews = await readFile(new URL('../lib/monitoria-reviews-handler.js', import.meta.url), 'utf8');
+const zenvia = await readFile(new URL('../lib/monitoria-zenvia-handler.js', import.meta.url), 'utf8');
 
 test('Cloudflare Worker sends Monitoria collaborator lookup to candidates handler with runtime env', () => {
   assert.match(worker, /import monitoriaCandidatesHandler from ["']\.\.\/lib\/monitoria-candidates-handler\.js["']/);
@@ -25,11 +26,19 @@ test('Monitoria handlers read Supabase bindings directly from Cloudflare runtime
   assert.match(candidates, /handler\(req,res,runtimeEnv=\{\}\)/);
   assert.match(candidates, /runtimeEnv\.SUPABASE_URL/);
   assert.match(candidates, /runtimeEnv\.SUPABASE_SERVICE_ROLE_KEY/);
-  assert.match(reviews, /authenticate\(req,runtimeEnv=\{\}\)/);
+  assert.match(reviews, /authenticate\(req,runtimeEnv=\{\}(?:,|\))/);
   assert.match(reviews, /runtimeEnv\.SUPABASE_URL/);
   assert.match(reviews, /runtimeEnv\.SUPABASE_SERVICE_ROLE_KEY/);
 });
 
 test('Monitoria alerts keep their dedicated Cloudflare implementation', () => {
   assert.match(worker, /monitoria === "reviews" && kind === "alerts"[\s\S]*?monitoriaAlerts\(request, env\)/);
+});
+
+test('Cloudflare Worker sends Monitoria voice requests to the dedicated Zenvia handler with runtime env', () => {
+  assert.match(worker, /import monitoriaZenviaHandler from ["']\.\.\/lib\/monitoria-zenvia-handler\.js["']/);
+  assert.match(worker, /monitoria === "zenvia"[\s\S]*?invokeNodeHandler\(monitoriaZenviaHandler, request, \{\}, env\)/);
+  assert.match(zenvia, /handler\(req,res,runtimeEnv=\{\}\)/);
+  assert.match(zenvia, /env\.ZENVIA_ACCESS_TOKEN/);
+  assert.match(zenvia, /env\.SUPABASE_SERVICE_ROLE_KEY/);
 });
