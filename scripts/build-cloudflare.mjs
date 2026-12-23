@@ -95,7 +95,10 @@ async function build() {
     "monitoria-unified-layout.js",
     "monitoria-chat-view.js",
     "monitoria-chat-pdf.js",
-    "monitoria-evidence-download.js"
+    "monitoria-evidence-download.js",
+    "monitoria-packages.js",
+    "monitoria-official-export.js",
+    "ui/ura-recording.js"
   ];
   const missingMonitoria = monitoriaRequired.filter((file) => !assets.includes(file));
   if (missingMonitoria.length) {
