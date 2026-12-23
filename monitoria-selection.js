@@ -153,22 +153,37 @@ export function mountSelection(anchor,openSample,previewChat){
   }
   row.append(open,feedback);if(channel==='voice'){open.style.cssText='background:#2457d6;color:white;border:1px solid #2457d6;border-radius:7px;font-weight:700;padding:9px 14px;min-height:36px';open.setAttribute('aria-label','Reproduzir ligação '+sample.id);const direct=el('button','Avaliar ligação');direct.type='button';direct.className='s';direct.onclick=async()=>{direct.disabled=true;try{await openSample({channel:'voice',name,sample,preparedMedia:current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind?current.media:undefined});}catch(e){feedback.textContent=e.message||'Falha ao abrir avaliação.';}finally{direct.disabled=false;}};row.append(direct);}results.append(row);
  }
- let peopleBusy=false,peopleLoaded=false;
- async function loadPeople(){
-  if(peopleBusy)return;peopleBusy=true;
-  const previous=person.value;peopleStatus.textContent='Consultando colaboradores do Suporte…';
-  try{const d=await api('candidates',{mode:'people'});
-   person.replaceChildren(empty);
-   directoryNames=[...new Set((d.people||[]).map(p=>String(p.name||'').trim()).filter(Boolean))];
-   for(const name of directoryNames){const o=el('option',name);o.value=name;person.append(o);}
-   selectedPeople=new Set([...selectedPeople].filter(n=>directoryNames.includes(n)));
-   person.value=selectedPeople.size===1?[...selectedPeople][0]:selectedPeople.size>1?'':directoryNames.includes(previous)?previous:'';
-   if(person.value&&!manualPerson.value.trim())selectedPeople.add(person.value);
-   sync();renderPeopleChoices();peopleLoaded=!!directoryNames.length;
-   peopleStatus.textContent=(d.people?.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Digite o nome manualmente.':' Escolha na lista ou digite o nome completo.');
-  }catch(e){peopleStatus.textContent='Falha no cadastro: '+e.message+' — digite o nome completo ou clique em Atualizar colaboradores.';}finally{peopleBusy=false;}
+ let peopleBusy=false,peopleLoaded=false,peopleRefreshQueued=false;
+ async function loadPeople(force=false){
+  if(peopleBusy){
+   if(force){peopleRefreshQueued=true;peopleStatus.textContent='Atualização solicitada; a consulta atual terminará antes de recarregar.';}
+   return;
+  }
+  peopleBusy=true;
+  try{
+   do{
+    peopleRefreshQueued=false;
+    const previous=person.value;
+    peopleStatus.textContent='Atualizando colaboradores do Suporte…';
+    try{
+     const d=await api('candidates',{mode:'people'});
+     if(!d||d.ok!==true||!Array.isArray(d.people))throw Error('A API não retornou uma lista válida de colaboradores.');
+     person.replaceChildren(empty);
+     directoryNames=[...new Set(d.people.map(p=>String(p.name||'').trim()).filter(Boolean))];
+     for(const name of directoryNames){const o=el('option',name);o.value=name;person.append(o);}
+     selectedPeople=new Set([...selectedPeople].filter(n=>directoryNames.includes(n)));
+     person.value=selectedPeople.size===1?[...selectedPeople][0]:selectedPeople.size>1?'':directoryNames.includes(previous)?previous:'';
+     if(person.value&&!manualPerson.value.trim())selectedPeople.add(person.value);
+     sync();renderPeopleChoices();peopleLoaded=!!directoryNames.length;
+     peopleStatus.textContent=(d.people.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Nenhum colaborador retornado. Confira a sincronização de apontamentos do Suporte.':' Lista atualizada. Escolha na lista ou digite o nome completo.');
+    }catch(e){
+     peopleLoaded=false;
+     peopleStatus.textContent='Falha ao atualizar colaboradores: '+(e.message||'consulta indisponível')+'. Clique novamente para tentar.';
+    }
+   }while(peopleRefreshQueued);
+  }finally{peopleBusy=false;}
  }
- button('Atualizar colaboradores',loadPeople);
+ button('Atualizar colaboradores',()=>loadPeople(true));
  person.addEventListener('focus',()=>{if(!peopleLoaded)loadPeople();});
  document.addEventListener?.('audit:tabchange',e=>{if(e.detail?.tab==='monitoria'&&!peopleLoaded)loadPeople();});
  const monitoriaTab=document.getElementById('t-monitoria');if(monitoriaTab&&!monitoriaTab.classList?.contains('hide')&&!monitoriaTab.hidden)loadPeople();
