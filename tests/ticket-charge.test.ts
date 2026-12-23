@@ -87,7 +87,7 @@ Deno.test('internal note preview creates private-action text with a deduplicatio
  assert(note.text.includes('Olá! Tudo bem?'),'humanized greeting missing');
  assert(note.text.includes('A Central de Auditoria está acompanhando o andamento do chamado #77533'),'internal note wording missing');
  assert(note.text.includes('Agradecemos pela atenção e pela parceria.'),'collaborative closing missing');
- assert(!/\\b(status|previsão|horas)\\b/i.test(note.text),'internal note must not include status, forecast or hours');
+ assert(!/\b(status|previsão|horas)\b/i.test(note.text),'internal note must not include status, forecast or hours');
  assert(note.text.includes('CENTRAL-AUDITORIA-COBRANCA:'+requestId+':77533'),'deduplication marker missing');
  assert(!note.text.includes('http://')&&!note.text.includes('https://'),'note should not contain a public link');
 });
