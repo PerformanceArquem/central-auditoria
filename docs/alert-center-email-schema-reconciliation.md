@@ -181,3 +181,29 @@ A branch foi atualizada com base no código efetivamente implantado da função 
 - Nenhuma função foi publicada, nenhum job executado e nenhum dado ou configuração de produção foi alterado.
 
 **Validação pendente:** o GitHub não retornou workflow run associado ao evento `pull_request` para o head atual; portanto, os testes adicionados ainda não têm resultado automatizado confirmado. A leitura paginada do Movidesk acima de 50 IDs também permanece pendente. Até que isso seja implementado e testado, o envio fica intencionalmente bloqueado quando o volume desatualizado exceder o limite de leitura direta.
+
+
+### Limites oficiais da API Movidesk e decisão para paginação — 23/12/2026
+
+Consulta à documentação oficial atual da API de Tickets confirmou:
+- Limite geral de **10 requisições por minuto** para as APIs de Tickets e Tickets/Past.
+- Após três requisições com erro na API de Tickets, a Movidesk pode responder com HTTP 429 e bloquear novas consultas por 60 segundos; erros repetidos ampliam o bloqueio para 120 e depois 300 segundos. O header `retry-after` informa a espera.
+- `/tickets` cobre tickets atualizados nos últimos 90 dias; tickets mais antigos devem ser consultados em `/tickets/past`.
+- O filtro OData aceita `$filter`, `$top`, `$skip`, `$orderby`; a documentação recomenda filtros incrementais por ID em cenários de alto volume, pois `$skip` pode causar timeout.
+- A consulta de lista tem limite de 1.000 resultados por resposta. O helper atual já divide IDs em grupos de até 50, consulta as duas rotas e ainda pode fazer até três GETs individuais de fallback por grupo.
+
+Referências oficiais consultadas:
+- https://atendimento.movidesk.com/kb/pt-br/article/256/movidesk-ticket-api
+- https://atendimento.movidesk.com/kb/pt-br/article/446011/movidesk-ticket-api-past
+- https://atendimento.movidesk.com/kb/pt-br/article/122106/criaratualizar-artigo
+
+**Decisão de segurança:** não implementar um loop irrestrito de lotes de 50. Um lote pode consumir até duas chamadas de lista e o fallback atual pode elevar esse número; várias iterações podem exceder a cota de 10/minuto ou acionar o bloqueio por falhas. Além disso, a leitura direta atual atualiza apenas o snapshot em memória durante a execução e não persiste um cursor de progresso. Portanto, dividir 2.000 IDs em muitos lotes não cria progresso durável entre execuções.
+
+**Caminho técnico recomendado antes de liberar paginação completa:**
+1. Remover ou redesenhar o fallback individual para que a quantidade máxima de chamadas por lote seja determinística e contabilizada.
+2. Definir um orçamento de requisições por execução com margem para outras rotinas que usam o mesmo token; respeitar `retry-after` e interromper imediatamente em 429 ou falha.
+3. Para volumes que não caibam no orçamento de uma execução, usar um checkpoint durável por ID/lote (ou aproveitar um fluxo de sincronização existente que já persista o resultado), sem reutilizar indevidamente o estado de outro job.
+4. Só considerar a consulta concluída quando cada ID estiver confirmado como encontrado ou encaminhado explicitamente para revisão; qualquer lote incompleto mantém `directUnavailable=true` e bloqueia o dispatch.
+5. Não alterar schema, cron, token, secrets ou produção nesta etapa. Antes de criar checkpoint, identificar se já existe uma estrutura com semântica compatível e apresentar a mudança necessária para revisão.
+
+**Estado desta etapa:** investigação/documentação somente. Nenhuma requisição foi enviada à API Movidesk; nenhum teste de envio foi executado; nenhum dado, função, job ou segredo foi alterado. A barreira fail-closed permanece na branch.
