@@ -12,7 +12,7 @@ export async function readTriageHistories(ids,token,fetcher=fetch){
    const url=new URL('https://api.movidesk.com/public/v1/'+path);
    url.searchParams.set('token',token);url.searchParams.set('$filter',missing.map(id=>'id eq '+id).join(' or '));
    url.searchParams.set('$select','id,subject,ownerTeam,owner,status,baseStatus,createdDate,lastUpdate,slaSolutionDate,slaSolutionDateIsPaused,closedIn,canceledIn,isDeleted,clients,ownerHistories,statusHistories');
-   url.searchParams.set('$expand','owner,ownerHistories,statusHistories');
+   url.searchParams.set('$expand','owner,clients,ownerHistories,statusHistories');
    url.searchParams.set('$top','100');
    requests++;
    const response=await fetcher(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(25000)});
