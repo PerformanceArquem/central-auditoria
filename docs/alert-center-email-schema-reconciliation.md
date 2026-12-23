@@ -293,3 +293,18 @@ Foi identificado que IDs que retornam 404 ou não aparecem na consulta permaneci
 - Não houve criação de tabela ou RPC; usa somente a coluna já existente `last_checked_at`.
 
 **Validação local atualizada:** 15 testes unitários com Node 26, todos aprovados, incluindo a prevenção de starvation. As respostas da API continuam simuladas; nenhuma chamada real foi feita.
+
+
+### Limite final ajustado para convivência com os syncs existentes — 23/12/2026
+
+A inspeção somente leitura dos jobs ativos mostrou que `movidesk-sync-5min`, `movidesk-incremental-15min` e `movidesk-recent-daytime-5min` também podem executar durante a janela do Alert Center (11:30–11:35 UTC). Como a Movidesk limita a API a 10 requisições por minuto, o teto anterior de até 7 chamadas por setor poderia disputar excessivamente a cota com esses syncs.
+
+**Comportamento final da branch:**
+- Até **100 IDs por setor e por execução**.
+- No máximo **2 chamadas de listagem**: `/tickets` e, apenas para IDs ausentes, `/tickets/past`.
+- Removidos os GETs individuais de fallback.
+- HTTP 429 continua interrompendo imediatamente e o dispatch permanece fail-closed.
+- O restante dos IDs avança nas próximas execuções, com o cooldown de 24 horas para itens em revisão evitando starvation.
+- Isso reduz a pressão adicional do Alert Center, mas não garante sozinho a cota global enquanto os outros syncs concorrem; um limitador global compartilhado exigiria coordenação adicional entre funções/jobs. Nenhum cron foi alterado.
+
+**Validação local final do leitor:** 13 testes com Node 26, **13 aprovados e 0 falhas**, usando respostas simuladas. A regressão de `baseStatus` foi adicionada ao conjunto `email-policy.test.mjs`, mas ainda depende de execução conjunta no pipeline/ambiente do repositório. Não houve CI registrado, consulta real à Movidesk ou deploy.
