@@ -8,15 +8,15 @@ import * as triage from './triage-live-reader.mjs';
 const source=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/alert-center-email-dispatch/index.ts',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'').replace('export function createAlertEmailHandler','function createAlertEmailHandler');
 const NOW='2026-11-26T11:30:00Z';
 const row=(id='1',sector='Inteligência')=>({ticket_id:id,source_synced_at:NOW,payload:{subject:'Fixture',ownerTeam:sector,status:'Em Análise',slaSolutionDate:'2026-11-24T11:30:00Z',slaSolutionDateIsPaused:false,createdDate:'2026-11-01T12:00:00Z'}});
-function harness({paused=false,providerAccepts=true,time=NOW,rows=[row()],admin=true,enabled=true,blockedIds=[],reviewUnavailable=false}={}){
+function harness({paused=false,providerAccepts=true,time=NOW,rows=[row()],admin=true,enabled=true,blockedIds=[],reviewUnavailable=false,movideskAvailable=true}={}){
  let handler;let mailCalls=0;const requests=[],reservations=new Map();
  const recipients=policy.EMAIL_SECTORS.map((s,i)=>({id:s.recipientId,name:s.sector,email:'sector'+i+'@arquem.com.br',sectors:[s.sector],active:true,daily_enabled:true}));
  const settings=policy.EMAIL_SECTORS.map(s=>({sector:s.sector,recipient_id:s.recipientId,enabled}));
- const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',SUPABASE_ANON_KEY:'fixture-anon',MOVIDESK_TOKEN:'fixture-movidesk',REPORT_CRON_SECRET:'fixture-cron',GMAIL_WEBAPP_URL:'https://script.google.com/macros/s/fixture/exec',GMAIL_MAIL_SECRET:'fixture-mail'};
+ const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',SUPABASE_ANON_KEY:'fixture-anon',MOVIDESK_TOKEN:movideskAvailable?'fixture-movidesk':'',REPORT_CRON_SECRET:'fixture-cron',GMAIL_WEBAPP_URL:'https://script.google.com/macros/s/fixture/exec',GMAIL_MAIL_SECRET:'fixture-mail'};
  const fetcher=async(url,options={})=>{
  const parsed=new URL(url),name=parsed.pathname.split('/').pop(),method=options.method||'GET';
  requests.push({url:String(url),method});
- if(parsed.hostname==='script.google.com'){if(JSON.parse(options.body).action==='capabilities')return Response.json({sucesso:true});mailCalls++;return Response.json({sucesso:providerAccepts});}
+ if(parsed.hostname==='script.google.com'){if(JSON.parse(options.body).action==='capabilities')return Response.json({sucesso:true});mailCalls++;return Response.json({sucesso:providerAccepts,anexos:0});}
  if(parsed.pathname.endsWith('/auth/v1/user'))return Response.json({id:'fixture-user'});
  if(name==='audit_users')return Response.json(admin?[{user_id:'fixture-user'}]:[]);
  if(name==='audit_alert_email_settings')return Response.json(parsed.searchParams.has('sector')?settings.filter(s=>s.sector===parsed.searchParams.get('sector').slice(3)&&s.enabled):settings);
@@ -29,8 +29,8 @@ function harness({paused=false,providerAccepts=true,time=NOW,rows=[row()],admin=
  if(parsed.hostname==='api.movidesk.com'){
  const filter=parsed.searchParams.get('$filter')||'';
  const ids=[...filter.matchAll(/id eq (\d+)/g)].map(m=>m[1]);
- if(ids.length)return Response.json(ids.map(id=>rows.find(r=>String(r.ticket_id)===id)?.payload||{id:Number(id),ownerTeam:'Inteligência',status:'Em Análise',slaSolutionDate:'2026-11-24T11:30:00Z',slaSolutionDateIsPaused:false,createdDate:'2026-11-01T12:00:00Z'}));
- const id=parsed.searchParams.get('id');if(id)return Response.json(rows.find(r=>String(r.ticket_id)===id)?.payload||{id:Number(id)});
+ if(ids.length)return Response.json(ids.map(id=>rows.find(r=>String(r.ticket_id)===id)?.payload?{...rows.find(r=>String(r.ticket_id)===id).payload,id:Number(id)}:{id:Number(id),ownerTeam:'Inteligência',status:'Em Análise',slaSolutionDate:'2026-11-24T11:30:00Z',slaSolutionDateIsPaused:false,createdDate:'2026-11-01T12:00:00Z'}));
+ const id=parsed.searchParams.get('id');if(id)return Response.json(rows.find(r=>String(r.ticket_id)===id)?.payload?{...rows.find(r=>String(r.ticket_id)===id).payload,id:Number(id)}:{id:Number(id)});
  return Response.json([]);
  }
  if(name==='audit_email_delivery_control')return Response.json([{paused,revision:1}]);
@@ -97,9 +97,9 @@ test('mixed-sector source data reaches only the scheduled sector recipient',asyn
  assert.deepEqual([...h.reservations.values()][0].ticket_ids,['1']);
 });
 test('stale records are not sent and remain visible for review',async()=>{
- const h=harness({rows:[{...row(),source_synced_at:'2026-11-01T12:00:00Z'}]});
+ const h=harness({rows:[{...row(),source_synced_at:'2026-11-01T12:00:00Z'}],movideskAvailable:false});
  const preview=await (await h.handler(h.request('preview'))).json();assert.equal(preview.bundles[0].reviewCount,1);
- const response=await h.handler(h.request());const result=await response.json();assert.equal(response.status,200,JSON.stringify(result));assert.equal(result.empty,true);assert.equal(h.mails(),0);
+ const response=await h.handler(h.request());const result=await response.json();assert.equal(response.status,503,JSON.stringify(result));assert.equal(result.directUnavailable,true);assert.equal(h.mails(),0);
 });
 test('recipient mapping divergence blocks provider calls',async()=>{
  const h=harness();h.settings[0].recipient_id=h.settings[1].recipient_id;
