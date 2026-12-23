@@ -17,6 +17,11 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 - O histórico `supabase_migrations.schema_migrations` do projeto contém nove versões com nomes que não correspondem integralmente ao diretório de migrações da branch `main`. A divergência precisa ser conciliada antes de considerar qualquer migração como aplicada ou pendente.
 - A migração `20261127133000_triage_lookup_review.sql` está marcada como preparada para revisão e não deve ser aplicada automaticamente.
 
+
+- Uma nova inspeção da branch histórica `feat/matriz-distribuicao-emails` confirmou que `email-report-catalog.js` não contém a matriz de destinatários: ele consulta `audit_email_recipients` e `audit_email_sector_dispatches` em tempo de execução. Os endereços literais encontrados nesse arquivo são usados apenas para rótulos de apresentação relacionados a anexos e a uma exceção de frequência; não formam um cadastro completo nem comprovam os vínculos por setor.
+- O SQL histórico `ops/alert-center-email-six-sectors.sql` contém seis UUIDs associados aos nomes dos setores, mas a tabela referenciada `audit_email_recipients` não existe no banco atual. Como não há como confirmar a quem esses UUIDs pertencem, eles permanecem evidência histórica não validada e não podem ser usados como cadastro.
+- A inspeção da tabela `audit_monitoria_manager_routes` também não recuperou destinatários: não há linhas cadastradas. Ela é uma estrutura de roteamento de alertas de monitoria, não substitui o catálogo de relatórios.
+
 ## Arquivo de validação
 `ops/validate-alert-center-email-prerequisites.sql` é somente leitura. Ele lista relações, colunas e a função RPC necessários, marcando cada item como OK ou MISSING. Não cria objetos, não altera dados e não envia e-mails.
 
