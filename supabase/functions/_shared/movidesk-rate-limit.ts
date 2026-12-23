@@ -11,7 +11,7 @@ export async function acquireMovideskRateLimit(
     method: 'POST',
     headers: {
       apikey: serviceRoleKey,
-      Authorization: 'Bearer ' + serviceRoleKey,
+      ...(serviceRoleKey.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + serviceRoleKey }),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ p_limit: 8, p_window_seconds: 60 }),
