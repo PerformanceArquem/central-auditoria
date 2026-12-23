@@ -344,3 +344,18 @@ A inspeção dos três cron jobs de sincronização confirmou concorrência com 
 A recuperação individual limitada foi preservada para o painel manual: no máximo três GETs individuais por execução, sempre com aquisição de slot no limitador global. Isso mantém a identificação de tickets 404 e a consulta do responsável atual, sem permitir rajadas ilimitadas. O orçamento máximo de uma leitura do Alert Center ou da triagem manual é de duas listagens e até três recuperações individuais, mas o teto global compartilhado de 8/60s prevalece.
 
 Os harnesses de integração foram atualizados para injetar o leitor e simular o gate central sem chamadas externas. A execução CI inicial havia revelado 11 falhas de integração por dependências importadas não injetadas nos harnesses e expectativas antigas sobre recuperação individual; essas causas estão sendo corrigidas e serão reavaliadas no novo CI.
+
+
+### Resultado de validação automatizada — 23/12/2026
+
+No commit `445e53363832a6b60eae6531a3b287e26cba8465`:
+- GitHub Actions `Alert center dry-run tests`: **185/185 testes aprovados**.
+- `deno check supabase/functions/alert-center-email-dispatch/index.ts`: aprovado.
+- `Validate deleted Movidesk actions`, incluindo type-check das funções afetadas: aprovado.
+- `Validate pointed-hours source`: aprovado.
+- `Validate Cloudflare public assets`: build aprovado.
+- `Validar confirmações de leitura sem envio`: aprovado.
+- Cloudflare Pages criou preview no projeto de homologação; não houve promoção para produção.
+- O check separado `Workers Builds: central-auditoria` falhou antes de publicar qualquer versão porque o comando configurado `npx wrangler preview` exige um bloco `previews` ausente na configuração Wrangler. É uma pendência de configuração do preview Worker, não uma falha do teste do limitador. Não foi alterado o wrangler config nesta etapa.
+
+O último ajuste no commit `445e533` faz o Alert Center usar a chave administrativa já resolvida pelo próprio handler ao chamar a RPC. O PR continua draft e a migration ainda não foi aplicada.
