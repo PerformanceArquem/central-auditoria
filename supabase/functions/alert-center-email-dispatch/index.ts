@@ -72,7 +72,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  if(refreshPlan.batch.length&&getEnv('MOVIDESK_TOKEN')){
  try{
  const refreshIds=refreshPlan.batch;
- const live=await readTriageHistories(refreshIds,getEnv('MOVIDESK_TOKEN'),fetcher,()=>acquireMovideskRateLimit(getEnv('SUPABASE_URL'),getEnv('SUPABASE_SERVICE_ROLE_KEY')));
+ const live=await readTriageHistories(refreshIds,getEnv('MOVIDESK_TOKEN'),fetcher,()=>acquireMovideskRateLimit(base,key));
  const byId=new Map(live.tickets.map((ticket:Row)=>[String(ticket.id),ticket]));
  // Persist lookup failures before calculating alerts. Preview never writes.
  const observedAt=clock().toISOString();
