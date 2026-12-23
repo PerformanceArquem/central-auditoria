@@ -80,7 +80,7 @@ Deno.test('custom subject and main message appear in the corporate preview',()=>
  assert(composeTicketCharge(base,'direcao@arquem.com.br','Observação').text.includes('Contexto complementar'),'default mode changed');
 });
 
-Deno.test('internal note preview creates only private-action text with Fila guidance and a deduplication marker',()=>{
+Deno.test('internal note preview creates private-action text with a deduplication marker',()=>{
  const requestId='123e4567-e89b-42d3-a456-426614174000';
  const note=internalChargeNote(requestId,{id:'77533',client:'Cliente A',subject:'Tarefa A'});
  assert(note.text.includes('Auditoria de chamado · Central de Auditoria'),'internal note heading missing');
