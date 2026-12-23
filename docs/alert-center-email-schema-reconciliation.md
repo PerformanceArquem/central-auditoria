@@ -165,3 +165,19 @@ Os agendamentos foram apenas inspecionados: nenhum job foi executado, pausado, r
 - Existem 13 destinatários ativos e 4 inativos no cadastro atual.
 - Os jobs de cron de alertas e relatórios estão ativos. Os horários e a existência do segredo no Vault foram consultados sem ler seu valor. Nenhum job foi executado nem modificado.
 - Como o controle global não está pausado e o cron de alertas está ativo, o defeito fail-open identificado merece correção prioritária antes do próximo ciclo agendado. Esta etapa não aplicou hotfix, pois o escopo autorizado continua sendo preparar e revisar a correção, sem alteração de produção.
+
+
+### Correção fail-closed preparada — 23/12/2026
+
+A branch foi atualizada com base no código efetivamente implantado da função versão 12, e não na cópia antiga que estava anteriormente no PR.
+
+- `supabase/functions/alert-center-email-dispatch/index.ts` foi sincronizado com a versão implantada, incluindo a resolução de chave administrativa por `SUPABASE_SECRET_KEYS` e as regras de prévia presentes em produção.
+- `alert-center/email-policy.mjs` foi sincronizado com a versão implantada.
+- Foi adicionado o helper puro `dispatchFreshness(action,directUnavailable)`.
+- No handler, a barreira é executada imediatamente após a tentativa de leitura direta do Movidesk e antes da avaliação, montagem de destinatários, reserva de idempotência ou chamada ao provedor.
+- Para `dispatch` com `directUnavailable=true`, a função retorna HTTP 503 com mensagem explícita de bloqueio. A prévia permanece informativa e não é bloqueada por esse helper.
+- Foram adicionados três testes unitários cobrindo dispatch indisponível, prévia indisponível e dispatch com atualização concluída/não necessária.
+- Comparação posterior confirmou que o índice e a política da branch são idênticos às versões implantadas, descontando apenas o helper/barreira novos.
+- Nenhuma função foi publicada, nenhum job executado e nenhum dado ou configuração de produção foi alterado.
+
+**Validação pendente:** o GitHub não retornou workflow run associado ao evento `pull_request` para o head atual; portanto, os testes adicionados ainda não têm resultado automatizado confirmado. A leitura paginada do Movidesk acima de 50 IDs também permanece pendente. Até que isso seja implementado e testado, o envio fica intencionalmente bloqueado quando o volume desatualizado exceder o limite de leitura direta.
