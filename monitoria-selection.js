@@ -201,7 +201,7 @@ export function mountSelection(anchor,openSample,previewChat){
      else{failures++;show('Chat · '+name+': '+chat.reason.message,null,'chat',name);}
     }
     if(chosen!=='chat'){
-     if(voice.status==='fulfilled'){const calls=(voice.value.calls||[]).filter(c=>!usedVoice.has(c.kind+':'+c.id));const n=calls.length?crypto.getRandomValues(new Uint32Array(1))[0]%calls.length:0;const candidate=calls[n]||null;if(candidate){usedVoice.add(candidate.kind+':'+candidate.id);total++;}show('Ligação sorteada · '+name,candidate,'voice',name);if(voice.value.reason){const reason=name+': '+voice.value.reason+'. Abra Configurações de ramais para confirmar o vínculo.';voiceReasons.push(reason);results.append(el('p',reason));}}
+     if(voice.status==='fulfilled'){const calls=(voice.value.calls||[]).filter(c=>!usedVoice.has(c.kind+':'+c.id));const n=calls.length?crypto.getRandomValues(new Uint32Array(1))[0]%calls.length:0;const candidate=calls[n]||null;if(candidate){usedVoice.add(candidate.kind+':'+candidate.id);total++;}show('Ligação sorteada · '+name,candidate,'voice',name);if(voice.value.reason){const reason=name+': '+voice.value.reason+'.';voiceReasons.push(reason);results.append(el('p',reason));}}
      else{failures++;show('Voz · '+name+': '+voice.reason.message,null,'voice',name);}
     }
     return {total,failures,partial:both.some(x=>x.status==='fulfilled'&&x.value?.partial)};
@@ -242,7 +242,7 @@ export function mountSelection(anchor,openSample,previewChat){
     const calls=d.calls.filter(c=>{const key=c.kind+':'+c.id;if(seen.has(key))return false;seen.add(key);return true;});
     if(!calls.length)show('Ligação — '+name,null,'voice',name);
     for(const call of calls)show('Ligação disponível — '+name,call,'voice',name);
-    if(d.reason){const message=name+': '+d.reason+'. Abra Configurações de ramais para confirmar o vínculo.';reasons.push(message);results.append(el('p',message));}
+    if(d.reason){const message=name+': '+d.reason+'.';reasons.push(message);results.append(el('p',message));}
     return {total:calls.length,partial:d.partial};
    });
    if(!r)return;
