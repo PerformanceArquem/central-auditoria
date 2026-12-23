@@ -179,7 +179,7 @@ export function mountSelection(anchor,openSample,previewChat){
      peopleStatus.textContent=(d.people.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Nenhum colaborador retornado. Confira a sincronização de apontamentos do Suporte.':' Lista atualizada. Escolha na lista ou digite o nome completo.');
     }catch(e){
      peopleLoaded=false;
-     peopleStatus.textContent='Falha ao atualizar colaboradores: '+(e.message||'consulta indisponível')+'. Clique novamente para tentar.';
+     peopleStatus.textContent='Falha no cadastro: '+(e.message||'consulta indisponível')+'. Clique novamente para tentar.';
     }
    }while(peopleRefreshQueued);
   }finally{peopleBusy=false;}
