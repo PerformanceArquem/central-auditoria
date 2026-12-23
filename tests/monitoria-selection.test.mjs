@@ -22,7 +22,7 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.pathname.endsWith('/audit_monitoria_extension_links'))return reply(links,!linksFail);
   if(u.hostname==='api.movidesk.com'&&u.pathname==='/public/v1/persons'){
    const source=people??[{email:login,collaborator_name:ramalName}];
-   return reply(source.map((p,i)=>({id:String(p.id||'agent-'+i),businessName:String(p.businessName||p.collaborator_name||ramalName||extensionName),isActive:p.isActive!==false,personType:p.personType??1,profileType:p.profileType??1,emails:Array.isArray(p.emails)?p.emails:[{email:p.email}]})));
+   return reply(source.map((p,i)=>({id:String(p.id||'agent-'+i),businessName:String(p.businessName||p.collaborator_name||ramalName||extensionName),isActive:p.isActive!==false,personType:p.personType??1,profileType:p.profileType??1,userName:p.userName,email:p.primaryEmail,emails:Array.isArray(p.emails)?p.emails:(p.email!==undefined?[{email:p.email}]:[])})));
   }
   if(u.pathname==='/ramal/relatorio'){
    assert.equal(u.searchParams.get('data_inicio'),'2000-01-01');
@@ -69,6 +69,17 @@ test('falha de identificação não deve aparecer como consulta parcial',async()
 test('login vazio não vincula ramal a cadastro com email vazio',async()=>{setup({login:'',people:[{email:'',collaborator_name:'Ana'}],extensionName:'Nome diferente'});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
 test('login compartilhado por agentes diferentes bloqueia o vínculo',async()=>{setup({people:[{email:'ana@example.com',collaborator_name:'Ana'},{email:'ana@example.com',collaborator_name:'Outra pessoa'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
 test('login normalizado aceita espaços e diferenças de caixa',async()=>{setup({login:' ANA@EXAMPLE.COM ',people:[{email:' ana@example.com ',collaborator_name:'Ana'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
+test('login da Zenvia pode corresponder ao userName único do agente no Movidesk',async()=>{
+ setup({login:'rhyan.m',people:[{userName:'rhyan.m',email:'rhyan.alternate@arquem.com.br',collaborator_name:'Rhyan Martins'}],ramalName:'Rhyan Martins',rosterName:'Rhyan Martins'});
+ const r=res();await voice(request({action:'calls',collaborator:'Rhyan Martins'}),r);
+ assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);
+});
+test('userName duplicado entre agentes diferentes bloqueia a associação automática',async()=>{
+ setup({login:'rhyan.m',people:[{userName:'rhyan.m',email:'a@arquem.com.br',collaborator_name:'Rhyan Martins'},{userName:'other',email:'rhyan.m',collaborator_name:'Outra pessoa'}],ramalName:'Rhyan Martins',rosterName:'Rhyan Martins'});
+ const r=res();await voice(request({action:'calls',collaborator:'Rhyan Martins'}),r);
+ assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);
+ assert.match(r.body.reason,/Movidesk/);
+});
 
 test('vínculo manual confirmado prevalece sobre correspondência automática',async()=>{setup({ramalName:'Outra pessoa',links:[{extension_id:'7',collaborator_name:'Ana',active:true}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
 test('vínculo desativado não bloqueia correspondência automática pelo Movidesk',async()=>{setup({links:[{extension_id:'7',collaborator_name:'Ana',active:false}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
