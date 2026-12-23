@@ -265,3 +265,15 @@ A etapa foi acelerada sem criar tabela, RPC, migration ou alterar cron:
 Após validar o tamanho da consulta OData, o teto foi ampliado de 100 para **200 IDs por execução**, mantendo o mesmo orçamento máximo de **7 requisições**: duas fatias de até 100 IDs, cada uma consultando `/tickets` e, se necessário, `/tickets/past`, mais até três GETs individuais globais. O limite de 200 também foi aplicado à seleção incremental retomável. A consulta individual de fallback continua sem retry e HTTP 429 interrompe imediatamente.
 
 Com isso, cada setor pode reconciliar até 200 IDs stale por ciclo agendado, em vez de 100, sem elevar o teto de requisições por execução. Testes unitários atualizados: **14/14 aprovados**. A validação continua simulada, sem chamadas reais à API.
+
+
+### Correção de integridade da leitura direta — 23/12/2026
+
+A revisão de homologação encontrou dois defeitos na implementação do lote ampliado, corrigidos antes de qualquer publicação:
+
+- O escape da expressão regular dos helpers de persistência e divisão de lotes foi corrigido para validar IDs numéricos reais. Antes da correção, a validação rejeitaria IDs válidos.
+- O import do arquivo de testes passou a incluir `directTicketUpserts` e `splitDirectRefreshIds`, usados nos testes.
+- A seleção de campos da Movidesk agora inclui `createdDate`, `lastUpdate`, `slaSolutionDate`, `slaSolutionDateIsPaused`, `closedIn`, `canceledIn`, `isDeleted` e `clients`, além dos campos de histórico já consultados. Isso preserva as datas e permite que a avaliação posterior descarte chamados cancelados, excluídos ou encerrados usando os campos efetivos do ticket atualizado.
+- A função de avaliação já filtra `closed_at_source`, `closedIn`, `canceledIn`, `isDeleted` e status de encerramento; a leitura direta passa agora os campos necessários para esses filtros.
+
+**Validação repetida após as correções:** 14 testes unitários executados com Node 26 em ambiente local isolado, com respostas Movidesk simuladas — **14 aprovados, 0 falhas**. Nenhuma chamada real à API foi feita.
