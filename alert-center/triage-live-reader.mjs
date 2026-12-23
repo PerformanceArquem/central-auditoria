@@ -1,12 +1,12 @@
 // Read-only Movidesk requests. Results stay in memory; no database writes.
-// One invocation is capped at 100 IDs, four list reads (tickets + tickets/past
-// for two 50-ID batches), and at most three individual recovery reads: 7 total.
+// One invocation is capped at 200 IDs, four list reads (tickets + tickets/past
+// for two 100-ID batches), and at most three individual recovery reads: 7 total.
 export async function readTriageHistories(ids,token,fetcher=fetch){
- if(!Array.isArray(ids)||ids.length>100||ids.some(id=>!/^[0-9]+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid ticket selection');
+ if(!Array.isArray(ids)||ids.length>200||ids.some(id=>!/^[0-9]+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid ticket selection');
  if(!token)throw Error('Movidesk integration unavailable');
  const found=new Map();let requests=0;
- for(let offset=0;offset<ids.length;offset+=50){
-  const batch=ids.slice(offset,offset+50);
+ for(let offset=0;offset<ids.length;offset+=100){
+  const batch=ids.slice(offset,offset+100);
   for(const path of ['tickets','tickets/past']){
    const missing=batch.filter(id=>!found.has(id));if(!missing.length)break;
    const url=new URL('https://api.movidesk.com/public/v1/'+path);
@@ -61,8 +61,8 @@ export function directTicketUpserts(tickets,syncedAt){
  });
 }
 
-export function splitDirectRefreshIds(ids,limit=100){
+export function splitDirectRefreshIds(ids,limit=200){
  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^\\d+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid direct refresh selection');
- if(!Number.isInteger(limit)||limit<1||limit>100)throw Error('Invalid direct refresh limit');
+ if(!Number.isInteger(limit)||limit<1||limit>200)throw Error('Invalid direct refresh limit');
  return {batch:ids.slice(0,limit),remaining:ids.slice(limit)};
 }
