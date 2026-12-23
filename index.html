@@ -5415,6 +5415,7 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
 })();
 
         </script>
+        <script src="/ui/api-json.js"></script>
         <script>
         (() => {
           const form = document.getElementById('tm-login');
@@ -5496,9 +5497,18 @@ if(window.Chart){Chart.defaults.font.family='"Segoe UI",system-ui,sans-serif';Ch
           });
           (async () => {
             try {
-              const response = await fetch('/api/public-config', {cache:'no-store'});
-              const config = await response.json();
-              if (!response.ok) throw new Error(config.error || 'Configuração indisponível');
+              const response = await fetch('/api/public-config', {
+                cache:'no-store',
+                credentials:'same-origin',
+                headers:{Accept:'application/json'}
+              });
+              const config = await window.tmReadApiJson(response, 'API de autenticação');
+              if (typeof config.supabaseUrl !== 'string' ||
+                  !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(config.supabaseUrl) ||
+                  typeof config.supabaseAnonKey !== 'string' ||
+                  !config.supabaseAnonKey.trim()) {
+                throw new Error('A configuração pública do Supabase está incompleta. Avise a Qualidade.');
+              }
               if (!window.supabase?.createClient) throw new Error('Biblioteca Supabase indisponível');
               client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {
                 auth: {persistSession:true, autoRefreshToken:true, detectSessionInUrl:false}
