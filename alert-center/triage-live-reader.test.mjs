@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readTriageHistories} from './triage-live-reader.mjs';
+import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds} from './triage-live-reader.mjs';
 test('uses only GET and checks the older-ticket endpoint for missing IDs',async()=>{
  const paths=[];
  const result=await readTriageHistories(['1','2'],'fixture-token',async(url,options)=>{
