@@ -5,23 +5,28 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 
 ## Evidências observadas no projeto Supabase `yrergpnmxxcuggiassem`
 - A função ativa consultada foi `alert-center-email-dispatch`, versão 2. Não considerar como confirmada a versão 12 citada em mensagem anterior.
+- O inventário de todos os schemas não apresentou `audit_alert_email_settings`, `audit_email_recipients`, `audit_email_holidays`, `audit_triage_lookup_review`, `audit_alert_email_history`, `audit_homologation_ticket_ids` ou `audit_email_delivery_control`.
+- A tabela `audit_email_sector_dispatches`, consultada pelo catálogo administrativo `email-report-catalog.js`, também não existe no projeto atual.
 - O esquema público consultado contém `audit_direct_tickets`, `audit_direct_appointments`, `audit_recent_reconcile_state` e `audit_users`.
-- `audit_recent_reconcile_state` usa a coluna `is_completed`; o código ativo consulta `completed`. Essa divergência precisa ser corrigida no código ou resolvida por contrato explícito antes do deploy.
-- O inventário de tabelas consultado não apresentou `audit_alert_email_settings`, `audit_email_recipients`, `audit_email_holidays`, `audit_triage_lookup_review`, `audit_alert_email_history`, `audit_homologation_ticket_ids` ou `audit_email_delivery_control`.
-- O repositório já contém SQL de instalação em `ops/alert-center-email-six-sectors.sql`, mas ele depende de `audit_email_recipients` e de IDs fixos de destinatários. Não aplicar esse script até reconciliar a origem e validar os seis cadastros.
-- A migração `20261127133000_triage_lookup_review.sql` é explicitamente marcada como preparada para revisão e não deve ser aplicada automaticamente.
+- `audit_recent_reconcile_state` usa a coluna `is_completed); o código ativo consulta `completed`. Essa divergência precisa ser corrigida no código ou resolvida por contrato explícito antes do deploy.
+- A tabela `audit_email_recipients` é consumida pelo catálogo administrativo e pela função de dispatch, mas não foi encontrada uma migração de criação correspondente no histórico atual do banco. O catálogo espera registros com nome, e-mail, setor(es), permissões de frequência, status e vínculos de colaboradores.
+- O SQL `ops/alert-center-email-six-sectors.sql` cria configurações e histórico, mas depende de `audit_email_recipients` e insere seis UUIDs fixos. Não aplicar esse script até reconciliar a origem dos cadastros e validar os seis vínculos reais.
+- A busca de código e a revisão dos arquivos de operação disponíveis não localizaram uma fonte canônica confirmada para esses seis destinatários. Portanto, nenhum endereço ou UUID deve ser inferido a partir de scripts antigos.
+- O histórico `supabase_migrations.schema_migrations` do projeto contém nove versões com nomes que não correspondem integralmente ao diretório de migrações da branch `main`. A divergência precisa ser conciliada antes de considerar qualquer migração como aplicada ou pendente.
+- A migração `20261127133000_triage_lookup_review.sql` está marcada como preparada para revisão e não deve ser aplicada automaticamente.
 
 ## Arquivo de validação
 `ops/validate-alert-center-email-prerequisites.sql` é somente leitura. Ele lista relações, colunas e a função RPC necessários, marcando cada item como OK ou MISSING. Não cria objetos, não altera dados e não envia e-mails.
 
 ## Plano de correção — ainda não aplicado
-1. Confirmar o projeto e o inventário completo do esquema com `list_tables(verbose=true)`.
-2. Recuperar a fonte canônica dos destinatários e a migração que deveria criar `audit_email_recipients`; não inventar destinatários nem IDs.
+1. Recuperar a fonte canônica dos destinatários e o contrato completo de `audit_email_recipients`; validar a origem dos seis cadastros sem expor e-mails nem inventar IDs.
+2. Reconciliar o histórico de migrações do projeto com o estado real do schema antes de preparar qualquer DDL.
 3. Corrigir o contrato `is_completed` versus `completed` e adicionar teste automatizado de integração para a leitura do checkpoint.
-4. Revisar dependências da RPC de snapshot, feriados, revisão de chamados e histórico, incluindo exclusão de chamados deletados e de homologação.
-5. Implementar leitura direta Movidesk paginada e limitada, com tratamento de falhas por lote; não marcar como sincronizado um chamado que não foi confirmado na API.
-6. Validar prévia em ambiente isolado com destinatários fictícios e provedor simulado. A prévia deve incluir setores inativos como desabilitados sem abortar a consulta; dispatch deve continuar recusando setores inativos.
-7. Somente após revisão e aprovação separadas, planejar migração/deploy. Nenhum envio real deve ser feito durante homologação.
+4. Definir e validar as dependências ausentes: configurações por setor, feriados, revisão de chamados, histórico, snapshot e tabela de histórico do catálogo administrativo.
+5. Garantir que chamados deletados e chamados de homologação sejam excluídos da consulta e de qualquer pontuação ou relatório.
+6. Implementar leitura direta Movidesk paginada e limitada, com tratamento de falhas por lote; não marcar como sincronizado um chamado que não foi confirmado na API.
+7. Validar prévia em ambiente isolado com destinatários fictícios e provedor simulado. A prévia deve mostrar setores inativos como desabilitados sem abortar a consulta; dispatch deve continuar recusando setores inativos.
+8. Somente após revisão e aprovação separadas, planejar migração/deploy. Nenhum envio real deve ser feito durante homologação.
 
 ## Restrições
 - Não executar `dispatch`, não chamar o provedor Gmail/Apps Script e não enviar mensagens.
