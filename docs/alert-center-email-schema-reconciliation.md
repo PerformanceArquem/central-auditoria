@@ -156,3 +156,12 @@ A consulta a `cron.job` confirmou estes agendamentos ativos no backend publicado
 A leitura dos comandos foi feita com valores literais ocultados. Os jobs que chamam funções protegidas usam `net.http_post`, configuram o cabeçalho `x-report-secret` e consultam o segredo pelo Vault. Foi confirmado apenas o nome do registro `report_cron_secret`; o valor do segredo não foi lido, exibido nem alterado.
 
 Os agendamentos foram apenas inspecionados: nenhum job foi executado, pausado, reprogramado ou alterado. A existência do segredo no Vault e sua referência pelos jobs não substituem a revisão da rotação, permissões e do ciclo de vida do segredo.
+
+
+### Estado operacional dos controles (consulta somente leitura)
+
+- O controle global `audit_email_delivery_control` está com `paused=false`, revisão 3. Isso significa que a chave global não está pausada; não significa, isoladamente, que o envio esteja habilitado por todas as flags e condições do código.
+- Há seis configurações setoriais marcadas como habilitadas; uma delas aponta para destinatário inativo. A função de dispatch valida o cadastro ativo antes do envio e deve falhar fechado para esse vínculo. Não corrigir o registro automaticamente.
+- Existem 13 destinatários ativos e 4 inativos no cadastro atual.
+- Os jobs de cron de alertas e relatórios estão ativos. Os horários e a existência do segredo no Vault foram consultados sem ler seu valor. Nenhum job foi executado nem modificado.
+- Como o controle global não está pausado e o cron de alertas está ativo, o defeito fail-open identificado merece correção prioritária antes do próximo ciclo agendado. Esta etapa não aplicou hotfix, pois o escopo autorizado continua sendo preparar e revisar a correção, sem alteração de produção.
