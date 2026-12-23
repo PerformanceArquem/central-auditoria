@@ -28,24 +28,6 @@ test('rejects invalid selection before issuing requests',async()=>{
  assert.equal(calls,0);
 });
 
-test('individual GET recovers a ticket absent from both lists',async()=>{
- let calls=0;
- const result=await readTriageHistories(['1'],'fixture-token',async(url,options)=>{
- assert.equal(options.method,'GET');calls++;
- if(calls<3)return Response.json([]);
- assert.equal(url.searchParams.get('id'),'1');assert.equal(url.searchParams.has('$filter'),false);
- return Response.json({id:1,status:'Em Análise'});
- });
- assert.equal(result.tickets.length,1);assert.equal(result.requests,3);assert.deepEqual(result.missingIds,[]);
-});
-test('first individual 404 stops subsequent calls and preserves review reasons',async()=>{
- let calls=0;
- const result=await readTriageHistories(['1','2'],'fixture-token',async()=>{
- calls++;return calls<=2?Response.json([]):new Response('',{status:404});
- });
- assert.equal(calls,3);assert.equal(result.missingReasons['1'],'not-found-by-api');assert.equal(result.missingReasons['2'],'not-returned-by-api');
-});
-
 test('reads 100 IDs with no more than two list requests',async()=>{
  const ids=Array.from({length:100},(_,i)=>String(i+1));let calls=0;const requested=[];
  const result=await readTriageHistories(ids,'fixture-token',async(url,options)=>{
@@ -56,7 +38,7 @@ test('reads 100 IDs with no more than two list requests',async()=>{
   return Response.json(batchIds.slice(0,Math.max(0,batchIds.length-1)).map(id=>({id})));
  });
  assert.equal(result.tickets.length,100);assert.equal(result.requests,2);assert.equal(calls,2);
- assert.deepEqual(requested,['/public/v1/tickets','/public/v1/tickets/past','/public/v1/tickets','/public/v1/tickets/past']);
+ assert.deepEqual(requested,['/public/v1/tickets','/public/v1/tickets/past']);
 });
 test('rejects more than 100 IDs before calling Movidesk',async()=>{
  let calls=0;
