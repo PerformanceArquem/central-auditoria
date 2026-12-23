@@ -308,3 +308,32 @@ A inspeção somente leitura dos jobs ativos mostrou que `movidesk-sync-5min`, `
 - Isso reduz a pressão adicional do Alert Center, mas não garante sozinho a cota global enquanto os outros syncs concorrem; um limitador global compartilhado exigiria coordenação adicional entre funções/jobs. Nenhum cron foi alterado.
 
 **Validação local final do leitor:** 13 testes com Node 26, **13 aprovados e 0 falhas**, usando respostas simuladas. A regressão de `baseStatus` foi adicionada ao conjunto `email-policy.test.mjs`, mas ainda depende de execução conjunta no pipeline/ambiente do repositório. Não houve CI registrado, consulta real à Movidesk ou deploy.
+
+
+### Limitador global compartilhado da API Movidesk — 23/12/2026
+
+A inspeção dos três cron jobs de sincronização confirmou concorrência com a janela do Alert Center. Os checkpoints existentes controlam lotes e leases, mas não compartilham orçamento de requisições. Foi preparada uma solução comum para as quatro Edge Functions:
+
+- `alert-center-email-dispatch`
+- `movidesk-incremental-sync`
+- `movidesk-direct-sync`
+- `movidesk-recent-appointments`
+
+**Mecanismo preparado:**
+- Nova RPC `audit_movidesk_rate_limit`, protegida por `SECURITY DEFINER`, executável somente por `service_role`.
+- Tabela privada `audit_movidesk_api_rate_limit`, sem acesso para `anon` ou `authenticated`.
+- Janela deslizante real de 60 segundos, serializada por advisory transaction lock; não é janela fixa que permitiria rajadas na virada do minuto.
+- Orçamento compartilhado de **8 chamadas por 60 segundos** para todas as funções, deixando duas chamadas de margem em relação ao limite documentado de 10/minuto.
+- Cada função adquire um slot imediatamente antes de cada chamada Movidesk. Se o limite for atingido, recebe o tempo de espera e não chama a API. Se a RPC/tabela estiver indisponível, a função falha fechada.
+- O Alert Center continua bloqueando o envio quando a leitura direta não pode ser concluída; não há envio parcial.
+- Compatibilidade com chaves JWT de service role e chaves secret `sb_secret_`.
+
+**Arquivos preparados na branch:**
+- `supabase/migrations/20261223180000_movidesk_global_rate_limit.sql`
+- `supabase/functions/_shared/movidesk-rate-limit.ts`
+- Testes do helper e da barreira de chamadas no leitor do Alert Center.
+- Atualizadas as quatro funções; o fonte `movidesk-direct-sync` foi incluído na árvore do repositório a partir da versão implantada 16 para permitir revisão e versionamento.
+
+**Pré-requisito de implantação:** aplicar primeiro a migration e depois publicar as quatro funções com o helper compartilhado. Se as funções forem publicadas antes da migration, as chamadas serão bloqueadas por segurança. Não aplicar a migration nem publicar funções automaticamente.
+
+**Estado:** apenas alterações na branch de preparação. Migration não aplicada; funções não implantadas; cron, secrets e dados inalterados. Nenhuma chamada real à Movidesk ou envio de e-mail foi executado. Os novos testes foram adicionados, mas ainda precisam ser executados em ambiente Node/Deno e no CI antes de retirar o rascunho do PR.
