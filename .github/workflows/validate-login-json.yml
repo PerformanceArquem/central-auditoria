@@ -7,6 +7,7 @@ on:
       - "ui/api-json.js"
       - "cloudflare/worker.baseline.mjs"
       - "cloudflare/production-proxy.mjs"
+      - "cloudflare/admin-settings-index.mjs"
       - "wrangler.jsonc"
       - "tests/login-json-bootstrap.test.mjs"
       - "tests/production-proxy.test.mjs"
@@ -41,4 +42,4 @@ jobs:
           node --check cloudflare/production-proxy.mjs
           node --check ui/api-json.js
       - name: Test login JSON contract and Wrangler proxy configuration
-        run: node --test tests/login-json-bootstrap.test.mjs tests/production-proxy.test.mjs tests/worker-auth-json.test.mjs
+        run: node --test tests/login-json-bootstrap.test.mjs tests/production-proxy.test.mjs tests/worker-auth-json.test.mjs tests/cloudflare-root-html-sync.test.mjs
