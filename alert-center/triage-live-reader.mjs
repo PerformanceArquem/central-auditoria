@@ -11,7 +11,7 @@ export async function readTriageHistories(ids,token,fetcher=fetch){
    const missing=batch.filter(id=>!found.has(id));if(!missing.length)break;
    const url=new URL('https://api.movidesk.com/public/v1/'+path);
    url.searchParams.set('token',token);url.searchParams.set('$filter',missing.map(id=>'id eq '+id).join(' or '));
-   url.searchParams.set('$select','id,subject,ownerTeam,owner,status,baseStatus,closedIn,ownerHistories,statusHistories');
+   url.searchParams.set('$select','id,subject,ownerTeam,owner,status,baseStatus,createdDate,lastUpdate,slaSolutionDate,slaSolutionDateIsPaused,closedIn,canceledIn,isDeleted,clients,ownerHistories,statusHistories');
    url.searchParams.set('$expand','owner,ownerHistories,statusHistories');
    url.searchParams.set('$top','100');
    requests++;
@@ -49,7 +49,7 @@ export function directTicketUpserts(tickets,syncedAt){
  const seen=new Set();
  return tickets.map(ticket=>{
   const id=String(ticket?.id??'');
-  if(!/^\\d+$/.test(id)||seen.has(id))throw Error('Invalid or duplicate direct ticket ID');
+  if(!/^\d+$/.test(id)||seen.has(id))throw Error('Invalid or duplicate direct ticket ID');
   seen.add(id);
   return {
    ticket_id:id,payload:ticket,
@@ -62,7 +62,7 @@ export function directTicketUpserts(tickets,syncedAt){
 }
 
 export function splitDirectRefreshIds(ids,limit=200){
- if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^\\d+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid direct refresh selection');
+ if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^\d+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid direct refresh selection');
  if(!Number.isInteger(limit)||limit<1||limit>200)throw Error('Invalid direct refresh limit');
  return {batch:ids.slice(0,limit),remaining:ids.slice(limit)};
 }
