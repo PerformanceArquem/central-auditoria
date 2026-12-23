@@ -44,3 +44,31 @@ test('first individual 404 stops subsequent calls and preserves review reasons',
  });
  assert.equal(calls,3);assert.equal(result.missingReasons['1'],'not-found-by-api');assert.equal(result.missingReasons['2'],'not-returned-by-api');
 });
+
+test('paginates 51 to 100 IDs in 50-ID list batches within seven requests',async()=>{
+ const ids=Array.from({length:75},(_,i)=>String(i+1));let calls=0;const requested=[];
+ const result=await readTriageHistories(ids,'fixture-token',async(url,options)=>{
+  calls++;requested.push(url.pathname);assert.equal(options.method,'GET');
+  const filter=url.searchParams.get('$filter')||'';
+  const batchIds=[...filter.matchAll(/id eq (\\d+)/g)].map(m=>Number(m[1]));
+  if(url.pathname.endsWith('/tickets/past'))return Response.json(batchIds.map(id=>({id})));
+  return Response.json(batchIds.slice(0,Math.max(0,batchIds.length-1)).map(id=>({id})));
+ });
+ assert.equal(result.tickets.length,75);assert.equal(result.requests,4);assert.equal(calls,4);
+ assert.deepEqual(requested,['/public/v1/tickets','/public/v1/tickets/past','/public/v1/tickets','/public/v1/tickets/past']);
+});
+test('rejects more than 100 IDs before calling Movidesk',async()=>{
+ let calls=0;
+ await assert.rejects(readTriageHistories(Array.from({length:101},(_,i)=>String(i+1)),'fixture-token',async()=>{calls++;return Response.json([]);}),/Invalid ticket selection/);
+ assert.equal(calls,0);
+});
+test('caps individual fallback reads globally across paginated batches',async()=>{
+ const ids=Array.from({length:51},(_,i)=>String(i+1));let calls=0;
+ const result=await readTriageHistories(ids,'fixture-token',async(url)=>{
+  calls++;
+  if(url.searchParams.has('$filter'))return Response.json([]);
+  return Response.json({id:Number(url.searchParams.get('id'))});
+ });
+ assert.equal(result.requests,7);assert.equal(calls,7);assert.equal(result.tickets.length,3);
+ assert.equal(result.missingIds.length,48);
+});
