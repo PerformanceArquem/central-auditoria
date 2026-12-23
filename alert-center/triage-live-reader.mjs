@@ -1,8 +1,7 @@
 // Read-only Movidesk requests. Results stay in memory; no database writes.
-// One invocation is capped at 200 IDs, four list reads (tickets + tickets/past
-// for two 100-ID batches), and at most three individual recovery reads: 7 total.
+// One invocation is capped at 100 IDs and at most two list reads: /tickets, then /tickets/past for IDs not returned by the current endpoint.
 export async function readTriageHistories(ids,token,fetcher=fetch){
- if(!Array.isArray(ids)||ids.length>200||ids.some(id=>!/^[0-9]+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid ticket selection');
+ if(!Array.isArray(ids)||ids.length>100||ids.some(id=>!/^[0-9]+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid ticket selection');
  if(!token)throw Error('Movidesk integration unavailable');
  const found=new Map();let requests=0;
  for(let offset=0;offset<ids.length;offset+=100){
@@ -25,22 +24,9 @@ export async function readTriageHistories(ids,token,fetcher=fetch){
    }
   }
  }
- // Across the entire selection, not per batch: at most three fallback GETs.
- const pending=ids.filter(id=>!found.has(id)),missingReasons={};
- for(const id of pending.slice(0,3)){
-  const url=new URL('https://api.movidesk.com/public/v1/tickets');
-  url.searchParams.set('token',token);url.searchParams.set('id',id);
-  requests++;
-  const response=await fetcher(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(25000)});
-  if(response.status===429){const error=new Error('Movidesk rate limit');error.code='rate-limit';throw error;}
-  if(response.status===404){missingReasons[id]='not-found-by-api';break;}
-  if(!response.ok)throw Error('Movidesk individual read unavailable');
-  const ticket=await response.json();
-  if(!ticket||Array.isArray(ticket)||String(ticket.id)!==id)throw Error('Unexpected individual ticket');
-  found.set(id,ticket);
- }
- for(const id of ids.filter(id=>!found.has(id)))missingReasons[id]??='not-returned-by-api';
- if(requests>7)throw Error('Movidesk request budget exceeded');
+ const missingReasons={};
+ for(const id of ids.filter(id=>!found.has(id)))missingReasons[id]='not-returned-by-api';
+ if(requests>2)throw Error('Movidesk request budget exceeded');
  return {tickets:[...found.values()],missingIds:ids.filter(id=>!found.has(id)),missingReasons,requests};
 }
 
@@ -61,9 +47,9 @@ export function directTicketUpserts(tickets,syncedAt){
  });
 }
 
-export function splitDirectRefreshIds(ids,limit=200){
+export function splitDirectRefreshIds(ids,limit=100){
  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^\d+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid direct refresh selection');
- if(!Number.isInteger(limit)||limit<1||limit>200)throw Error('Invalid direct refresh limit');
+ if(!Number.isInteger(limit)||limit<1||limit>100)throw Error('Invalid direct refresh limit');
  return {batch:ids.slice(0,limit),remaining:ids.slice(limit)};
 }
 
