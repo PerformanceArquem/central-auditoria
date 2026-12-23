@@ -128,7 +128,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  }
  }catch{}
  const history=await db('audit_alert_email_history?local_date=eq.'+local.date+'&select=sector,status,parts,accepted_parts,sent_at,error_summary&limit=7');
- return reply({ok:true,preview:true,sent:false,providerReady,reference:clock().toISOString(),directReads,directUnavailable,schedule:'Dias úteis, das 08h30 às 08h35 (Brasília)',appointmentCoverage,bundles,history});
+ return reply({ok:true,preview:true,sent:false,providerReady,reference:clock().toISOString(),directReads,directUnavailable,schedule:'Dias úteis, das 08h30 às 08h39 (Brasília)',appointmentCoverage,bundles,history});
  }
  const bundle=bundles[0];
  if(!bundle.enabled)return reply({ok:true,sent:false,skipped:'Setor desabilitado.'});
