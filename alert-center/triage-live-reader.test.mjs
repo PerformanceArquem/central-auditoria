@@ -72,3 +72,13 @@ test('caps individual fallback reads globally across paginated batches',async()=
  assert.equal(result.requests,7);assert.equal(calls,7);assert.equal(result.tickets.length,3);
  assert.equal(result.missingIds.length,48);
 });
+
+test('builds idempotent direct-ticket upserts with source timestamps',()=>{
+ const syncedAt='2026-12-23T12:00:00.000Z';
+ const rows=directTicketUpserts([{id:123,createdDate:'2026-01-01T00:00:00Z',lastUpdate:'2026-12-23T11:00:00Z',closedIn:null,status:'Em análise'}],syncedAt);
+ assert.deepEqual(rows,[{ticket_id:'123',payload:{id:123,createdDate:'2026-01-01T00:00:00Z',lastUpdate:'2026-12-23T11:00:00Z',closedIn:null,status:'Em análise'},created_at_source:'2026-01-01T00:00:00Z',last_update_source:'2026-12-23T11:00:00Z',closed_at_source:null,source_synced_at:syncedAt}]);
+});
+test('rejects invalid or duplicate IDs before persistence',()=>{
+ assert.throws(()=>directTicketUpserts([{id:'1'},{id:'1'}],'2026-12-23T12:00:00Z'),/duplicate/);
+ assert.throws(()=>directTicketUpserts([{id:'1 or id gt 0'}],'2026-12-23T12:00:00Z'),/ID/);
+});
