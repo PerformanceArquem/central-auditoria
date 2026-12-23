@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds} from './triage-live-reader.mjs';
+import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds,isDirectRefreshDue} from './triage-live-reader.mjs';
 test('uses only GET and checks the older-ticket endpoint for missing IDs',async()=>{
  const paths=[];
  const result=await readTriageHistories(['1','2'],'fixture-token',async(url,options)=>{
@@ -93,4 +93,12 @@ test('splits large stale selections into a resumable 200-ID first batch',()=>{
 test('rejects duplicate IDs and batch limits above the request budget',()=>{
  assert.throws(()=>splitDirectRefreshIds(['1','1']),/selection/);
  assert.throws(()=>splitDirectRefreshIds(['1'],201),/limit/);
+});
+
+test('does not let unresolved lookup reviews starve later refresh batches',()=>{
+ const now='2026-12-23T12:00:00.000Z';
+ assert.equal(isDirectRefreshDue('2026-12-01T00:00:00Z',now,true,now),false);
+ assert.equal(isDirectRefreshDue('2026-12-01T00:00:00Z','2026-12-22T11:59:59Z',true,now),true);
+ assert.equal(isDirectRefreshDue('2026-12-22T11:59:59Z',null,false,now),true);
+ assert.equal(isDirectRefreshDue(now,null,false,now),false);
 });
