@@ -67,7 +67,7 @@ export function mountSelection(anchor,openSample,previewChat){
   for(const item of directory.extensions){
    const id=String(item.id),link=linksById.get(id),row=el('div');
    row.style.cssText='display:grid;grid-template-columns:minmax(90px,130px) minmax(180px,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #e2e8f0';
-   const number=el('strong','Ramal '+id);number.style.cssText='font-size:13px';
+   const number=el('strong','Ramal '+String(item.number||id));number.style.cssText='font-size:13px';
    if(link){
     const label=el('span',String(link.collaborator_name||item.name||'Nome não identificado')+' · '+(link.active?'Vinculado':'Vínculo desativado'));
     row.append(number,label);
