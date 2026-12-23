@@ -186,8 +186,8 @@ export function mountSelection(anchor,openSample,previewChat){
  const refreshPeopleButton=button('Atualizar colaboradores',()=>{});
  refreshPeopleButton.id='mon-refresh-people';
  refreshPeopleButton.setAttribute('aria-label','Atualizar lista de colaboradores do Suporte');
- refreshPeopleButton.addEventListener('click',async event=>{
-  event.preventDefault();
+ refreshPeopleButton.onclick=async event=>{
+  event?.preventDefault?.();
   if(refreshPeopleButton.disabled)return;
   refreshPeopleButton.disabled=true;
   refreshPeopleButton.textContent='Atualizando colaboradores…';
@@ -195,7 +195,7 @@ export function mountSelection(anchor,openSample,previewChat){
   try{await loadPeople(true);}
   catch(error){peopleStatus.textContent='Não foi possível atualizar colaboradores: '+(error?.message||'erro inesperado')+'. Tente novamente.';}
   finally{refreshPeopleButton.disabled=false;refreshPeopleButton.textContent='Atualizar colaboradores';}
- });
+ };
  person.addEventListener('focus',()=>{if(!peopleLoaded)loadPeople();});
  document.addEventListener?.('audit:tabchange',e=>{if(e.detail?.tab==='monitoria'&&!peopleLoaded)loadPeople();});
  const monitoriaTab=document.getElementById('t-monitoria');if(monitoriaTab&&!monitoriaTab.classList?.contains('hide')&&!monitoriaTab.hidden)loadPeople();
