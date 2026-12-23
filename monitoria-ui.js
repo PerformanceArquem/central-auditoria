@@ -242,7 +242,7 @@
          const row=document.createElement('div');
          row.style.cssText='border:1px solid #dae2ee;border-radius:8px;padding:10px;margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap';
          const description=document.createElement('span');
-         const operator=collaborator?' · Operador: '+collaborator:'';
+         const operator=call.operatorName?' · Operador: '+call.operatorName:(collaborator?' · Colaborador: '+collaborator:'');
          description.textContent='#'+call.id+' · '+call.direction+' · '+call.started+' · '+call.status+' · '+call.durationSeconds+'s'+operator;
          const button=document.createElement('button');
          button.type='button';button.className='s';
