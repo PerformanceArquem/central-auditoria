@@ -1,5 +1,5 @@
 import {EMAIL_SECTORS,localClock,idleCoverageStart,inEmailWindow,sectorRecipient,evaluateEmailAlerts,dispatchFreshness,alertBody,formatEmailDates,formatAlertHtml} from '../../../alert-center/email-policy.mjs';
-import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds} from '../../../alert-center/triage-live-reader.mjs';
+import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds,isDirectRefreshDue} from '../../../alert-center/triage-live-reader.mjs';
 import {composeTicketCharge} from '../audit-email-dispatch/ticket-charge.ts';
 import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
 type Row=Record<string,any>;
@@ -52,19 +52,19 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  if(!Array.isArray(records)||records.length>2000)throw Error('Seleção incompleta.');
  const selectedSector=body.action==='dispatch'?EMAIL_SECTORS[body.sectorIndex].sector:null;
  const lookupBlocks=async(ids:string[])=>{
- const blocked=new Set<string>();
+ const blocked=new Map<string,string|null>();
  const unique=[...new Set(ids)];
  if(unique.some(id=>!/^\d+$/.test(id)))throw Error('Identificador inválido.');
  for(let offset=0;offset<unique.length;offset+=50){
  const batch=unique.slice(offset,offset+50);
- const rows=await db('audit_triage_lookup_review?ticket_id=in.('+batch.join(',')+')&resolved_at=is.null&select=ticket_id&limit=51');
+ const rows=await db('audit_triage_lookup_review?ticket_id=in.('+batch.join(',')+')&resolved_at=is.null&select=ticket_id,last_checked_at&limit=51');
  if(!Array.isArray(rows)||rows.length>batch.length||rows.some((r:Row)=>!batch.includes(String(r.ticket_id))))throw Error('Consulta de revisão incompleta.');
- for(const row of rows)blocked.add(String(row.ticket_id));
+ for(const row of rows)blocked.set(String(row.ticket_id),row.last_checked_at?String(row.last_checked_at):null);
  }
  return blocked;
  };
  const blocked=await lookupBlocks(records.map((r:Row)=>String(r.ticket_id)));
- const staleIds=records.filter((row:Row)=>(!selectedSector||row.payload?.ownerTeam===selectedSector)&&(blocked.has(String(row.ticket_id))||!Number.isFinite(Date.parse(row.source_synced_at))||Date.parse(now)-Date.parse(row.source_synced_at)>86400000)).map((row:Row)=>String(row.ticket_id));
+ const staleIds=records.filter((row:Row)=>(!selectedSector||row.payload?.ownerTeam===selectedSector)&&(isDirectRefreshDue(row.source_synced_at,blocked.get(String(row.ticket_id)),blocked.has(String(row.ticket_id)),now))).map((row:Row)=>String(row.ticket_id));
  let directReads=0,directUnavailable=false;
  // Read-only refresh: unchanged tickets may have old import timestamps even while still open.
  const refreshPlan=splitDirectRefreshIds(staleIds);
@@ -87,7 +87,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const reason=(live.missingReasons as Record<string,string> | undefined)?.[id];
  if(reason){
  if(!['not-found-by-api','not-returned-by-api'].includes(reason))throw Error('Motivo de revisão inválido.');
- blocked.add(id);
+ blocked.set(id,observedAt);
  if(body.action==='dispatch'){
  await db('audit_triage_lookup_review?on_conflict=ticket_id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({ticket_id:id,reason,first_seen_at:observedAt,last_checked_at:observedAt})});
  await db('audit_triage_lookup_review?ticket_id=eq.'+id+'&last_checked_at=lte.'+encodeURIComponent(now),{method:'PATCH',body:JSON.stringify({reason,last_checked_at:observedAt,resolved_at:null})});
