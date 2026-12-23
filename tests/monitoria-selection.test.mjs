@@ -69,6 +69,16 @@ test('falha de identificação não deve aparecer como consulta parcial',async()
 test('login vazio não vincula ramal a cadastro com email vazio',async()=>{setup({login:'',people:[{email:'',collaborator_name:'Ana'}],extensionName:'Nome diferente'});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
 test('login compartilhado por agentes diferentes bloqueia o vínculo',async()=>{setup({people:[{email:'ana@example.com',collaborator_name:'Ana'},{email:'ana@example.com',collaborator_name:'Outra pessoa'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);});
 test('login normalizado aceita espaços e diferenças de caixa',async()=>{setup({login:' ANA@EXAMPLE.COM ',people:[{email:' ana@example.com ',collaborator_name:'Ana'}]});const r=res();await voice(request({action:'calls'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
+test('consulta de agentes usa userName e não seleciona email como propriedade raiz inexistente',async()=>{
+ const calls=setup({login:'rhyan.m',people:[{userName:'rhyan.m',email:'rhyan@example.com',collaborator_name:'Rhyan Martins'}],ramalName:'Rhyan Martins',rosterName:'Rhyan Martins'});
+ const r=res();await voice(request({action:'calls',collaborator:'Rhyan Martins'}),r);
+ assert.equal(r.statusCode,200);
+ const query=calls.find(u=>u.hostname==='api.movidesk.com'&&u.pathname==='/public/v1/persons');
+ assert.ok(query);
+ assert.equal(query.searchParams.get('$select'),'id,businessName,isActive,personType,profileType,userName');
+ assert.equal(query.searchParams.get('$expand'),'emails');
+ assert.equal(query.searchParams.get('$select').split(',').includes('email'),false);
+});
 test('login da Zenvia pode corresponder ao userName único do agente no Movidesk',async()=>{
  setup({login:'rhyan.m',people:[{userName:'rhyan.m',email:'rhyan.alternate@arquem.com.br',collaborator_name:'Rhyan Martins'}],ramalName:'Rhyan Martins',rosterName:'Rhyan Martins'});
  const r=res();await voice(request({action:'calls',collaborator:'Rhyan Martins'}),r);
