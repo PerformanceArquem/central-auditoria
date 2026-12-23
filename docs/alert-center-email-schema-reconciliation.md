@@ -280,3 +280,16 @@ A revisão de homologação encontrou dois defeitos na implementação do lote a
 
 
 **Complemento de compatibilidade com o contrato oficial Movidesk:** a leitura direta também expande `clients` para preservar os dados do solicitante. A avaliação agora considera o `baseStatus` oficial além do status personalizado, descartando os estados-base `Canceled`, `Resolved` e `Closed`, mesmo que o texto do status personalizado esteja diferente. A documentação oficial confirma esses valores e os campos de data/SLA; também descreve `canceledIn` e `isDeleted` no retorno de ticket. A nova regressão cobre os três estados-base.
+
+
+### Retomada sem starvation de chamados em revisão — 23/12/2026
+
+Foi identificado que IDs que retornam 404 ou não aparecem na consulta permaneciam no início da seleção por estarem em revisão, podendo ocupar repetidamente o mesmo lote e atrasar os demais chamados. A correção agora lê `last_checked_at` da tabela existente `audit_triage_lookup_review`:
+
+- Um ID em revisão continua excluído dos alertas.
+- A consulta direta só tenta novamente esse ID após 24 horas desde a última verificação (ou imediatamente quando não há data válida).
+- IDs restantes, ainda não revisados, continuam avançando nos lotes de até 200 por setor.
+- Quando um ID passa a ser localizado, a revisão é encerrada e ele volta a ser avaliado normalmente, respeitando as regras de exclusão.
+- Não houve criação de tabela ou RPC; usa somente a coluna já existente `last_checked_at`.
+
+**Validação local atualizada:** 15 testes unitários com Node 26, todos aprovados, incluindo a prevenção de starvation. As respostas da API continuam simuladas; nenhuma chamada real foi feita.
