@@ -22,6 +22,11 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 - O SQL histórico `ops/alert-center-email-six-sectors.sql` contém seis UUIDs associados aos nomes dos setores, mas a tabela referenciada `audit_email_recipients` não existe no banco atual. Como não há como confirmar a quem esses UUIDs pertencem, eles permanecem evidência histórica não validada e não podem ser usados como cadastro.
 - A inspeção da tabela `audit_monitoria_manager_routes` também não recuperou destinatários: não há linhas cadastradas. Ela é uma estrutura de roteamento de alertas de monitoria, não substitui o catálogo de relatórios.
 
+
+- A inspeção de `apps-script/central-auditoria-emails-completo.gs` na branch histórica confirmou que o Apps Script recebe `email`, assunto e conteúdo no payload autenticado; não mantém cadastro próprio de destinatários, setores ou frequências. A validação de cópias corporativas também não substitui a matriz administrativa. Portanto, o Apps Script não é a fonte canônica dos destinatários.
+- A matriz esperada está representada no catálogo administrativo `email-report-catalog.js`, que lê os registros de `audit_email_recipients` e o histórico de `audit_email_sector_dispatches` diretamente do banco. Os testes do catálogo usam dados fictícios e comprovam apenas o comportamento da interface, não a existência nem a identidade dos cadastros reais.
+- O arquivo histórico do Apps Script contém rotinas de anexos PDF/XLSX. Esse legado não faz parte do escopo aprovado para os relatórios atuais, que são somente por e-mail, sem PDF, XLSX ou anexos; não executar nem usar esses testes como critério de homologação desta entrega.
+
 ## Arquivo de validação
 `ops/validate-alert-center-email-prerequisites.sql` é somente leitura. Ele lista relações, colunas e a função RPC necessários, marcando cada item como OK ou MISSING. Não cria objetos, não altera dados e não envia e-mails.
 
