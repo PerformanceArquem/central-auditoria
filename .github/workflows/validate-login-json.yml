@@ -1,0 +1,44 @@
+name: Validate login JSON and production proxy
+
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "ui/api-json.js"
+      - "cloudflare/worker.baseline.mjs"
+      - "cloudflare/production-proxy.mjs"
+      - "wrangler.jsonc"
+      - "tests/login-json-bootstrap.test.mjs"
+      - "tests/production-proxy.test.mjs"
+      - "tests/worker-auth-json.test.mjs"
+  push:
+    branches:
+      - "main"
+    paths:
+      - "index.html"
+      - "ui/api-json.js"
+      - "cloudflare/worker.baseline.mjs"
+      - "cloudflare/production-proxy.mjs"
+      - "wrangler.jsonc"
+      - "tests/login-json-bootstrap.test.mjs"
+      - "tests/production-proxy.test.mjs"
+      - "tests/worker-auth-json.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  login-json:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate Worker syntax
+        run: |
+          node --check cloudflare/worker.baseline.mjs
+          node --check cloudflare/production-proxy.mjs
+          node --check ui/api-json.js
+      - name: Test login JSON contract and Wrangler proxy configuration
+        run: node --test tests/login-json-bootstrap.test.mjs tests/production-proxy.test.mjs tests/worker-auth-json.test.mjs
