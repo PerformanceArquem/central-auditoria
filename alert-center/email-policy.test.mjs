@@ -15,6 +15,10 @@ test('closed deleted homologation and paused tickets do not issue SLA alerts',()
  const rows=[ticket('1',{status:'Concluído'}),ticket('2',{closedIn:now}),ticket('3',{canceledIn:now}),ticket('4',{isDeleted:true}),ticket('5',{subject:' tm-homolog-001 '}),ticket('6',{slaSolutionDateIsPaused:true}),ticket('7',{slaSolutionDateIsPaused:null})];
  assert.equal(evaluateEmailAlerts(rows,{now}).alerts.length,0);
 });
+test('base Movidesk statuses Closed, Resolved and Canceled never issue alerts',()=>{
+ const rows=[ticket('1',{baseStatus:'Closed',status:'Em Análise'}),ticket('2',{baseStatus:'Resolved',status:'Em Análise'}),ticket('3',{baseStatus:'Canceled',status:'Em Análise'})];
+ assert.equal(evaluateEmailAlerts(rows,{now}).alerts.length,0);
+});
 test('stale and future snapshots stay for review',()=>{
  const rows=[{...ticket('1'),source_synced_at:'2026-11-25T11:29:59Z'},{...ticket('2'),source_synced_at:'2026-11-26T11:31:00Z'}];
  const result=evaluateEmailAlerts(rows,{now});assert.equal(result.alerts.length,0);assert.equal(result.review.length,2);
