@@ -5,7 +5,7 @@ export async function acquireMovideskRateLimit(
   serviceRoleKey: string,
   fetcher: typeof fetch = fetch,
 ): Promise<void> {
-  const base = supabaseUrl.trim().replace(/\\/$/, '');
+  const base = supabaseUrl.trim().replace(/\/$/, '');
   if (!base || !serviceRoleKey) throw new Error('Movidesk global rate limiter is not configured');
   const response = await fetcher(base + '/rest/v1/rpc/audit_movidesk_rate_limit', {
     method: 'POST',
