@@ -8,7 +8,7 @@ export const EMAIL_SECTORS=Object.freeze([
  {sector:'Implantação',recipientId:'ae9ed56e-5a77-4cd2-985b-05a0ddff4e8c'}
 ]);
 const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-const closed=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)','encerrado','finalizado']);
+const closed=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)','encerrado','finalizado','closed','resolved','canceled']);
 export const RULE_LABELS=Object.freeze({overdue:'Prazo vencido',preventive:'Vencimento em até 24 horas',escalation:'Atraso de pelo menos 48 horas',idle:'Sem apontamento há 3 dias úteis'});
 export function localClock(now){
  const date=new Date(now);if(!Number.isFinite(+date))throw Error('Horário inválido.');
@@ -50,7 +50,7 @@ export function evaluateEmailAlerts(records,{now,holidays=[],appointmentCoverage
  const id=String(row.ticket_id||''),p=row.payload||{};
  if(!/^\d{1,12}$/.test(id)||seen.has(id))throw Error('Chamado inválido ou duplicado.');seen.add(id);
  if(!sectors.has(p.ownerTeam))continue;
- if(row.excluded===true||normalize(p.subject)==='tm-homolog-001'||row.closed_at_source||p.closedIn||p.canceledIn||String(p.isDeleted)==='true'||closed.has(normalize(p.status)))continue;
+ if(row.excluded===true||normalize(p.subject)==='tm-homolog-001'||row.closed_at_source||p.closedIn||p.canceledIn||String(p.isDeleted)==='true'||closed.has(normalize(p.status))||closed.has(normalize(p.baseStatus)))continue;
  const synced=Date.parse(row.source_synced_at);
  if(!Number.isFinite(synced)||synced>Date.parse(now)||Date.parse(now)-synced>86400000){review.push({ticketId:id,sector:p.ownerTeam,reason:'stale-history'});continue;}
  const rules=[];
