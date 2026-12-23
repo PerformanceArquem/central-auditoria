@@ -1219,11 +1219,37 @@ async function routeApi(request, env, pathname) {
   return json(501, { ok: false, error: "Esta rota ainda n\xE3o foi migrada para o runtime Cloudflare de homologa\xE7\xE3o." });
 }
 __name(routeApi, "routeApi");
+async function normalizeLoginApiResponse(response) {
+  const raw = await response.text().catch(() => "");
+  let payload = null;
+  try {
+    payload = raw ? JSON.parse(raw) : null;
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return json(502, { error: "A API de autenticação retornou uma resposta vazia ou inválida." });
+  }
+  return new Response(JSON.stringify(payload), { status: response.status, headers: JSON_HEADERS });
+}
+__name(normalizeLoginApiResponse, "normalizeLoginApiResponse");
 var worker_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
-      return routeApi(request, env, url.pathname);
+      try {
+        const response = await routeApi(request, env, url.pathname);
+        if (url.pathname === "/api/public-config" || url.pathname === "/api/auth") {
+          return normalizeLoginApiResponse(response);
+        }
+        return response;
+      } catch (error) {
+        console.error("[api-runtime]", JSON.stringify({
+          path: url.pathname,
+          failure: error?.name || "upstream"
+        }));
+        return json(500, { error: "A API do sistema está temporariamente indisponível. Tente novamente." });
+      }
     }
     if (!env.ASSETS) return new Response("Assets binding n\xE3o configurado.", { status: 503 });
     // Compatibilidade para versões cujo bundle estático ainda contém a antiga orientação manual.

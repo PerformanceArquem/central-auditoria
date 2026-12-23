@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "central-auditoria",
+  "main": "./cloudflare/production-proxy.mjs",
+  "account_id": "6d5883bdf4f1ebace910a52327165980",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "services": [
+    {
+      "binding": "HOMOLOGATION",
+      "service": "central-auditoria-homologacao",
+      "environment": "production"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
