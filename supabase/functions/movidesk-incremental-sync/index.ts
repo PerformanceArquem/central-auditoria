@@ -2,6 +2,7 @@
 // NÃO altera o checkpoint histórico e NÃO envia e-mails.
 // Exige admin Supabase em 'status'/'probe' ou segredo do Cron em 'sync_next'.
 import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
+import {acquireMovideskRateLimit} from "../_shared/movidesk-rate-limit.ts";
 const env=(name:string)=>Deno.env.get(name)?.trim()??"";
 const SUPA=env("SUPABASE_URL").replace(/\/$/,"");
 const ROLE=env("SUPABASE_SERVICE_ROLE_KEY");
@@ -77,6 +78,7 @@ async function md(params:Record<string,string>){
  const token=env("MOVIDESK_TOKEN");if(!token)throw Error("MOVIDESK_TOKEN ausente");
  const url=new URL(API);url.searchParams.set("token",token);
  for(const [key,val] of Object.entries(params))url.searchParams.set(key,val);
+ await acquireMovideskRateLimit(SUPA,ROLE);
  const r=await fetch(url,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(20000)});
  if(!r.ok)throw Error("Movidesk HTTP "+r.status);
  return r.json();
