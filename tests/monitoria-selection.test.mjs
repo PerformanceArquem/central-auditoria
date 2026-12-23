@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import chats from '../lib/monitoria-candidates-handler.js';
 import voice from '../lib/monitoria-zenvia-handler.js';
 const prior={fetch:globalThis.fetch,env:{...process.env}};
-test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const k of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN','MOVIDESK_TOKEN']){if(prior.env[k]===undefined)delete process.env[k];else process.env[k]=prior.env[k];}});
+test.afterEach(()=>{globalThis.fetch=prior.fetch;for(const k of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN','MOVIDESK_TOKEN','ZENVIA_VOICE_QUEUE_ID']){if(prior.env[k]===undefined)delete process.env[k];else process.env[k]=prior.env[k];}});
 const res=()=>({statusCode:200,setHeader(){},status(c){this.statusCode=c;return this},json(b){this.body=b;return this}});
-function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,login='ana@example.com',people=null,links=[],linksFail=false,rosterName='Ana',extensionName='Ana'}={}){
- process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test';process.env.ZENVIA_VOICE_ACCESS_TOKEN='test';process.env.MOVIDESK_TOKEN='test-movidesk';
+function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,login='ana@example.com',people=null,links=[],linksFail=false,rosterName='Ana',extensionName='Ana',queueOperators=null,queueId=''}={}){
+ process.env.SUPABASE_URL='https://unit.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test';process.env.ZENVIA_VOICE_ACCESS_TOKEN='test';process.env.MOVIDESK_TOKEN='test-movidesk';if(queueId)process.env.ZENVIA_VOICE_QUEUE_ID=queueId;
  const calls=[];
  const rpcCalls=[];calls.rpcCalls=rpcCalls;
  globalThis.fetch=async(url,options={})=>{
@@ -23,6 +23,9 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.hostname==='api.movidesk.com'&&u.pathname==='/public/v1/persons'){
    const source=people??[{email:login,collaborator_name:ramalName}];
    return reply(source.map((p,i)=>({id:String(p.id||'agent-'+i),businessName:String(p.businessName||p.collaborator_name||ramalName||extensionName),isActive:p.isActive!==false,personType:p.personType??1,profileType:p.profileType??1,userName:p.userName,email:p.primaryEmail,emails:Array.isArray(p.emails)?p.emails:(p.email!==undefined?[{email:p.email}]:[])})));
+  }
+  if(u.pathname==='/fila/123'){
+   return reply({sucesso:true,dados:{ramais:queueOperators||[]}});
   }
   if(u.pathname==='/ramal/relatorio'){
    assert.equal(u.searchParams.get('data_inicio'),'2000-01-01');
@@ -112,4 +115,19 @@ test('cadastro administrativo exibe número real do ramal e nome sem expor login
  assert.deepEqual(r.body.extensions,[{id:'7',number:'100',name:'Ana Maria'}]);
  assert.equal(JSON.stringify(r.body).includes('ana@example.com'),false);
  assert.ok(calls.some(u=>u.pathname==='/ramal/relatorio'));
+});
+
+test('nome retornado pela fila Zenvia preenche ramal quando login não cruza com Movidesk',async()=>{
+ const calls=setup({login:'ramal-ana',people:[{userName:'outro-login',email:'outro@example.com',collaborator_name:'Outra pessoa'}],queueId:'123',queueOperators:[{id:7,nome:'Ana Operadora',ramal:'100',login:'ramal-ana'}]});
+ const r=res();await voice(request({action:'extensions'}),r);
+ assert.equal(r.statusCode,200);
+ assert.deepEqual(r.body.extensions,[{id:'7',number:'100',name:'Ana Operadora'}]);
+ assert.ok(calls.some(u=>u.pathname==='/fila/123'));
+ assert.equal(JSON.stringify(r.body).includes('ramal-ana'),false);
+});
+test('nome oficial do Movidesk tem prioridade sobre nome de exibição da fila',async()=>{
+ setup({login:'ana@example.com',ramalName:'Ana Maria',queueId:'123',queueOperators:[{id:7,nome:'Ana no painel',ramal:'100',login:'ana@example.com'}]});
+ const r=res();await voice(request({action:'extensions'}),r);
+ assert.equal(r.statusCode,200);
+ assert.equal(r.body.extensions[0].name,'Ana Maria');
 });
