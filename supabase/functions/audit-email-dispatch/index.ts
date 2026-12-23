@@ -2313,6 +2313,21 @@ async function ticketChargeAction(payload:R,req:Request):Promise<Response>{
  if(ids.length<1||ids.length>20||ids.some(x=>!/^\d{1,12}$/.test(x))||
     new Set(ids).size!==ids.length)
   return json({ok:false,error:'Selecione entre 1 e 20 chamados distintos.'},400);
+ if(action==='ticket_charge_note_preview'){
+  const requestId=String(payload.requestId||'');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
+   return json({ok:false,error:'Referência da prévia inválida. Gere novamente.'},400);
+  const found=await chargeTicketLookup(ids,db,chargeProjectOptions(payload));
+  if(found.missingIds.length)return json({ok:false,error:'Não foi possível localizar os chamados: '+found.missingIds.map(id=>'#'+id).join(', ')+'. Atualize a sincronização antes de gerar a prévia.',missingIds:found.missingIds},409);
+  // Reutiliza a normalização e as mesmas validações de chamados abertos,
+  // sem destinatário real, envio, validação de e-mail ou escrita no Movidesk.
+  const normalized=composeTicketCharge(found.records,'qualidade@arquem.com.br');
+  const notes=normalized.tickets.map(ticket=>{
+   const note=internalChargeNote(requestId,{id:String(ticket.id),client:String(ticket.client||''),subject:String(ticket.subject||'')});
+   return {ticketId:String(ticket.id),client:String(ticket.client||''),subject:String(ticket.subject||''),text:note.text};
+  });
+  return json({ok:true,preview:true,sideEffect:false,mailSent:false,movideskWritten:false,notes});
+ }
  const recipient=String(payload.recipient||'').trim().toLowerCase();
  if(!/^[^@\s]+@arquem\.com\.br$/.test(recipient))
   return json({ok:false,error:'Destinatário deve ser um e-mail corporativo @arquem.com.br.'},400);
