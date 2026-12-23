@@ -277,3 +277,6 @@ A revisão de homologação encontrou dois defeitos na implementação do lote a
 - A função de avaliação já filtra `closed_at_source`, `closedIn`, `canceledIn`, `isDeleted` e status de encerramento; a leitura direta passa agora os campos necessários para esses filtros.
 
 **Validação repetida após as correções:** 14 testes unitários executados com Node 26 em ambiente local isolado, com respostas Movidesk simuladas — **14 aprovados, 0 falhas**. Nenhuma chamada real à API foi feita.
+
+
+**Complemento de compatibilidade com o contrato oficial Movidesk:** a leitura direta também expande `clients` para preservar os dados do solicitante. A avaliação agora considera o `baseStatus` oficial além do status personalizado, descartando os estados-base `Canceled`, `Resolved` e `Closed`, mesmo que o texto do status personalizado esteja diferente. A documentação oficial confirma esses valores e os campos de data/SLA; também descreve `canceledIn` e `isDeleted` no retorno de ticket. A nova regressão cobre os três estados-base.
