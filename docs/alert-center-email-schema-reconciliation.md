@@ -27,6 +27,12 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 - A matriz esperada está representada no catálogo administrativo `email-report-catalog.js`, que lê os registros de `audit_email_recipients` e o histórico de `audit_email_sector_dispatches` diretamente do banco. Os testes do catálogo usam dados fictícios e comprovam apenas o comportamento da interface, não a existência nem a identidade dos cadastros reais.
 - O arquivo histórico do Apps Script contém rotinas de anexos PDF/XLSX. Esse legado não faz parte do escopo aprovado para os relatórios atuais, que são somente por e-mail, sem PDF, XLSX ou anexos; não executar nem usar esses testes como critério de homologação desta entrega.
 
+
+- A revisão de `supabase/migrations/20261110124920_report_delivery_calendar.sql` confirmou que essa migração pressupõe que `audit_email_recipients` e `audit_email_sector_dispatches` já existam: ela apenas adiciona colunas, altera uma constraint e atualiza cadastros existentes. Não cria nenhuma das duas tabelas nem registra os destinatários iniciais. Isso explica por que encontrar essa migração no repositório não comprova que o cadastro foi instalado.
+- A branch histórica `feat/recipient-collaborator-selection` adiciona somente a lógica de seleção/filtragem de colaboradores (`recipient-collaborators.ts`) e seus testes. Ela espera que os registros de destinatários já existam; não contém a criação da tabela nem a tela de cadastro inicial.
+- A branch histórica `feat/central-emails-setores-gestores` contém arquivos de API e interface geral, mas não inclui migração nem cadastro de destinatários. A busca nas branches relacionadas ao catálogo também não localizou uma migração criadora para essas tabelas.
+- Conclusão atual mais precisa: o repositório documenta consumidores e alterações incrementais de um cadastro pré-existente, mas não preserva a migração/fonte de provisionamento inicial. A tela administrativa do catálogo é leitora/editora de frequências, não cria destinatários; portanto, ainda não há evidência de que ela tenha sido a origem do cadastro inicial.
+
 ## Arquivo de validação
 `ops/validate-alert-center-email-prerequisites.sql` é somente leitura. Ele lista relações, colunas e a função RPC necessários, marcando cada item como OK ou MISSING. Não cria objetos, não altera dados e não envia e-mails.
 
