@@ -46,7 +46,7 @@ export function mountSelection(anchor,openSample,previewChat){
   const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||('Consulta indisponível (HTTP '+r.status+'). Confira a sessão.'));return d;
  }
 
- const registry=el('details');registry.open=false;registry.append(el('summary','Configurações de ramais'));
+ const registry=el('details');registry.open=true;registry.append(el('summary','Configurações de ramais — lista de ramais e colaboradores'));
  const registryStatus=el('p','Selecione um colaborador e carregue o cadastro.');registryStatus.setAttribute('role','status');
  const extension=el('select');extension.setAttribute('aria-label','Ramal Zenvia');extension.disabled=true;
  const linkRows=el('div');const refresh=el('button','Carregar ramais e vínculos');refresh.type='button';refresh.className='s';
@@ -59,13 +59,29 @@ export function mountSelection(anchor,openSample,previewChat){
   const [directory,registryData]=await Promise.all([api('zenvia',{action:'extensions'}),api('zenvia',{action:'extensionLinks'})]);
   const used=new Set(registryData.links.map(x=>x.extension_id));
   const placeholder=el('option','Selecione o ramal');placeholder.value='';extension.append(placeholder);
-  for(const item of directory.extensions){if(used.has(item.id))continue;const o=el('option',item.id+' — '+(item.name||'Sem nome'));o.value=item.id;extension.append(o);}
-  for(const link of registryData.links){
-   const row=el('div');row.append(el('span',link.extension_id+' — '+link.collaborator_name+' · '+(link.active?'Ativo':'Desativado')));
-   if(link.active){const b=el('button','Desativar');b.type='button';b.onclick=async()=>{if(busy||!window.confirm('Desativar este vínculo?'))return;await runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:link.extension_id,active:false});invalidate();await loadRegistry();});};row.append(b);}
+  const linksById=new Map(registryData.links.map(link=>[String(link.extension_id),link]));
+  const listTitle=el('strong','Ramal e colaborador');
+  const listHint=el('p','Confira o nome ao lado de cada ramal. Quando aparecer “Nome não identificado”, informe o nome completo do colaborador e confirme o vínculo.');
+  listHint.style.cssText='margin:5px 0 10px;color:#52637c;font-size:12px';
+  linkRows.replaceChildren(listTitle,listHint);
+  for(const item of directory.extensions){
+   const id=String(item.id),link=linksById.get(id),row=el('div');
+   row.style.cssText='display:grid;grid-template-columns:minmax(90px,130px) minmax(180px,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #e2e8f0';
+   const number=el('strong','Ramal '+id);number.style.cssText='font-size:13px';
+   if(link){
+    const label=el('span',String(link.collaborator_name||item.name||'Nome não identificado')+' · '+(link.active?'Vinculado':'Vínculo desativado'));
+    row.append(number,label);
+    if(link.active){const b=el('button','Desativar');b.type='button';b.className='s';b.onclick=async()=>{if(busy||!window.confirm('Desativar o vínculo do ramal '+id+'?'))return;await runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:id,active:false});invalidate();await loadRegistry();});};row.append(b);}
+    else row.append(el('span',''));
+   }else{
+    const name=el('input');name.type='text';name.maxLength=160;name.placeholder='Nome completo do colaborador';name.value=String(item.name||'');name.setAttribute('aria-label','Colaborador do ramal '+id);name.style.cssText='width:100%;min-width:0;padding:8px;border:1px solid #bacbe0;border-radius:6px';
+    const b=el('button','Vincular');b.type='button';b.className='s';
+    b.onclick=()=>{const collaborator=name.value.trim();if(!collaborator||!window.confirm('Confirmar ramal '+id+' para '+collaborator+'?'))return;return runRegistry(async()=>{await api('zenvia',{action:'extensionLinks'},{extensionId:id,collaborator,active:true,confirmed:true});invalidate();await loadRegistry();});};
+    row.append(number,name,b);
+   }
    linkRows.append(row);
   }
-  loaded=true;registryStatus.textContent=directory.extensions.length+' ramais encontrados; '+registryData.links.length+' vínculos cadastrados. Confirme a identidade antes de associar um ramal.';
+  loaded=true;registryStatus.textContent=directory.extensions.length+' ramais listados lado a lado com o nome identificado; '+registryData.links.length+' vínculos cadastrados. Preencha o nome quando não houver identificação automática.';
  }
  async function runRegistry(task){if(busy)return;busy=true;sync();registryStatus.textContent='Consultando Zenvia e Supabase…';try{await task();}catch(e){registryStatus.textContent=e.name==='TimeoutError'?'Tempo limite atingido. Tente carregar novamente.':(e.message||'Falha na consulta');}finally{busy=false;sync();}}
  refresh.onclick=()=>runRegistry(loadRegistry);
