@@ -255,3 +255,6 @@ A etapa foi acelerada sem criar tabela, RPC, migration ou alterar cron:
 **Validação local:** `node --test alert-center/triage-live-reader.test.mjs` — **14 testes aprovados**, cobrindo limites de lote, retomada por fatias, teto de requisições, 429, validação de IDs e mapeamento do upsert. Testes são unitários com respostas simuladas; nenhuma consulta real ao Movidesk foi feita.
 
 **Limite operacional:** cada setor processa até 100 IDs stale por execução agendada. O job de seis setores permanece inalterado e executa cada setor uma vez no seu minuto da janela; portanto, grandes volumes avançam a cada ciclo diário até serem totalmente reconciliados. Não foi alterada a frequência do cron.
+
+
+**Verificação do checkpoint já existente:** a definição ativa de `audit_alert_email_snapshot()` foi consultada em modo somente leitura. Ela lê diretamente `audit_direct_tickets` e devolve `source_synced_at`; portanto, o upsert dos tickets confirmados atualiza exatamente o estado consumido pelo próximo ciclo. A função também mantém os filtros atuais de chamados encerrados, cancelados, excluídos e IDs de homologação. Não foi alterada.
