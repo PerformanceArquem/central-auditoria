@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import handler from '../lib/monitoria-zenvia-handler.js';
 
 const savedFetch=globalThis.fetch;
-const vars=['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN'];
+const vars=['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN','MOVIDESK_TOKEN','ZENVIA_VOICE_QUEUE_ID'];
 const previous=Object.fromEntries(vars.map(k=>[k,process.env[k]]));
 function response(){return {
  statusCode:200,headers:{},body:null,
@@ -154,4 +154,58 @@ test('gestor não pode trocar a referência da monitoria mantendo número da lig
  await handler(req('audio',{id:'123',kind:'outbound',reviewId:other}),res);
  assert.equal(res.statusCode,403);
  assert.equal(seen.some(x=>x.url.hostname==='voice-api.zenvia.com'),false);
+});
+
+
+test('call list matches the selected collaborator with the operator name returned by the Zenvia queue',async()=>{
+ delete process.env.MOVIDESK_TOKEN;
+ delete process.env.ZENVIA_VOICE_QUEUE_ID;
+ const seen=setup(u=>{
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/chamada/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:123,data_inicio:'2026-12-23T14:00:00Z',ramal_id_origem:17,ramal_id:17,destino:{duracao_falada_segundos:35,status:'atendida'}}]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/did/relatorio')
+   return json({sucesso:true,dados:{relatorio:[]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/ramal/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:17,ramal:'4000',login:'agent@company.test'}]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/fila')
+   return json({sucesso:true,dados:[{id:432,nome:'Suporte',ramais:[{id:17,ramal:'4000',login:'agent@company.test',nome:'Alan Teste'}]}]});
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_extension_links')return json([]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_direct_appointments')return json([{collaborator_name:'Alan Teste'}]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_reviews')return json([]);
+  throw Error('Unexpected upstream '+u.hostname+u.pathname);
+ });
+ const res=response();
+ await handler(req('calls',{from:'2026-12-23',to:'2026-12-23',limit:40,page:1,collaborator:'Alan Teste'}),res);
+ assert.equal(res.statusCode,200);
+ assert.equal(res.body.calls.length,1);
+ assert.equal(res.body.calls[0].operatorName,'Alan Teste');
+ assert.ok(seen.some(x=>x.url.pathname==='/fila'));
+ assert.ok(seen.some(x=>x.url.pathname==='/ramal/relatorio'));
+ assert.equal(seen.some(x=>x.url.pathname==='/rest/v1/audit_direct_appointments'),true);
+});
+
+test('Zenvia queue still supplies operator names when the historic extension report is unavailable',async()=>{
+ delete process.env.MOVIDESK_TOKEN;
+ delete process.env.ZENVIA_VOICE_QUEUE_ID;
+ const seen=setup(u=>{
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/chamada/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:124,data_inicio:'2026-12-23T15:00:00Z',ramal_id_origem:18,destino:{duracao_falada_segundos:42,status:'atendida'}}]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/did/relatorio')
+   return json({sucesso:true,dados:{relatorio:[]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/ramal/relatorio')
+   return new Response('indisponível',{status:503});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/fila')
+   return json({sucesso:true,dados:[{id:433,nome:'Suporte',ramais:[{id:18,ramal:'4001',login:'outra@company.test',nome:'Beatriz Lima'}]}]});
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_extension_links')return json([]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_direct_appointments')return json([{collaborator_name:'Beatriz Lima'}]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_reviews')return json([]);
+  throw Error('Unexpected upstream '+u.hostname+u.pathname);
+ });
+ const res=response();
+ await handler(req('calls',{from:'2026-12-23',to:'2026-12-23',limit:40,page:1,collaborator:'Beatriz Lima'}),res);
+ assert.equal(res.statusCode,200);
+ assert.equal(res.body.calls.length,1);
+ assert.equal(res.body.calls[0].operatorName,'Beatriz Lima');
+ assert.ok(seen.some(x=>x.url.pathname==='/fila'));
+ assert.ok(seen.some(x=>x.url.pathname==='/ramal/relatorio'));
 });
