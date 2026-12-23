@@ -1226,6 +1226,25 @@ var worker_default = {
       return routeApi(request, env, url.pathname);
     }
     if (!env.ASSETS) return new Response("Assets binding n\xE3o configurado.", { status: 503 });
+    // Compatibilidade para versões cujo bundle estático ainda contém a antiga orientação manual.
+    if (url.pathname === "/monitoria-selection.js" && request.method === "GET") {
+      const asset = await env.ASSETS.fetch(request);
+      if (!asset.ok) return asset;
+      const source = await asset.text();
+      const outdatedHint = ". Abra Configurações de ramais para confirmar o vínculo.";
+      if (!source.includes(outdatedHint)) return asset;
+      const headers = new Headers(asset.headers);
+      headers.delete("content-length");
+      headers.delete("content-encoding");
+      headers.delete("etag");
+      headers.set("Cache-Control", "no-store");
+      headers.set("Content-Type", "application/javascript; charset=utf-8");
+      return new Response(source.replaceAll(outdatedHint, "."), {
+        status: asset.status,
+        statusText: asset.statusText,
+        headers
+      });
+    }
     if ((url.pathname === "/" || url.pathname === "/index.html") && request.method === "GET") {
       return new Response(adminIndexHtml, {
         headers: {
