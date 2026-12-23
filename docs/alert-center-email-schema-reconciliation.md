@@ -239,3 +239,19 @@ Foi implementada uma primeira ampliação segura, sem alterar schema, RPCs, cron
 **Testes executados:** `node --test alert-center/triage-live-reader.test.mjs` — 10 testes aprovados, incluindo paginação de 75 IDs em dois grupos, teto de 7 requisições, rejeição de 101 IDs, fallback global e interrupção em HTTP 429. Os testes foram executados sobre cópias exatas dos arquivos da branch no ambiente de trabalho; o CI do GitHub ainda precisa executar/confirmar o commit.
 
 **Limite conhecido:** seleções acima de 100 IDs ainda bloqueiam o envio. A paginação retomável entre execuções exigiria checkpoint específico e alteração de banco/RPC; não foi introduzida nesta etapa. Nenhuma chamada real ao Movidesk foi feita e nenhum e-mail foi enviado.
+
+
+### Progresso incremental acima de 100 IDs — 23/12/2026
+
+A etapa foi acelerada sem criar tabela, RPC, migration ou alterar cron:
+
+- O Alert Center agora seleciona o primeiro lote de até **100 IDs stale** por setor em cada execução.
+- Quando há mais de 100, consulta e faz upsert dos tickets confirmados em `audit_direct_tickets`, preservando `payload`, `created_at_source`, `last_update_source`, `closed_at_source` e `source_synced_at`. O mapeamento segue o mesmo contrato usado pelas rotinas incrementais e de backfill existentes.
+- Se ainda houver IDs restantes, a execução termina com bloqueio HTTP 503 **depois de persistir o lote confirmado**. Na próxima execução agendada daquele setor, o snapshot já contém o novo `source_synced_at`; os IDs atualizados deixam de ser stale e o próximo lote avança.
+- Assim, uma seleção de 237 IDs é processada em lotes de 100, 100 e 37 nas execuções seguintes, sem repetir indefinidamente o primeiro lote. O envio só é liberado quando não restarem IDs stale sem leitura confirmada.
+- Prévia continua sem persistir dados. HTTP 429, falha de API, falha de upsert ou seleção inválida mantém o bloqueio. Não há envio parcial.
+- Não foi necessário criar checkpoint novo: o próprio `source_synced_at` da tabela `audit_direct_tickets` já é o estado durável de sincronização usado pelo snapshot. O fluxo é idempotente por `ticket_id`.
+
+**Validação local:** `node --test alert-center/triage-live-reader.test.mjs` — **14 testes aprovados**, cobrindo limites de lote, retomada por fatias, teto de requisições, 429, validação de IDs e mapeamento do upsert. Testes são unitários com respostas simuladas; nenhuma consulta real ao Movidesk foi feita.
+
+**Limite operacional:** cada setor processa até 100 IDs stale por execução agendada. O job de seis setores permanece inalterado e executa cada setor uma vez no seu minuto da janela; portanto, grandes volumes avançam a cada ciclo diário até serem totalmente reconciliados. Não foi alterada a frequência do cron.
