@@ -141,3 +141,18 @@ Correção proposta: manter a prévia disponível com o indicador de indisponibi
 - A leitura de código e schema foi somente leitura; não houve chamada de `preview`, `dispatch`, Gmail/Apps Script, nem teste de envio.
 - Nenhuma migration, alteração de destinatário, cron, secret, RLS, dado ou função foi aplicada.
 - A branch contém a documentação de diagnóstico; o PR permanece em rascunho até revisão técnica da correção fail-closed e reconciliação da cópia do código com a versão implantada.
+
+
+### Agendamentos e segredo de cron — inspeção somente leitura
+
+A consulta a `cron.job` confirmou estes agendamentos ativos no backend publicado:
+- `audit-alert-email-six-sectors`: `30-35 11 * * 1-5` UTC, equivalente a 08h30–08h35 em Brasília; chama `alert-center-email-dispatch`.
+- `audit-email-dispatch-9h`: `0-56/4 12 * * 1-5` UTC; chama `audit-email-dispatch`.
+- `audit-email-management-8h`: `2-58/4 12 * * 1-5` UTC; chama `audit-email-dispatch`.
+- `audit-report-prepare-8h`: `1-57/4 10-12 * * 1-5` UTC; chama `audit-email-dispatch`.
+- `audit-ticket-charge-notes`: `*/5 12-21 * * 1-5` UTC; chama a rotina de notas internas de cobrança.
+- `intelligence-triage-weekdays-09h`: `0 12 * * 1-5` UTC; chama a função de triagem.
+
+A leitura dos comandos foi feita com valores literais ocultados. Os jobs que chamam funções protegidas usam `net.http_post`, configuram o cabeçalho `x-report-secret` e consultam o segredo pelo Vault. Foi confirmado apenas o nome do registro `report_cron_secret`; o valor do segredo não foi lido, exibido nem alterado.
+
+Os agendamentos foram apenas inspecionados: nenhum job foi executado, pausado, reprogramado ou alterado. A existência do segredo no Vault e sua referência pelos jobs não substituem a revisão da rotação, permissões e do ciclo de vida do segredo.
