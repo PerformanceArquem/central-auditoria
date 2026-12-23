@@ -82,3 +82,14 @@ test('rejects invalid or duplicate IDs before persistence',()=>{
  assert.throws(()=>directTicketUpserts([{id:'1'},{id:'1'}],'2026-12-23T12:00:00Z'),/duplicate/);
  assert.throws(()=>directTicketUpserts([{id:'1 or id gt 0'}],'2026-12-23T12:00:00Z'),/ID/);
 });
+
+test('splits large stale selections into a resumable 100-ID first batch',()=>{
+ const ids=Array.from({length:237},(_,i)=>String(i+1));
+ const result=splitDirectRefreshIds(ids);
+ assert.equal(result.batch.length,100);assert.equal(result.remaining.length,137);
+ assert.equal(result.batch[0],'1');assert.equal(result.batch[99],'100');assert.equal(result.remaining[0],'101');
+});
+test('rejects duplicate IDs and batch limits above the request budget',()=>{
+ assert.throws(()=>splitDirectRefreshIds(['1','1']),/selection/);
+ assert.throws(()=>splitDirectRefreshIds(['1'],101),/limit/);
+});
