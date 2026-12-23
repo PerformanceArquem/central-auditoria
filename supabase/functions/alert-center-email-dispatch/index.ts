@@ -1,5 +1,5 @@
 import {EMAIL_SECTORS,localClock,idleCoverageStart,inEmailWindow,sectorRecipient,evaluateEmailAlerts,dispatchFreshness,alertBody,formatEmailDates,formatAlertHtml} from '../../../alert-center/email-policy.mjs';
-import {readTriageHistories} from '../../../alert-center/triage-live-reader.mjs';
+import {readTriageHistories,directTicketUpserts} from '../../../alert-center/triage-live-reader.mjs';
 import {composeTicketCharge} from '../audit-email-dispatch/ticket-charge.ts';
 import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
 type Row=Record<string,any>;
@@ -74,13 +74,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  // Persist lookup failures before calculating alerts. Preview never writes.
  const observedAt=clock().toISOString();
  if(body.action==='dispatch'&&live.tickets.length){
- const persisted=live.tickets.map((ticket:Row)=>({
- ticket_id:String(ticket.id),payload:ticket,
- created_at_source:ticket.createdDate||null,
- last_update_source:ticket.lastUpdate||null,
- closed_at_source:ticket.closedIn||(ticket.isDeleted===true?observedAt:null),
- source_synced_at:observedAt
- }));
+ const persisted=directTicketUpserts(live.tickets,observedAt);
  await db('audit_direct_tickets?on_conflict=ticket_id',{
  method:'POST',
  headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
