@@ -222,3 +222,20 @@ A leitura estática das três funções ativas confirmou que já existem mecanis
 **Conclusão:** não existe, entre os três checkpoints inspecionados, um cursor com semântica equivalente a “IDs stale selecionados para este dispatch e confirmação individual de cada ID”. O caminho seguro para paginação integral exige uma fila/checkpoint específico, ou uma mudança explícita e revisada no pipeline de sincronização para persistir os resultados dos IDs exatos antes do dispatch. Como isso pode exigir alteração de schema/RPC e impactar o cron, fica fora da alteração automática desta etapa.
 
 Nenhuma função foi chamada, nenhum cron foi executado e nenhum dado foi modificado durante esta inspeção.
+
+
+### Paginação limitada implementada na branch — 23/12/2026
+
+Foi implementada uma primeira ampliação segura, sem alterar schema, RPCs, cron ou produção:
+
+- `readTriageHistories` agora aceita até **100 IDs únicos** por execução e divide a seleção em grupos de até 50.
+- Cada grupo consulta `/tickets` e, para os IDs ainda ausentes, `/tickets/past`.
+- O fallback por GET individual é limitado a **três tentativas no total**, não três por grupo.
+- Orçamento máximo determinístico: **4 consultas de lista + 3 GETs individuais = 7 requisições** por execução.
+- HTTP 429 encerra imediatamente a leitura; não há retry automático. Falhas ou seleção acima de 100 IDs mantêm o bloqueio fail-closed.
+- O handler do Alert Center permite essa leitura quando a seleção stale do setor tem até 100 IDs. Acima disso, `directUnavailable` permanece verdadeiro e o dispatch não envia.
+- Nenhum ID é considerado confirmado sem resposta compatível com o próprio ID. IDs ausentes continuam direcionados para revisão e excluídos dos alertas, conforme a lógica existente.
+
+**Testes executados:** `node --test alert-center/triage-live-reader.test.mjs` — 10 testes aprovados, incluindo paginação de 75 IDs em dois grupos, teto de 7 requisições, rejeição de 101 IDs, fallback global e interrupção em HTTP 429. Os testes foram executados sobre cópias exatas dos arquivos da branch no ambiente de trabalho; o CI do GitHub ainda precisa executar/confirmar o commit.
+
+**Limite conhecido:** seleções acima de 100 IDs ainda bloqueiam o envio. A paginação retomável entre execuções exigiria checkpoint específico e alteração de banco/RPC; não foi introduzida nesta etapa. Nenhuma chamada real ao Movidesk foi feita e nenhum e-mail foi enviado.
