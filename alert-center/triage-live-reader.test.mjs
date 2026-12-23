@@ -81,3 +81,14 @@ test('does not let unresolved lookup reviews starve later refresh batches',()=>{
  assert.equal(isDirectRefreshDue('2026-12-22T11:59:59Z',null,false,now),true);
  assert.equal(isDirectRefreshDue(now,null,false,now),false);
 });
+
+test('acquires the shared global quota before each Movidesk request',async()=>{
+ let gateCalls=0,fetchCalls=0;
+ const result=await readTriageHistories(['1','2'],'fixture-token',async()=>{fetchCalls++;return Response.json([{id:1},{id:2}]);},async()=>{gateCalls++;});
+ assert.equal(result.requests,1);assert.equal(gateCalls,1);assert.equal(fetchCalls,1);
+});
+test('does not call Movidesk when the shared quota is exhausted',async()=>{
+ let fetchCalls=0;
+ await assert.rejects(readTriageHistories(['1'],'fixture-token',async()=>{fetchCalls++;return Response.json([{id:1}]);},async()=>{throw Object.assign(new Error('budget exhausted'),{code:'rate-limit'});}),/budget exhausted/);
+ assert.equal(fetchCalls,0);
+});
