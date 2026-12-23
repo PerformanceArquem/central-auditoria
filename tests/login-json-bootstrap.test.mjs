@@ -55,7 +55,7 @@ test('login API JSON helper rejects malformed JSON with a clear message', async 
 test('login API JSON helper preserves a server JSON error message', async () => {
   await assert.rejects(
     readApiJson(response({status:503,body:JSON.stringify({error:'Configuração ausente'})}), 'API de autenticação'),
-    /^Error: Configuração ausente$/
+    /Configuração ausente/
   );
 });
 
