@@ -50,7 +50,7 @@ test('paginates 51 to 100 IDs in 50-ID list batches within seven requests',async
  const result=await readTriageHistories(ids,'fixture-token',async(url,options)=>{
   calls++;requested.push(url.pathname);assert.equal(options.method,'GET');
   const filter=url.searchParams.get('$filter')||'';
-  const batchIds=[...filter.matchAll(/id eq (\\d+)/g)].map(m=>Number(m[1]));
+  const batchIds=[...filter.matchAll(/id eq (\d+)/g)].map(m=>Number(m[1]));
   if(url.pathname.endsWith('/tickets/past'))return Response.json(batchIds.map(id=>({id})));
   return Response.json(batchIds.slice(0,Math.max(0,batchIds.length-1)).map(id=>({id})));
  });
