@@ -84,7 +84,7 @@ Deno.test('internal note preview creates only private-action text with Fila guid
  const requestId='123e4567-e89b-42d3-a456-426614174000';
  const note=internalChargeNote(requestId,{id:'77533',client:'Cliente A',subject:'Tarefa A'});
  assert(note.text.includes('Auditoria de chamado · Central de Auditoria'),'internal note heading missing');
- assert(note.text.includes('ação interna'),'internal note wording missing');
+ assert(note.text.includes('Na revisão do chamado #77533'),'internal note wording missing');
  assert(note.text.includes('CENTRAL-AUDITORIA-COBRANCA:'+requestId+':77533'),'deduplication marker missing');
  assert(!note.text.includes('http://')&&!note.text.includes('https://'),'note should not contain a public link');
 });
