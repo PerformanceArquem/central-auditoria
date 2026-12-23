@@ -1,6 +1,6 @@
 // Read-only Movidesk requests. Results stay in memory; no database writes.
 // One invocation is capped at 100 IDs and at most two list reads: /tickets, then /tickets/past for IDs not returned by the current endpoint.
-export async function readTriageHistories(ids,token,fetcher=fetch){
+export async function readTriageHistories(ids,token,fetcher=fetch,requestGate=async()=>{}){
  if(!Array.isArray(ids)||ids.length>100||ids.some(id=>!/^[0-9]+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid ticket selection');
  if(!token)throw Error('Movidesk integration unavailable');
  const found=new Map();let requests=0;
@@ -14,6 +14,7 @@ export async function readTriageHistories(ids,token,fetcher=fetch){
    url.searchParams.set('$expand','owner,clients,ownerHistories,statusHistories');
    url.searchParams.set('$top','100');
    requests++;
+   await requestGate();
    const response=await fetcher(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(25000)});
    if(response.status===429){const error=new Error('Movidesk rate limit');error.code='rate-limit';throw error;}
    if(!response.ok)throw Error('Movidesk read unavailable');
