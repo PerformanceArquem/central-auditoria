@@ -73,6 +73,20 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const byId=new Map(live.tickets.map((ticket:Row)=>[String(ticket.id),ticket]));
  // Persist lookup failures before calculating alerts. Preview never writes.
  const observedAt=clock().toISOString();
+ if(body.action==='dispatch'&&live.tickets.length){
+ const persisted=live.tickets.map((ticket:Row)=>({
+ ticket_id:String(ticket.id),payload:ticket,
+ created_at_source:ticket.createdDate||null,
+ last_update_source:ticket.lastUpdate||null,
+ closed_at_source:ticket.closedIn||(ticket.isDeleted===true?observedAt:null),
+ source_synced_at:observedAt
+ }));
+ await db('audit_direct_tickets?on_conflict=ticket_id',{
+ method:'POST',
+ headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+ body:JSON.stringify(persisted)
+ });
+ }
  for(const id of staleIds){
  const reason=(live.missingReasons as Record<string,string> | undefined)?.[id];
  if(reason){
