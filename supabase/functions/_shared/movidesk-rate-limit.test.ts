@@ -22,3 +22,10 @@ test('does not make a request without backend credentials',async()=>{
  await assert.rejects(acquireMovideskRateLimit('','',async()=>{calls++;return Response.json([]);}),/not configured/);
  assert.equal(calls,0);
 });
+
+test('uses Supabase secret API keys without treating them as bearer JWTs',async()=>{
+ let headers;
+ await acquireMovideskRateLimit('https://example.supabase.co','sb_secret_fixture',async(_url,options)=>{headers=options.headers;return Response.json([{allowed:true,retry_after_seconds:0,remaining:7}]);});
+ assert.equal(headers.apikey,'sb_secret_fixture');
+ assert.equal('Authorization' in headers,false);
+});
