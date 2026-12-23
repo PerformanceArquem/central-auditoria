@@ -141,7 +141,8 @@ export function mountSelection(anchor,openSample,previewChat){
   const row=el('div');row.className='mon-selection-result';row.style.cssText='padding:10px;margin:6px 0;border:1px solid #d4dfed;border-radius:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center';
   row.append(el('strong',label));
   if(!sample){row.append(el('span','Nenhum atendimento elegível.'));results.append(row);return;}
-  const detail=el('span',channel==='voice'?'#'+sample.id+' · '+sample.direction+' · '+sample.durationSeconds+' s · '+sample.started:'#'+sample.ticketId+' · '+sample.date);detail.style.flex='1 1 220px';row.append(detail);
+  const operator=channel==='voice'&&sample.operatorName?' · Operador: '+sample.operatorName:'';
+  const detail=el('span',channel==='voice'?'#'+sample.id+' · '+sample.direction+' · '+sample.durationSeconds+' s · '+sample.started+operator:'#'+sample.ticketId+' · '+sample.date);detail.style.flex='1 1 220px';row.append(detail);
   const open=el('button',channel==='voice'?'▶ Play / Ouvir ligação':'Abrir chat');open.type='button';open.className='s';
   const feedback=el('span');feedback.setAttribute('role','status');
   open.onclick=async()=>{open.disabled=true;try{if(channel==='voice'){if(current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind){await startPlayback();}else await chooseVoice(sample,name,row,feedback);}else{activePlayback?.();activePlayback=null;await openSample({channel,name,sample});feedback.textContent='Chat carregado.';}}catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';}finally{open.disabled=false;}};
