@@ -60,3 +60,9 @@ export function directTicketUpserts(tickets,syncedAt){
   };
  });
 }
+
+export function splitDirectRefreshIds(ids,limit=100){
+ if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!/^\\d+$/.test(id))||new Set(ids).size!==ids.length)throw Error('Invalid direct refresh selection');
+ if(!Number.isInteger(limit)||limit<1||limit>100)throw Error('Invalid direct refresh limit');
+ return {batch:ids.slice(0,limit),remaining:ids.slice(limit)};
+}
