@@ -35,7 +35,12 @@ export function sectorRecipient(sector,recipients){
  const rec=matches[0],email=String(rec.email||'').trim().toLowerCase();
  const sectors=Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector];
  if(!sectors.includes(sector)||!email.match(/^[^@\s]+@arquem\.com\.br$/)||rec.daily_enabled!==true)throw Error('Cadastro de envio diário incompatível com '+sector+'.');
+ // Keep each new alert scoped to one approved sector even for multi-sector recipients.
  return {...rec,email,sector,sectors:[sector]};
+}
+export function dispatchFreshness(action,directUnavailable){
+ if(action==='dispatch'&&directUnavailable)return {ok:false,status:503,error:'Consulta direta ao Movidesk indisponível. Envio bloqueado para evitar relatório com dados desatualizados.'};
+ return {ok:true,status:200,error:null};
 }
 export function evaluateEmailAlerts(records,{now,holidays=[],appointmentCoverage=false}){
  const clock=localClock(now),seen=new Set(),review=[],alerts=[];
@@ -57,6 +62,7 @@ export function evaluateEmailAlerts(records,{now,holidays=[],appointmentCoverage
  if(hours<0){rules.push('overdue');if(hours<=-48)rules.push('escalation');}
  else if(hours<=24)rules.push('preventive');
  }
+ // Missing appointments never become evidence unless reconciliation covers the interval.
  if(appointmentCoverage){
  const since=String(row.last_real_appointment?.date||'');
  const created=String(p.createdDate||'');
@@ -81,4 +87,5 @@ export function alertBody(rows,sector,now){
  return 'ARQUEM SISTEMAS · Central de Auditoria\n**Ticket Manager · Acompanhamento de chamados**\nSetor: '+sector+'\nReferência: '+date+' às '+clock.time+' (Brasília)\n\n'+intro+queue+rows.map(row=>'**Chamado #'+row.ticket_id+'** · '+row.rules.map(rule=>RULE_LABELS[rule]).join(' · ')).join('\n')+'\n\n'+close+'\n\nA ausência de apontamentos não comprova ausência de trabalho. Este acompanhamento não altera chamados nem registra horas.';
 }
 export function formatEmailDates(content){return String(content).replace(/\b(20\d{2})-(\d{2})-(\d{2})\b/g,'$3/$2/$1');}
+
 export function formatAlertHtml(content){return formatEmailDates(content).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/min-width:\d+px/g,'min-width:0').replace(/white-space:nowrap/g,'white-space:normal;overflow-wrap:anywhere').replace(/vertical-align:top;/g,'vertical-align:top;overflow-wrap:anywhere;word-break:break-word;').replace('border-collapse:collapse;min-width:0','border-collapse:collapse;min-width:0;table-layout:fixed');}
