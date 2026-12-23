@@ -67,7 +67,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const staleIds=records.filter((row:Row)=>(!selectedSector||row.payload?.ownerTeam===selectedSector)&&(isDirectRefreshDue(row.source_synced_at,blocked.get(String(row.ticket_id)),blocked.has(String(row.ticket_id)),now))).map((row:Row)=>String(row.ticket_id));
  let directReads=0,directUnavailable=false;
  // Read-only refresh: unchanged tickets may have old import timestamps even while still open.
- const refreshPlan=splitDirectRefreshIds(staleIds);
+ const refreshPlan=splitDirectRefreshIds(staleIds,100);
  if(refreshPlan.batch.length&&getEnv('MOVIDESK_TOKEN')){
  try{
  const refreshIds=refreshPlan.batch;
