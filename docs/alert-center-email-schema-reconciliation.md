@@ -337,3 +337,10 @@ A inspeção dos três cron jobs de sincronização confirmou concorrência com 
 **Pré-requisito de implantação:** aplicar primeiro a migration e depois publicar as quatro funções com o helper compartilhado. Se as funções forem publicadas antes da migration, as chamadas serão bloqueadas por segurança. Não aplicar a migration nem publicar funções automaticamente.
 
 **Estado:** apenas alterações na branch de preparação. Migration não aplicada; funções não implantadas; cron, secrets e dados inalterados. Nenhuma chamada real à Movidesk ou envio de e-mail foi executado. Os novos testes foram adicionados, mas ainda precisam ser executados em ambiente Node/Deno e no CI antes de retirar o rascunho do PR.
+
+
+**Ampliação do escopo após a execução dos testes:** foi identificado que o painel de triagem manual também utiliza o mesmo leitor Movidesk. Ele foi incluído no limitador global; agora são **cinco consumidores** protegidos: Alert Center, triagem manual, sync incremental, backfill direto e conciliação de apontamentos.
+
+A recuperação individual limitada foi preservada para o painel manual: no máximo três GETs individuais por execução, sempre com aquisição de slot no limitador global. Isso mantém a identificação de tickets 404 e a consulta do responsável atual, sem permitir rajadas ilimitadas. O orçamento máximo de uma leitura do Alert Center ou da triagem manual é de duas listagens e até três recuperações individuais, mas o teto global compartilhado de 8/60s prevalece.
+
+Os harnesses de integração foram atualizados para injetar o leitor e simular o gate central sem chamadas externas. A execução CI inicial havia revelado 11 falhas de integração por dependências importadas não injetadas nos harnesses e expectativas antigas sobre recuperação individual; essas causas estão sendo corrigidas e serão reavaliadas no novo CI.
