@@ -1,5 +1,6 @@
 import {EMAIL_SECTORS,localClock,idleCoverageStart,inEmailWindow,sectorRecipient,evaluateEmailAlerts,dispatchFreshness,alertBody,formatEmailDates,formatAlertHtml} from '../../../alert-center/email-policy.mjs';
 import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds,isDirectRefreshDue} from '../../../alert-center/triage-live-reader.mjs';
+import {acquireMovideskRateLimit} from '../_shared/movidesk-rate-limit.ts';
 import {composeTicketCharge} from '../audit-email-dispatch/ticket-charge.ts';
 import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
 type Row=Record<string,any>;
@@ -71,7 +72,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  if(refreshPlan.batch.length&&getEnv('MOVIDESK_TOKEN')){
  try{
  const refreshIds=refreshPlan.batch;
- const live=await readTriageHistories(refreshIds,getEnv('MOVIDESK_TOKEN'),fetcher);
+ const live=await readTriageHistories(refreshIds,getEnv('MOVIDESK_TOKEN'),fetcher,()=>acquireMovideskRateLimit(getEnv('SUPABASE_URL'),getEnv('SUPABASE_SERVICE_ROLE_KEY')));
  const byId=new Map(live.tickets.map((ticket:Row)=>[String(ticket.id),ticket]));
  // Persist lookup failures before calculating alerts. Preview never writes.
  const observedAt=clock().toISOString();
