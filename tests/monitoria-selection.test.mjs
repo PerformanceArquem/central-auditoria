@@ -15,7 +15,7 @@ function setup({reviewed=false,owner='Ana',ramalName='Ana',historyFails=false,lo
   if(u.pathname==='/auth/v1/user')return reply({id:'test'});
   if(u.pathname.endsWith('/audit_users'))return reply([{role:'admin',is_active:true}]);
   if(u.pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')){const b=JSON.parse(options.body);rpcCalls.push(b);const candidate=owner===b.p_name&&!reviewed?{ticketId:'123',date:'2026-12-01',interactions:2}:null;return reply({valid:true,candidateCount:reviewed?0:1,eligibleCount:candidate?1:0,sample:candidate,list:b.p_list&&candidate?[candidate]:[]},!historyFails);}
-  if(u.pathname.endsWith('/audit_direct_appointments'))return reply([{collaborator_name:rosterName,ticket_id:'123',appointment_date:'2026-12-01'}]);
+  if(u.pathname.endsWith('/audit_direct_appointments'))return reply((Array.isArray(rosterName)?rosterName:[rosterName]).map(collaborator_name=>({collaborator_name,ticket_id:'123',appointment_date:'2026-12-01'})));
   if(u.pathname.endsWith('/audit_direct_tickets'))return reply([{ticket_id:'123',payload:{actions:[{description:'a'},{description:'b'}]}}]);
   if(u.pathname.endsWith('/audit_support_chat_times'))return reply([{ticket_id:'123',owner_name:owner}]);
   if(u.pathname.endsWith('/audit_monitoria_reviews'))return reply(reviewed?[{source_id:u.searchParams.get('channel')==='eq.chat'?'123':'10',recording_kind:'outbound'}]:[],!historyFails);
@@ -48,6 +48,12 @@ test('busca manual por data funciona sem colaborador',async()=>{const calls=setu
 test('busca de voz rejeita período maior que 31 dias',async()=>{setup();const r=res();await voice(request({action:'calls',from:'2026-01-01'}),r);assert.equal(r.statusCode,400);});
 
 test('nome abreviado do seletor encontra agente único no Movidesk pelo login da Zenvia',async()=>{setup({login:'ana@example.com',ramalName:'Ana Maria',rosterName:'Ana Maria'});const r=res();await voice(request({action:'calls',collaborator:'Ana M.'}),r);assert.equal(r.statusCode,200);assert.deepEqual(r.body.calls.map(c=>c.id),['10']);});
+test('abreviação ambígua entre colaboradores do Suporte não associa ramal',async()=>{
+ setup({login:'ana@example.com',ramalName:'Ana Maria',rosterName:['Ana Maria','Ana Moreira']});
+ const r=res();await voice(request({action:'calls',collaborator:'Ana M.'}),r);
+ assert.equal(r.statusCode,200);assert.equal(r.body.calls.length,0);
+ assert.match(r.body.reason,/Movidesk/);
+});
 test('falha de identificação não deve aparecer como consulta parcial',async()=>{
  setup({ramalName:'Outra pessoa'});
  const original=globalThis.fetch;
