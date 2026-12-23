@@ -43,3 +43,20 @@ export async function readTriageHistories(ids,token,fetcher=fetch){
  if(requests>7)throw Error('Movidesk request budget exceeded');
  return {tickets:[...found.values()],missingIds:ids.filter(id=>!found.has(id)),missingReasons,requests};
 }
+
+export function directTicketUpserts(tickets,syncedAt){
+ if(!Array.isArray(tickets)||!Number.isFinite(Date.parse(syncedAt)))throw Error('Invalid direct ticket persistence batch');
+ const seen=new Set();
+ return tickets.map(ticket=>{
+  const id=String(ticket?.id??'');
+  if(!/^\\d+$/.test(id)||seen.has(id))throw Error('Invalid or duplicate direct ticket ID');
+  seen.add(id);
+  return {
+   ticket_id:id,payload:ticket,
+   created_at_source:ticket.createdDate??null,
+   last_update_source:ticket.lastUpdate??null,
+   closed_at_source:ticket.closedIn??ticket.closedAt??ticket.closedDate??null,
+   source_synced_at:syncedAt
+  };
+ });
+}
