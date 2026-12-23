@@ -37,13 +37,15 @@ export function composeTicketCharge(rows:TicketRow[],recipient:string,body?:stri
  const requested=body===undefined?'':String(body).trim();
  if(requested.length>8500)throw Error('O texto ultrapassa 8.500 caracteres.');
  if(options.customBody&&!requested)throw Error('Preencha a mensagem principal do e-mail.');
- const message=options.customBody?requested:'Olá, equipe! Espero que estejam bem.\n\n'+
-  'Estamos acompanhando alguns chamados e gostaríamos de contar com o apoio de vocês para conferir a situação atual dos itens abaixo. '+
-  'Sabemos que podem existir análises em andamento, dependências ou atualizações ainda não refletidas na Central.\n\n'+
-  'Quando possível, poderiam atualizar o andamento no Movidesk e nos informar o próximo passo, o responsável e uma previsão realista de retorno, caso já exista? '+
-  'Se houver algum impedimento ou necessidade de apoio, por favor nos sinalizem para alinharmos juntos.\n\n'+
-  (requested?'Contexto complementar para esta verificação:\n'+requested+'\n\n':'')+
-  'Agradecemos desde já pela atenção e parceria!\n\nAtenciosamente,\nEquipe de Qualidade | Arquem Sistemas.';
+ const hasQueue=normalized.some(t=>/^fila$/i.test(t.status));
+ const queueGuidance=hasQueue?'\n\n**Uma dica importante sobre o status Fila:** se algum chamado já estiver aguardando um retorno, depender de uma ação futura ou permanecer em Fila por bastante tempo, vale avaliar se **Acompanhamento** ou outro status disponível representa melhor a situação atual. A alteração fica a critério do responsável, conforme o andamento real da demanda.\n\nEnquanto o chamado permanecer em **Fila**, as regras normais de cobrança continuam sendo aplicadas, mesmo que exista uma previsão futura. Ao mudar para **Acompanhamento**, as cobranças ficam suspensas enquanto a previsão estiver válida. Se a previsão vencer, as regras de cobrança voltam a ser aplicadas normalmente.':'';
+ const message=options.customBody?requested:'Olá! Tudo bem?\n\n'+
+  'Esta mensagem reúne alguns chamados que podem precisar de uma atualização no Movidesk. A ideia é facilitar a visualização do andamento e manter as informações alinhadas com a situação atual de cada demanda.\n\n'+
+  'Quando for possível, vale conferir se os apontamentos estão atualizados e se o próximo passo, as dependências e a previsão de retorno estão registrados. Caso já exista uma tratativa em andamento ou algum ponto que esteja dificultando o avanço, essa informação ajuda a dar contexto ao chamado.\n\n'+
+  'Se precisar de apoio ou de algum alinhamento para dar continuidade, fique à vontade para sinalizar. O objetivo é contribuir para que as demandas avancem da melhor forma possível.'+
+  queueGuidance+'\n\n'+
+  (requested?'**Contexto complementar:**\n'+requested+'\n\n':'')+
+  'Agradeço pela atenção e pela parceria!\n\n**Ticket Manager | ARQUEM SISTEMAS**';
  // Orientacoes operacionais: criterios verificaveis. Nunca avaliam personalidade,
  // esforco ou desempenho individual e nao inferem que falta de acao = falta de horas.
  const guidance:{evidence:string;action:string}[]=[];
