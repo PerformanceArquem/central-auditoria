@@ -258,3 +258,10 @@ A etapa foi acelerada sem criar tabela, RPC, migration ou alterar cron:
 
 
 **Verificação do checkpoint já existente:** a definição ativa de `audit_alert_email_snapshot()` foi consultada em modo somente leitura. Ela lê diretamente `audit_direct_tickets` e devolve `source_synced_at`; portanto, o upsert dos tickets confirmados atualiza exatamente o estado consumido pelo próximo ciclo. A função também mantém os filtros atuais de chamados encerrados, cancelados, excluídos e IDs de homologação. Não foi alterada.
+
+
+### Otimização adicional do lote — 23/12/2026
+
+Após validar o tamanho da consulta OData, o teto foi ampliado de 100 para **200 IDs por execução**, mantendo o mesmo orçamento máximo de **7 requisições**: duas fatias de até 100 IDs, cada uma consultando `/tickets` e, se necessário, `/tickets/past`, mais até três GETs individuais globais. O limite de 200 também foi aplicado à seleção incremental retomável. A consulta individual de fallback continua sem retry e HTTP 429 interrompe imediatamente.
+
+Com isso, cada setor pode reconciliar até 200 IDs stale por ciclo agendado, em vez de 100, sem elevar o teto de requisições por execução. Testes unitários atualizados: **14/14 aprovados**. A validação continua simulada, sem chamadas reais à API.
