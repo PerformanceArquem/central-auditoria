@@ -8,6 +8,13 @@ const reviews = await readFile(new URL('../lib/monitoria-reviews-handler.js', im
 const zenvia = await readFile(new URL('../lib/monitoria-zenvia-handler.js', import.meta.url), 'utf8');
 const movidesk = await readFile(new URL('../lib/monitoria-movidesk-handler.js', import.meta.url), 'utf8');
 
+test('legacy Monitoria static bundle removes obsolete manual extension-link instructions', () => {
+  assert.match(worker, /url\.pathname === "\\/monitoria-selection\\.js" && request\.method === "GET"/);
+  assert.match(worker, /const outdatedHint = "\\. Abra Configurações de ramais para confirmar o vínculo\\."/);
+  assert.match(worker, /source\.replaceAll\(outdatedHint, "\\."\)/);
+  assert.match(worker, /headers\.set\("Cache-Control", "no-store"\)/);
+});
+
 test('Cloudflare Worker sends Monitoria collaborator lookup to candidates handler with runtime env', () => {
   assert.match(worker, /import monitoriaCandidatesHandler from ["']\.\.\/lib\/monitoria-candidates-handler\.js["']/);
   assert.match(worker, /monitoria === "candidates"[\s\S]*?invokeNodeHandler\(monitoriaCandidatesHandler, request, \{\}, env\)/);
