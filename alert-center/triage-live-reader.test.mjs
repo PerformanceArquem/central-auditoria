@@ -5,7 +5,7 @@ test('uses only GET and checks the older-ticket endpoint for missing IDs',async(
  const paths=[];
  const result=await readTriageHistories(['1','2'],'fixture-token',async(url,options)=>{
  assert.equal(options.method,'GET');
-  assert.match(url.searchParams.get('$select'),/createdDate,lastUpdate,slaSolutionDate,slaSolutionDateIsPaused,closedIn,canceledIn,isDeleted,clients/);assert.equal(options.redirect,'error');paths.push(url.pathname);
+  assert.match(url.searchParams.get('$select'),/createdDate,lastUpdate,slaSolutionDate,slaSolutionDateIsPaused,closedIn,canceledIn,isDeleted,clients/);assert.match(url.searchParams.get('$expand'),/owner,clients,ownerHistories,statusHistories/);assert.equal(options.redirect,'error');paths.push(url.pathname);
  return Response.json(paths.length===1?[{id:1}]:[{id:2}]);
  });
  assert.deepEqual(paths,['/public/v1/tickets','/public/v1/tickets/past']);
