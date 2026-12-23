@@ -66,3 +66,14 @@ export function splitDirectRefreshIds(ids,limit=200){
  if(!Number.isInteger(limit)||limit<1||limit>200)throw Error('Invalid direct refresh limit');
  return {batch:ids.slice(0,limit),remaining:ids.slice(limit)};
 }
+
+export function isDirectRefreshDue(sourceSyncedAt,reviewLastCheckedAt,hasReview,now){
+ const current=Date.parse(now);
+ if(!Number.isFinite(current))throw Error('Invalid refresh clock');
+ if(hasReview){
+  const checked=Date.parse(reviewLastCheckedAt||'');
+  return !Number.isFinite(checked)||current-checked>=86400000;
+ }
+ const synced=Date.parse(sourceSyncedAt||'');
+ return !Number.isFinite(synced)||synced>current||current-synced>86400000;
+}
