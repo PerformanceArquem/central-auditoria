@@ -61,3 +61,31 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 - O primeiro diff cronológico recuperado para essa funcionalidade já pressupõe a existência do cadastro. Isso reforça a hipótese de que a tabela e seus dados foram provisionados fora do histórico versionado disponível (por exemplo, operação administrativa/manual ou artefato externo), mas não permite afirmar qual mecanismo foi usado nem recuperar identidades.
 - O histórico do banco consultado pelo Supabase lista nove migrações aplicadas, de 08/12/2026 a 16/12/2026, sem uma migração de criação do catálogo de destinatários. A migração `20261110124920_report_delivery_calendar.sql` do repositório também pressupõe as duas tabelas já existentes e apenas altera colunas/constraints e registros existentes.
 - Resultado da investigação histórica até aqui: não foi encontrada evidência suficiente para reconstruir com segurança a origem ou o conteúdo do cadastro inicial. A correção deve aguardar uma fonte externa verificável (backup/exportação administrativa/registro de provisionamento) ou uma confirmação operacional dos responsáveis pelos destinatários; não preencher a tabela com UUIDs ou e-mails inferidos.
+
+## Descoberta decisiva — rota Cloudflare de produção e base histórica
+
+A inspeção somente leitura da configuração Cloudflare esclareceu qual dos projetos Supabase está no caminho publicado:
+
+- O Worker público `central-auditoria` não possui `SUPABASE_URL` próprio. Sua única vinculação de serviço é `HOMOLOGATION`, direcionada ao Worker `central-auditoria-homologacao`, ambiente `production`.
+- O código publicado do Worker `central-auditoria` contém o proxy `env.HOMOLOGATION.fetch(request)`; portanto, encaminha as requisições para o serviço vinculado, apesar do nome histórico “homologacao”.
+- A configuração do Worker de destino `central-auditoria-homologacao` contém `SUPABASE_URL` apontando para o projeto histórico `dvaaicqajlppuigeyejr`. A leitura filtrou e retornou apenas a URL pública do projeto e os nomes/tipos das vinculações; nenhum valor de segredo foi consultado ou exibido.
+- Assim, a rota publicada em `central-auditoria.performance-6d5.workers.dev` passa pelo Worker `central-auditoria-homologacao` e utiliza o projeto Supabase histórico. Esta é a configuração Cloudflare observada; não houve chamada funcional de envio nem alteração de serviço.
+
+### Estado confirmado do Supabase histórico usado pela rota publicada
+
+- `audit_email_recipients`: 17 cadastros, sendo 13 ativos e 4 inativos.
+- `audit_email_sector_dispatches`: 347 registros; resumo agregado de status: 296 `sent`, 50 `failed` e 1 `processing`.
+- `audit_alert_email_settings`: 6 configurações, todas habilitadas. Uma delas aponta para um destinatário atualmente inativo; preservar essa divergência para revisão, sem reativar ou trocar o vínculo automaticamente.
+- `audit_alert_email_history`: 92 registros.
+- RPC `audit_alert_email_snapshot()` existe.
+- `audit_recent_reconcile_state` usa a coluna `completed`, compatível com a consulta encontrada no código implantado nessa base. No projeto `yrergpnmxxcuggiassem`, a coluna encontrada é `is_completed`, incompatível com essa consulta.
+- Edge Functions no projeto histórico: `audit-email-dispatch` versão 203 (com `verify_jwt:false`) e `alert-center-email-dispatch` versão 12 (com JWT obrigatório). O código ativo de `audit-email-dispatch` consulta as tabelas de destinatários, despachos e controle de entrega. A função com JWT desabilitado exige revisão de segurança separada; não foi invocada.
+- A tabela de destinatários contém registros criados a partir de 05/11/2026, enquanto o histórico de migrações rastreado no projeto começa em 06/11/2026. A criação original continua ausente do histórico versionado, mas os registros e a estrutura existem na base que a rota de produção utiliza.
+
+### Correção da conclusão anterior
+
+A conclusão anterior de que o projeto `dvaaicqajlppuigeyejr` era apenas uma fonte histórica candidata foi superada pela inspeção da rota Cloudflare: ele é o backend indicado pela configuração publicada atualmente. O projeto `yrergpnmxxcuggiassem` não aparece como destino direto do Worker público e não deve ser tratado como produção ativa sem evidência adicional.
+
+**Próxima ação segura:** manter o cadastro de `dvaa...` como fonte operacional existente e preparar, separadamente, a reconciliação do projeto `yrerg...` apenas se houver decisão explícita de migração. Não copiar dados, não trocar bindings, não aplicar migrations, não alterar status/frequências e não publicar novas versões nesta etapa.
+
+Nenhum dado, configuração, segredo, agendamento ou envio foi alterado durante esta verificação.
