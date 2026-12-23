@@ -54,7 +54,7 @@ test('paginates 101 to 200 IDs in 100-ID list batches within seven requests',asy
   if(url.pathname.endsWith('/tickets/past'))return Response.json(batchIds.map(id=>({id})));
   return Response.json(batchIds.slice(0,Math.max(0,batchIds.length-1)).map(id=>({id})));
  });
- assert.equal(result.tickets.length,75);assert.equal(result.requests,4);assert.equal(calls,4);
+ assert.equal(result.tickets.length,175);assert.equal(result.requests,4);assert.equal(calls,4);
  assert.deepEqual(requested,['/public/v1/tickets','/public/v1/tickets/past','/public/v1/tickets','/public/v1/tickets/past']);
 });
 test('rejects more than 200 IDs before calling Movidesk',async()=>{
@@ -70,7 +70,7 @@ test('caps individual fallback reads globally across two 100-ID batches',async()
   return Response.json({id:Number(url.searchParams.get('id'))});
  });
  assert.equal(result.requests,7);assert.equal(calls,7);assert.equal(result.tickets.length,3);
- assert.equal(result.missingIds.length,48);
+ assert.equal(result.missingIds.length,98);
 });
 
 test('builds idempotent direct-ticket upserts with source timestamps',()=>{
