@@ -207,3 +207,18 @@ Referências oficiais consultadas:
 5. Não alterar schema, cron, token, secrets ou produção nesta etapa. Antes de criar checkpoint, identificar se já existe uma estrutura com semântica compatível e apresentar a mudança necessária para revisão.
 
 **Estado desta etapa:** investigação/documentação somente. Nenhuma requisição foi enviada à API Movidesk; nenhum teste de envio foi executado; nenhum dado, função, job ou segredo foi alterado. A barreira fail-closed permanece na branch.
+
+
+### Revisão dos checkpoints Movidesk já existentes — 23/12/2026
+
+A leitura estática das três funções ativas confirmou que já existem mecanismos de checkpoint, mas eles têm finalidades específicas e não podem ser reaproveitados automaticamente para a confirmação por ID do Alert Center:
+
+- `movidesk-incremental-sync` (versão 12) usa `audit_incremental_state`, `audit_incremental_claim` e `audit_incremental_finish`. Seu cursor é um offset de janela por `lastUpdate`; cada lote lista até 5 tickets e depois busca o detalhe individual de cada um. Ele atualiza `audit_direct_tickets` e os apontamentos.
+- `movidesk-recent-appointments` (versão 12) usa `audit_recent_reconcile_state`, `audit_recent_claim` e `audit_recent_finish`. O cursor percorre tickets que possuem apontamentos dentro de um intervalo de datas; cada lote lista até 10 tickets e depois consulta até 10 detalhes individuais. Não é uma fila de todos os IDs desatualizados do Alert Center.
+- `movidesk-direct-sync` (versão 16) usa `audit_direct_sync_state`, `audit_direct_claim_batch` e `audit_direct_finish_batch`. Seu offset é do backfill histórico global, com até 5 tickets por lote e leituras individuais dos detalhes.
+- Esses checkpoints garantem progresso idempotente dentro de seus próprios fluxos, mas seus critérios de seleção não garantem que cada ID selecionado como desatualizado pelo Alert Center tenha sido verificado na execução atual. Reutilizá-los como se fossem uma fila de IDs do Alert Center poderia liberar envio sem confirmação do conjunto correto.
+- A rotina recente de apontamentos pode fazer uma consulta de listagem mais até 10 consultas individuais em um lote; isso pode alcançar 11 chamadas de Tickets em uma execução. Diante do limite oficial de 10/minuto, esse caminho também merece revisão de orçamento de chamadas em tarefa própria. Não foi alterado nesta PR.
+
+**Conclusão:** não existe, entre os três checkpoints inspecionados, um cursor com semântica equivalente a “IDs stale selecionados para este dispatch e confirmação individual de cada ID”. O caminho seguro para paginação integral exige uma fila/checkpoint específico, ou uma mudança explícita e revisada no pipeline de sincronização para persistir os resultados dos IDs exatos antes do dispatch. Como isso pode exigir alteração de schema/RPC e impactar o cron, fica fora da alteração automática desta etapa.
+
+Nenhuma função foi chamada, nenhum cron foi executado e nenhum dado foi modificado durante esta inspeção.
