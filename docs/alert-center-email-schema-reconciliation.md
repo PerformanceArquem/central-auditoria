@@ -89,3 +89,10 @@ A conclusão anterior de que o projeto `dvaaicqajlppuigeyejr` era apenas uma fon
 **Próxima ação segura:** manter o cadastro de `dvaa...` como fonte operacional existente e preparar, separadamente, a reconciliação do projeto `yrerg...` apenas se houver decisão explícita de migração. Não copiar dados, não trocar bindings, não aplicar migrations, não alterar status/frequências e não publicar novas versões nesta etapa.
 
 Nenhum dado, configuração, segredo, agendamento ou envio foi alterado durante esta verificação.
+
+### Autorização própria da Edge Function `audit-email-dispatch`
+
+- A versão 203 está configurada com `verify_jwt:false`, mas a leitura do handler não mostrou ações administrativas abertas sem autenticação: ações administrativas chamam `isAdmin(req)`, que exige Bearer token válido em `/auth/v1/user` e confirma o usuário ativo com papel `admin` em `audit_users`.
+- Ações internas de `dispatch`, `prepare`, `dispatch_noon_partial`, `dispatch_weekly_preliminary`, `timing_probe` e `ticket_charge_notes_dispatch` exigem o cabeçalho `x-report-secret` igual ao segredo interno `REPORT_CRON_SECRET`; ações desconhecidas são recusadas.
+- Isso indica uma camada de autorização própria e explica por que o indicador `verify_jwt:false` isoladamente não comprova acesso anônimo irrestrito. Ainda assim, antes de qualquer nova publicação, revisar a origem e proteção do segredo de cron, a lista de chamadores, a matriz de ações e os logs. Não trocar para `verify_jwt:true` sem validar os chamadores agendados, pois isso pode interromper a rotina interna.
+- A inspeção foi apenas estática/read-only: não foram chamados `dispatch`, `prepare`, `timing_probe`, `ticket_charge_notes_dispatch` ou qualquer ação da Edge Function, e nenhum segredo foi lido.
