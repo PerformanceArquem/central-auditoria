@@ -81,7 +81,7 @@ export function mountSelection(anchor,openSample,previewChat){
    }
    linkRows.append(row);
   }
-  loaded=true;registryStatus.textContent=directory.extensions.length+' ramais listados lado a lado com o nome identificado; '+registryData.links.length+' vínculos cadastrados. Preencha o nome quando não houver identificação automática.';
+  loaded=true;registryStatus.textContent=directory.extensions.length+' ramais carregados; '+(Number(directory.matchedNames)||0)+' nomes identificados automaticamente; '+registryData.links.length+' vínculos cadastrados.'+(directory.warning?' Atenção: '+directory.warning:'')+(Number(directory.matchedNames)===0?' A Zenvia não retornou nomes para associação automática.':'');
  }
  async function runRegistry(task){if(busy)return;busy=true;sync();registryStatus.textContent='Consultando Zenvia e Supabase…';try{await task();}catch(e){registryStatus.textContent=e.name==='TimeoutError'?'Tempo limite atingido. Tente carregar novamente.':(e.message||'Falha na consulta');}finally{busy=false;sync();}}
  refresh.onclick=()=>runRegistry(loadRegistry);

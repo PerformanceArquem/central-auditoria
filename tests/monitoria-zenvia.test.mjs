@@ -35,6 +35,18 @@ test.afterEach(()=>{
  globalThis.fetch=savedFetch;
  for(const k of vars)previous[k]===undefined?delete process.env[k]:process.env[k]=previous[k];
 });
+test('extension directory loads ramal numbers and operator names from all Zenvia queues without a configured queue ID',async()=>{
+ const seen=setup(u=>{
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[{id:17,ramal:'4000',login:'agent@company.test'}]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/fila')return json({sucesso:true,dados:[{id:432,nome:'Suporte',ramais:[{id:17,ramal:'4000',login:'agent@company.test',nome:'Operador Teste'}]}]});
+  throw Error('Unexpected upstream '+u.pathname);
+ });
+ const res=response();await handler(req('extensions'),res);
+ assert.equal(res.statusCode,200);
+ assert.deepEqual(res.body.extensions,[{id:'17',number:'4000',name:'Operador Teste'}]);
+ assert.equal(res.body.matchedNames,1);
+ assert.ok(seen.some(x=>x.url.pathname==='/fila'));
+});
 test('unauthenticated request cannot access Zenvia',async()=>{
  const seen=setup();
  const res=response();await handler(req('calls',{from:'2026-11-16',to:'2026-11-16'},false),res);
