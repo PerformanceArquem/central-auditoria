@@ -61,7 +61,7 @@ test('login API JSON helper preserves a server JSON error message', async () => 
 
 test('login page validates the API response before creating the Supabase client', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /<script src="\/ui\/api-json\.js"><\/script>/);
+  assert.ok(html.includes(helperSource.trim()), 'the tested response reader must be embedded in the HTML returned at /');
   assert.match(html, /window\.tmReadApiJson\(response, 'API de autenticação'\)/);
   assert.doesNotMatch(html, /const config = await response\.json\(\)/);
   assert.match(html, /typeof config\.supabaseUrl !== 'string'/);
