@@ -103,3 +103,13 @@ test('cadastro de colaboradores independe de data selecionada e não consulta ti
 test('full period lists over 100 eligible chats and draws from complete result without silent cutoff',async()=>{setup();const fetcher=globalThis.fetch;const list=Array.from({length:169},(_,i)=>({ticketId:String(200+i),date:'2026-12-01',interactions:2}));globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')?{ok:true,json:async()=>({valid:true,candidateCount:169,eligibleCount:169,sample:list[168],list:JSON.parse(opt.body).p_list?list:[]})}:fetcher(url,opt);const r=res();await chats(request({mode:'list'}),r);assert.equal(r.statusCode,200);assert.equal(r.body.people[0].chatCandidates.length,169);assert.equal(r.body.people[0].eligibleChats,169);assert.equal(r.body.partial,false);const draw=res();await chats(request(),draw);assert.equal(draw.body.people[0].chatCandidate.ticketId,'368');assert.equal(draw.body.coverage,'full-period');});
 test('full period explicitly reports list limit but draw still covers entire population',async()=>{setup();const fetcher=globalThis.fetch;const list=Array.from({length:5000},(_,i)=>({ticketId:String(i+1),date:'2026-12-01',interactions:2}));globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')?{ok:true,json:async()=>({valid:true,candidateCount:5001,eligibleCount:5001,sample:{ticketId:'5001',date:'2026-12-01',interactions:2},list:JSON.parse(opt.body).p_list?list:[]})}:fetcher(url,opt);const r=res();await chats(request({mode:'list'}),r);assert.equal(r.body.partial,true);assert.equal(r.body.people[0].eligibleChats,5001);const draw=res();await chats(request(),draw);assert.equal(draw.body.partial,false);assert.equal(draw.body.people[0].chatCandidate.ticketId,'5001');});
 test('malformed full-period result fails closed instead of returning unchecked sample',async()=>{setup();const fetcher=globalThis.fetch;globalThis.fetch=async(url,opt)=>new URL(url).pathname.endsWith('/rpc/audit_monitoria_chat_candidates_full')?{ok:true,json:async()=>({valid:true,candidateCount:1,eligibleCount:1,sample:{ticketId:'123',date:'2026-11-30',interactions:1},list:[]})}:fetcher(url,opt);const r=res();await chats(request(),r);assert.equal(r.statusCode,503);});
+
+
+test('cadastro administrativo exibe número real do ramal e nome sem expor login',async()=>{
+ const calls=setup({login:'ana@example.com',ramalName:'Ana Maria'});
+ const r=res();await voice(request({action:'extensions'}),r);
+ assert.equal(r.statusCode,200);
+ assert.deepEqual(r.body.extensions,[{id:'7',number:'100',name:'Ana Maria'}]);
+ assert.equal(JSON.stringify(r.body).includes('ana@example.com'),false);
+ assert.ok(calls.some(u=>u.pathname==='/ramal/relatorio'));
+});
