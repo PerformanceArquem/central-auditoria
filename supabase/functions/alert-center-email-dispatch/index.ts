@@ -1,5 +1,5 @@
 import {EMAIL_SECTORS,localClock,idleCoverageStart,inEmailWindow,sectorRecipient,evaluateEmailAlerts,dispatchFreshness,alertBody,formatEmailDates,formatAlertHtml} from '../../../alert-center/email-policy.mjs';
-import {readTriageHistories,directTicketUpserts} from '../../../alert-center/triage-live-reader.mjs';
+import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds} from '../../../alert-center/triage-live-reader.mjs';
 import {composeTicketCharge} from '../audit-email-dispatch/ticket-charge.ts';
 import {assertEmailDeliveryEnabled} from '../_shared/email-delivery-control.ts';
 type Row=Record<string,any>;
@@ -67,9 +67,11 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const staleIds=records.filter((row:Row)=>(!selectedSector||row.payload?.ownerTeam===selectedSector)&&(blocked.has(String(row.ticket_id))||!Number.isFinite(Date.parse(row.source_synced_at))||Date.parse(now)-Date.parse(row.source_synced_at)>86400000)).map((row:Row)=>String(row.ticket_id));
  let directReads=0,directUnavailable=false;
  // Read-only refresh: unchanged tickets may have old import timestamps even while still open.
- if(staleIds.length&&staleIds.length<=100&&getEnv('MOVIDESK_TOKEN')){
+ const refreshPlan=splitDirectRefreshIds(staleIds);
+ if(refreshPlan.batch.length&&getEnv('MOVIDESK_TOKEN')){
  try{
- const live=await readTriageHistories(staleIds,getEnv('MOVIDESK_TOKEN'),fetcher);
+ const refreshIds=refreshPlan.batch;
+ const live=await readTriageHistories(refreshIds,getEnv('MOVIDESK_TOKEN'),fetcher);
  const byId=new Map(live.tickets.map((ticket:Row)=>[String(ticket.id),ticket]));
  // Persist lookup failures before calculating alerts. Preview never writes.
  const observedAt=clock().toISOString();
@@ -81,7 +83,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  body:JSON.stringify(persisted)
  });
  }
- for(const id of staleIds){
+ for(const id of refreshIds){
  const reason=(live.missingReasons as Record<string,string> | undefined)?.[id];
  if(reason){
  if(!['not-found-by-api','not-returned-by-api'].includes(reason))throw Error('Motivo de revisão inválido.');
@@ -97,10 +99,11 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  }
  for(const row of records){
  const current=byId.get(String(row.ticket_id)) as Row|undefined;if(!current)continue;
- row.payload=current;row.source_synced_at=clock().toISOString();
- row.closed_at_source=current.closedIn||(current.isDeleted===true?clock().toISOString():null);directReads++;
+ row.payload=current;row.source_synced_at=observedAt;
+ row.closed_at_source=current.closedIn||current.closedAt||current.closedDate||null;directReads++;
  }
  }catch{directUnavailable=true;}
+ if(refreshPlan.remaining.length)directUnavailable=true;
  }else if(staleIds.length)directUnavailable=true;
  const freshness=dispatchFreshness(body.action,directUnavailable);
  if(!freshness.ok)return reply({ok:false,sent:false,directUnavailable:true,error:freshness.error},freshness.status);
