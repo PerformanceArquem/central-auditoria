@@ -29,7 +29,7 @@ function createHandler({admin=true,individualStatus=200,liveOwner=null,importedR
  }
  throw Error('Unexpected read');
  };
- vm.runInNewContext(source,{Deno:{env:{get:key=>({SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_ANON_KEY:'fixture',SUPABASE_SERVICE_ROLE_KEY:'fixture',MOVIDESK_TOKEN:'fixture'}[key])},serve:h=>handler=h},Request,Response,URL,Headers,AbortSignal,fetch:mockFetch,evaluateImportedTriage,readTriageHistories:(ids,token)=>readTriageHistories(ids,token,mockFetch),console});
+ vm.runInNewContext(source,{Deno:{env:{get:key=>({SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_ANON_KEY:'fixture',SUPABASE_SERVICE_ROLE_KEY:'fixture',MOVIDESK_TOKEN:'fixture'}[key])},serve:h=>handler=h},Request,Response,URL,Headers,AbortSignal,fetch:mockFetch,evaluateImportedTriage,readTriageHistories:(ids,token,fetcher=mockFetch,requestGate=async()=>{})=>readTriageHistories(ids,token,fetcher,requestGate),acquireMovideskRateLimit:async()=>{},console});
  return {handler,requests,reviews};
 }
 const request=(auth=true,extra={})=>new Request('https://fixture.functions.supabase.co/',{method:'POST',headers:{...(auth?{authorization:'Bearer fixture'}:{}),'content-type':'application/json'},body:JSON.stringify({mode:'read-only',refresh:true,threshold:3,...extra})});
