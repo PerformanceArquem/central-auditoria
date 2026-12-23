@@ -28,7 +28,7 @@ function harness({paused=false,providerAccepts=true,time=NOW,rows=[row()],admin=
  if(name==='audit_direct_tickets')return Response.json([]);
  if(parsed.hostname==='api.movidesk.com'){
  const filter=parsed.searchParams.get('$filter')||'';
- const ids=[...filter.matchAll(/id eq (\\d+)/g)].map(m=>m[1]);
+ const ids=[...filter.matchAll(/id eq (\d+)/g)].map(m=>m[1]);
  if(ids.length)return Response.json(ids.map(id=>rows.find(r=>String(r.ticket_id)===id)?.payload||{id:Number(id),ownerTeam:'Inteligência',status:'Em Análise',slaSolutionDate:'2026-11-24T11:30:00Z',slaSolutionDateIsPaused:false,createdDate:'2026-11-01T12:00:00Z'}));
  const id=parsed.searchParams.get('id');if(id)return Response.json(rows.find(r=>String(r.ticket_id)===id)?.payload||{id:Number(id)});
  return Response.json([]);
