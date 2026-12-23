@@ -96,3 +96,48 @@ Nenhum dado, configuração, segredo, agendamento ou envio foi alterado durante 
 - Ações internas de `dispatch`, `prepare`, `dispatch_noon_partial`, `dispatch_weekly_preliminary`, `timing_probe` e `ticket_charge_notes_dispatch` exigem o cabeçalho `x-report-secret` igual ao segredo interno `REPORT_CRON_SECRET`; ações desconhecidas são recusadas.
 - Isso indica uma camada de autorização própria e explica por que o indicador `verify_jwt:false` isoladamente não comprova acesso anônimo irrestrito. Ainda assim, antes de qualquer nova publicação, revisar a origem e proteção do segredo de cron, a lista de chamadores, a matriz de ações e os logs. Não trocar para `verify_jwt:true` sem validar os chamadores agendados, pois isso pode interromper a rotina interna.
 - A inspeção foi apenas estática/read-only: não foram chamados `dispatch`, `prepare`, `timing_probe`, `ticket_charge_notes_dispatch` ou qualquer ação da Edge Function, e nenhum segredo foi lido.
+
+
+## Verificação direta do backend efetivamente publicado — 23/12/2026
+
+A configuração do Worker publicada encaminha para o Worker de serviço vinculado, cujo `SUPABASE_URL` aponta para `dvaaicqajlppuigeyejr`. A inspeção das Edge Functions e do schema foi realizada em modo somente leitura nesse projeto, usando a conta Supabase autorizada.
+
+### Versões e autenticação observadas
+
+- `alert-center-email-dispatch`: versão 12, `verify_jwt=true`.
+- `audit-email-dispatch`: versão 203, `verify_jwt=false`. O código possui autenticação administrativa própria por sessão Supabase + registro ativo `audit_users.role=admin` para ações administrativas; rotinas de cron exigem `REPORT_CRON_SECRET`; o processador de notas internas também exige o segredo. CORS não é tratado como autenticação.
+- A versão implantada de `alert-center-email-dispatch` difere da cópia na branch de reconciliação: a implantada usa a chave administrativa compatível com `SUPABASE_SECRET_KEYS`/service key e tem regras adicionais na prévia. Não substituir a versão implantada por uma cópia antiga da branch sem primeiro reconciliar todos os arquivos e dependências.
+
+### Schema efetivo
+
+A inspeção de `information_schema.columns`, `pg_class` e `pg_proc` confirmou no projeto ativo as relações consultadas pelas duas funções, incluindo:
+- Cadastro e distribuição: `audit_email_recipients`, `audit_email_sector_dispatches`, `audit_email_prepared_reports`, `audit_alert_email_settings`, `audit_alert_email_history`, `audit_email_holidays`.
+- Controles e sincronização: `audit_email_delivery_control`, `audit_direct_sync_state`, `audit_incremental_state`, `audit_recent_reconcile_state`, `audit_triage_lookup_review`.
+- Relatórios e exclusões: `audit_reporting_tickets`, `audit_reporting_appointments`, `audit_reporting_excluded_ticket_ids`, `audit_direct_tickets`, `audit_direct_appointments`.
+- Cobranças e perfis: `audit_ticket_charge_history`, `audit_ticket_charge_validations`, `audit_ticket_charge_internal_notes`, `audit_movidesk_note_profiles`, `audit_users`.
+- RPCs presentes: `audit_alert_email_snapshot()`, `audit_set_email_delivery_paused(boolean,bigint,uuid)`, `audit_claim_ticket_charge_note()`.
+
+O checkpoint `audit_recent_reconcile_state` no backend publicado possui a coluna `completed`, exatamente como as funções implantadas consultam. A coluna `is_completed` observada no projeto `yrerg...` não representa o contrato do backend que atende a URL publicada.
+
+### Exclusão de chamados
+
+- A RPC `audit_alert_email_snapshot()` exclui chamados fechados, cancelados, marcados como deletados, fora dos seis setores e presentes em `audit_reporting_excluded_ticket_ids`.
+- A view `audit_reporting_appointments` considera apenas apontamentos válidos e exclui IDs da view de exclusão.
+- A view `audit_reporting_excluded_ticket_ids` combina `audit_homologation_ticket_ids` com o chamado técnico `TM-HOMOLOG-001`.
+- `audit_reporting_tickets` também exclui esses IDs. O código de alertas ainda verifica `isDeleted`, encerramento e cancelamento no payload.
+- A leitura da definição dessas views/RPCs foi somente leitura; nenhum dado foi alterado.
+
+### Bloqueio necessário antes da homologação
+
+Foi identificado um defeito fail-open em `alert-center-email-dispatch` versão 12:
+- A função marca `directUnavailable=true` quando existem mais de 50 chamados desatualizados, quando o token Movidesk não está configurado ou quando a leitura direta falha.
+- O indicador é devolvido na prévia, mas não é usado como condição impeditiva antes do bloco de envio.
+- Portanto, o dispatch pode prosseguir usando o snapshot local mesmo sem confirmar a atualização direta dos chamados elegíveis.
+
+Correção proposta: manter a prévia disponível com o indicador de indisponibilidade explícito, mas interromper o dispatch com resposta não-success/HTTP 503 sempre que `directUnavailable===true`. Em seguida, implementar leitura paginada em lotes limitados, com confirmação por ID e sem marcar como sincronizado qualquer chamado não confirmado. Não aplicar esta correção diretamente em produção nesta etapa.
+
+### Estado da investigação
+
+- A leitura de código e schema foi somente leitura; não houve chamada de `preview`, `dispatch`, Gmail/Apps Script, nem teste de envio.
+- Nenhuma migration, alteração de destinatário, cron, secret, RLS, dado ou função foi aplicada.
+- A branch contém a documentação de diagnóstico; o PR permanece em rascunho até revisão técnica da correção fail-closed e reconciliação da cópia do código com a versão implantada.
