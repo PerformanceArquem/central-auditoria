@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import * as policy from './email-policy.mjs';
+import * as triage from './triage-live-reader.mjs';
 const source=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/alert-center-email-dispatch/index.ts',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'').replace('export function createAlertEmailHandler','function createAlertEmailHandler');
 const NOW='2026-11-26T11:30:00Z';
 const row=(id='1',sector='Inteligência')=>({ticket_id:id,source_synced_at:NOW,payload:{subject:'Fixture',ownerTeam:sector,status:'Em Análise',slaSolutionDate:'2026-11-24T11:30:00Z',slaSolutionDateIsPaused:false,createdDate:'2026-11-01T12:00:00Z'}});
@@ -39,7 +40,7 @@ function harness({paused=false,providerAccepts=true,time=NOW,rows=[row()],admin=
  }
  throw Error('Unexpected request');
  };
- const context={...policy,Deno:{env:{get:key=>env[key]},serve:h=>handler=h},URL,Request,Response,AbortSignal,fetch:fetcher,
+ const context={...policy,...triage,acquireMovideskRateLimit:async()=>{},Deno:{env:{get:key=>env[key]},serve:h=>handler=h},URL,Request,Response,AbortSignal,fetch:fetcher,
  composeTicketCharge:(records,recipient,text,{subject})=>({subject,text,html:'<p>Fixture '+records.length+'</p>'}),
  assertEmailDeliveryEnabled:async db=>{const state=await db('audit_email_delivery_control?id=eq.true');if(state[0].paused)throw Error('Paused');}};
  vm.runInNewContext(source,context);
