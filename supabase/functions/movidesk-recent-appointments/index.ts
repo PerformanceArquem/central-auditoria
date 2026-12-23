@@ -2,6 +2,7 @@
 // Busca pela DATA DO APONTAMENTO, não pela abertura/lastUpdate do chamado.
 // Sem e-mails, com paginação, checkpoint, lease e upsert idempotente.
 import {isScorableMovideskAction,isScorableMovideskTicket} from "../_shared/movidesk-action-validity.ts";
+import {acquireMovideskRateLimit} from "../_shared/movidesk-rate-limit.ts";
 const E=(k:string)=>Deno.env.get(k)?.trim()||'';
 const SUPA=E('SUPABASE_URL').replace(/\/$/,'');
 const ROLE=E('SUPABASE_SERVICE_ROLE_KEY');
@@ -36,6 +37,7 @@ async function movidesk(params:Record<string,string>){
  const token=E('MOVIDESK_TOKEN');if(!token)throw Error('MOVIDESK_TOKEN indisponivel');
  const u=new URL(API);u.searchParams.set('token',token);
  for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+ await acquireMovideskRateLimit(SUPA,ROLE);
  const r=await fetch(u,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(22000)});
  if(!r.ok)throw Error('Movidesk HTTP '+r.status+' na conciliacao de apontamentos');
  return r.json();
