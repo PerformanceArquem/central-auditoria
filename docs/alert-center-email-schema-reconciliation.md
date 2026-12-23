@@ -5,13 +5,15 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 
 ## Evidências observadas no projeto Supabase `yrergpnmxxcuggiassem`
 - A função ativa consultada foi `alert-center-email-dispatch`, versão 2. Não considerar como confirmada a versão 12 citada em mensagem anterior.
-- O inventário de todos os schemas não apresentou `audit_alert_email_settings`, `audit_email_recipients`, `audit_email_holidays`, `audit_triage_lookup_review`, `audit_alert_email_history`, `audit_homologation_ticket_ids` ou `audit_email_delivery_control`.
+- O inventário de todos os schemas não apresentou `audit_alert_email_settings`, `audit_email_recipients`, `audit_email_holidays`, `audit_triage_lookup_review`, `audit_alert_email_history` ou `audit_email_delivery_control`.
 - A tabela `audit_email_sector_dispatches`, consultada pelo catálogo administrativo `email-report-catalog.js`, também não existe no projeto atual.
 - O esquema público consultado contém `audit_direct_tickets`, `audit_direct_appointments`, `audit_recent_reconcile_state` e `audit_users`.
-- `audit_recent_reconcile_state` usa a coluna `is_completed); o código ativo consulta `completed`. Essa divergência precisa ser corrigida no código ou resolvida por contrato explícito antes do deploy.
-- A tabela `audit_email_recipients` é consumida pelo catálogo administrativo e pela função de dispatch, mas não foi encontrada uma migração de criação correspondente no histórico atual do banco. O catálogo espera registros com nome, e-mail, setor(es), permissões de frequência, status e vínculos de colaboradores.
+- `audit_recent_reconcile_state` usa a coluna `is_completed`; o código ativo consulta `completed`. Essa divergência precisa ser corrigida no código ou resolvida por contrato explícito antes do deploy.
+- A tabela `audit_email_recipients` é consumida pelo catálogo administrativo e pela função de dispatch, mas não foi encontrada uma migração de criação correspondente no histórico atual do banco nem no histórico de commits pesquisado no repositório. A busca de commits pelo identificador retornou apenas um commit que adiciona a coluna `cc_recipients` à tabela pré-existente `audit_ticket_charge_history`; ele não cria a tabela de destinatários.
+- O catálogo espera registros com nome, e-mail, setor(es), permissões de frequência, status e vínculos de colaboradores. Esses dados não podem ser reconstruídos com segurança a partir do código consumidor.
+- A Edge Function `alert-center-recipients` encontrada em branch histórica consulta perfis ativos do Movidesk em modo somente leitura; ela não recupera o cadastro corporativo de destinatários nem os vínculos e permissões esperados pelo catálogo. Não é fonte substituta.
 - O SQL `ops/alert-center-email-six-sectors.sql` cria configurações e histórico, mas depende de `audit_email_recipients` e insere seis UUIDs fixos. Não aplicar esse script até reconciliar a origem dos cadastros e validar os seis vínculos reais.
-- A busca de código e a revisão dos arquivos de operação disponíveis não localizaram uma fonte canônica confirmada para esses seis destinatários. Portanto, nenhum endereço ou UUID deve ser inferido a partir de scripts antigos.
+- A busca de código, branches e commits disponíveis não localizou uma fonte canônica confirmada para esses seis destinatários. Portanto, nenhum endereço ou UUID deve ser inferido a partir de scripts antigos.
 - O histórico `supabase_migrations.schema_migrations` do projeto contém nove versões com nomes que não correspondem integralmente ao diretório de migrações da branch `main`. A divergência precisa ser conciliada antes de considerar qualquer migração como aplicada ou pendente.
 - A migração `20261127133000_triage_lookup_review.sql` está marcada como preparada para revisão e não deve ser aplicada automaticamente.
 
@@ -27,6 +29,11 @@ Preparar a homologação da função `alert-center-email-dispatch` sem alterar o
 6. Implementar leitura direta Movidesk paginada e limitada, com tratamento de falhas por lote; não marcar como sincronizado um chamado que não foi confirmado na API.
 7. Validar prévia em ambiente isolado com destinatários fictícios e provedor simulado. A prévia deve mostrar setores inativos como desabilitados sem abortar a consulta; dispatch deve continuar recusando setores inativos.
 8. Somente após revisão e aprovação separadas, planejar migração/deploy. Nenhum envio real deve ser feito durante homologação.
+
+## Situação da revisão
+- PR #295 permanece em rascunho, sem merge.
+- O status check retornado para o último commit registra falha no check Vercel, com destino à página de conta bloqueada. Isso não comprova falha do código nem autoriza considerar o build/deploy concluído.
+- A atualização desta documentação não altera a aplicação nem o banco.
 
 ## Restrições
 - Não executar `dispatch`, não chamar o provedor Gmail/Apps Script e não enviar mensagens.
