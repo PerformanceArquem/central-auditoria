@@ -2123,7 +2123,14 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
                             <button type="button" class="s" onclick="alarmSelectVisible()">Selecionar até 20 visíveis</button>
                             <button type="button" class="s" onclick="alarmClearSelection()">Limpar seleção</button>
                             <strong id="alarmSelectedCount" style="font-size:12px;color:var(--muted)">0 chamado(s) selecionado(s) · limite de 20</strong>
+                            <button type="button" class="b" onclick="alarmOpenNotePreview()">Pré-visualizar nota interna</button>
                             <button type="button" class="b" onclick="alarmOpenComposer()">Preparar cobrança por e-mail</button>
+                        </div>
+                        <div class="card hide noprint" id="alarmInternalNotePreview" style="margin:12px 0;border:1px solid #b8d8c5;background:#f6fbf7">
+                          <h3 style="margin:0 0 6px">Prévia da ação interna · Movidesk</h3>
+                          <p class="subtle">Confira o texto que seria registrado como ação interna nos chamados selecionados. Esta consulta é somente de leitura: não envia e-mail, não cria anotação e não altera chamados.</p>
+                          <p id="alarmInternalNotePreviewStatus" class="subtle" role="status">Selecione chamados e clique em Pré-visualizar nota interna.</p>
+                          <div id="alarmInternalNotePreviewContent" style="display:grid;gap:10px"></div>
                         </div>
                         <div class="card hide noprint" id="alarmEmailPanel" style="margin:12px 0;border:1px solid #c6d9ed;background:#f8fbff">
                           <h3 style="margin:0 0 6px">Cobrança corporativa · chamados selecionados</h3>
@@ -3976,6 +3983,39 @@ function alarmRemoveMissingTickets(){
  for(const id of alarmEmailMissingIds)alarmSelected.delete(id);
  renderAlerts();alarmEmailInvalidate();
  $('alarmEmailStatus').textContent='Chamados ausentes desmarcados. Confira a seleção e clique em Visualizar e-mail novamente.';
+}
+async function alarmOpenNotePreview(){
+ const panel=$('alarmInternalNotePreview'),status=$('alarmInternalNotePreviewStatus'),content=$('alarmInternalNotePreviewContent');
+ if(!panel||!status||!content)return;
+ panel.classList.remove('hide');content.replaceChildren();
+ if(!alarmSelected.size){status.textContent='Selecione de 1 a 20 chamados na lista antes de gerar a prévia.';return}
+ if(alarmSelected.size>20){status.textContent='O limite é de 20 chamados por prévia.';return}
+ const client=window.tmEmailAdminClient;
+ if(!client){status.textContent='Sessão administrativa indisponível. Entre novamente na Central.';return}
+ status.textContent='Consultando os chamados e montando as notas internas. Nenhuma alteração será realizada...';
+ try{
+  const ids=[...alarmSelected].sort((a,b)=>a.localeCompare(b));
+  const requestId=crypto.randomUUID();
+  const {data,error}=await client.functions.invoke('audit-email-dispatch',{body:{action:'ticket_charge_note_preview',ticketIds:ids,requestId}});
+  if(error){
+   let detail=error.message||'Não foi possível gerar a prévia.';
+   try{const e=await error.context?.json?.();if(e?.error)detail=e.error}catch(_){}
+   throw Error(detail);
+  }
+  if(!data?.ok||!Array.isArray(data.notes))throw Error(data?.error||'O servidor não retornou as notas internas.');
+  if(ids.join(',')!==[...alarmSelected].sort((a,b)=>a.localeCompare(b)).join(','))throw Error('A seleção mudou durante a consulta. Gere a prévia novamente.');
+  for(const note of data.notes){
+   const card=document.createElement('section');
+   card.style.cssText='padding:12px;border:1px solid #dce8df;border-radius:9px;background:#fff';
+   const heading=document.createElement('strong');
+   heading.textContent='Chamado #'+String(note.ticketId||'')+' · '+String(note.subject||'');
+   const body=document.createElement('pre');
+   body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:8px 0 0';
+   body.textContent=String(note.text||'');
+   card.append(heading,body);content.append(card);
+  }
+  status.textContent=data.notes.length+' nota(s) interna(s) preparada(s) para conferência. Nenhuma nota foi registrada no Movidesk.';
+ }catch(e){status.textContent='Falha na prévia: '+String(e?.message||e)+'. Nenhuma alteração foi realizada.'}
 }
 async function alarmEmailPreview(){
  if(alarmEmailSending)return;
