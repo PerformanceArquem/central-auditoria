@@ -45,13 +45,16 @@ test('rejects more than 100 IDs before calling Movidesk',async()=>{
  await assert.rejects(readTriageHistories(Array.from({length:101},(_,i)=>String(i+1)),'fixture-token',async()=>{calls++;return Response.json([]);}),/Invalid ticket selection/);
  assert.equal(calls,0);
 });
-test('does not issue individual GET fallback requests',async()=>{
- let calls=0;
- const result=await readTriageHistories(['1','2'],'fixture-token',async(url)=>{
-  calls++;return Response.json([]);
- });
- assert.equal(result.requests,2);assert.equal(calls,2);
- assert.deepEqual(result.missingIds,['1','2']);
+test('caps individual recovery at three GETs across the whole selection',async()=>{
+ let calls=0,gateCalls=0;
+ const result=await readTriageHistories(['1','2','3','4','5'],'fixture-token',async(url)=>{
+  calls++;
+  if(!url.searchParams.has('id'))return Response.json([]);
+  return Response.json({id:Number(url.searchParams.get('id'))});
+ },async()=>{gateCalls++;});
+ assert.equal(result.requests,5);assert.equal(calls,5);assert.equal(gateCalls,5);
+ assert.equal(result.tickets.length,3);
+ assert.deepEqual(result.missingIds,['4','5']);
 });
 test('builds idempotent direct-ticket upserts with source timestamps',()=>{
  const syncedAt='2026-12-23T12:00:00.000Z';
