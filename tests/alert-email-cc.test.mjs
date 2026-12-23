@@ -52,6 +52,6 @@ test('sector manager button uses active registered manager metadata without gues
 test('standard subject is neutral and requests respectful follow-up',()=>{
  assert.match(mail,/Acompanhamento cordial de chamados/);
  assert.match(mail,/Acompanhamento de chamados/);
- assert.match(mail,/Agradecemos desde já pela atenção e parceria/);
+ assert.match(mail,/Agradeço pela atenção e pela parceria/);
  assert.match(mail,/responsável/i);
 });
