@@ -46,8 +46,8 @@ test('first individual 404 stops subsequent calls and preserves review reasons',
  assert.equal(calls,3);assert.equal(result.missingReasons['1'],'not-found-by-api');assert.equal(result.missingReasons['2'],'not-returned-by-api');
 });
 
-test('paginates 101 to 200 IDs in 100-ID list batches within seven requests',async()=>{
- const ids=Array.from({length:175},(_,i)=>String(i+1));let calls=0;const requested=[];
+test('reads 100 IDs with no more than two list requests',async()=>{
+ const ids=Array.from({length:100},(_,i)=>String(i+1));let calls=0;const requested=[];
  const result=await readTriageHistories(ids,'fixture-token',async(url,options)=>{
   calls++;requested.push(url.pathname);assert.equal(options.method,'GET');
   const filter=url.searchParams.get('$filter')||'';
@@ -55,25 +55,22 @@ test('paginates 101 to 200 IDs in 100-ID list batches within seven requests',asy
   if(url.pathname.endsWith('/tickets/past'))return Response.json(batchIds.map(id=>({id})));
   return Response.json(batchIds.slice(0,Math.max(0,batchIds.length-1)).map(id=>({id})));
  });
- assert.equal(result.tickets.length,175);assert.equal(result.requests,4);assert.equal(calls,4);
+ assert.equal(result.tickets.length,100);assert.equal(result.requests,2);assert.equal(calls,2);
  assert.deepEqual(requested,['/public/v1/tickets','/public/v1/tickets/past','/public/v1/tickets','/public/v1/tickets/past']);
 });
-test('rejects more than 200 IDs before calling Movidesk',async()=>{
+test('rejects more than 100 IDs before calling Movidesk',async()=>{
  let calls=0;
- await assert.rejects(readTriageHistories(Array.from({length:201},(_,i)=>String(i+1)),'fixture-token',async()=>{calls++;return Response.json([]);}),/Invalid ticket selection/);
+ await assert.rejects(readTriageHistories(Array.from({length:101},(_,i)=>String(i+1)),'fixture-token',async()=>{calls++;return Response.json([]);}),/Invalid ticket selection/);
  assert.equal(calls,0);
 });
-test('caps individual fallback reads globally across two 100-ID batches',async()=>{
- const ids=Array.from({length:101},(_,i)=>String(i+1));let calls=0;
- const result=await readTriageHistories(ids,'fixture-token',async(url)=>{
-  calls++;
-  if(url.searchParams.has('$filter'))return Response.json([]);
-  return Response.json({id:Number(url.searchParams.get('id'))});
+test('does not issue individual GET fallback requests',async()=>{
+ let calls=0;
+ const result=await readTriageHistories(['1','2'],'fixture-token',async(url)=>{
+  calls++;return Response.json([]);
  });
- assert.equal(result.requests,7);assert.equal(calls,7);assert.equal(result.tickets.length,3);
- assert.equal(result.missingIds.length,98);
+ assert.equal(result.requests,2);assert.equal(calls,2);
+ assert.deepEqual(result.missingIds,['1','2']);
 });
-
 test('builds idempotent direct-ticket upserts with source timestamps',()=>{
  const syncedAt='2026-12-23T12:00:00.000Z';
  const rows=directTicketUpserts([{id:123,createdDate:'2026-01-01T00:00:00Z',lastUpdate:'2026-12-23T11:00:00Z',closedIn:null,status:'Em análise'}],syncedAt);
@@ -84,15 +81,15 @@ test('rejects invalid or duplicate IDs before persistence',()=>{
  assert.throws(()=>directTicketUpserts([{id:'1 or id gt 0'}],'2026-12-23T12:00:00Z'),/ID/);
 });
 
-test('splits large stale selections into a resumable 200-ID first batch',()=>{
- const ids=Array.from({length:437},(_,i)=>String(i+1));
+test('splits large stale selections into a resumable 100-ID first batch',()=>{
+ const ids=Array.from({length:237},(_,i)=>String(i+1));
  const result=splitDirectRefreshIds(ids);
- assert.equal(result.batch.length,200);assert.equal(result.remaining.length,237);
- assert.equal(result.batch[0],'1');assert.equal(result.batch[199],'200');assert.equal(result.remaining[0],'201');
+ assert.equal(result.batch.length,100);assert.equal(result.remaining.length,137);
+ assert.equal(result.batch[0],'1');assert.equal(result.batch[99],'100');assert.equal(result.remaining[0],'101');
 });
 test('rejects duplicate IDs and batch limits above the request budget',()=>{
  assert.throws(()=>splitDirectRefreshIds(['1','1']),/selection/);
- assert.throws(()=>splitDirectRefreshIds(['1'],201),/limit/);
+ assert.throws(()=>splitDirectRefreshIds(['1'],101),/limit/);
 });
 
 test('does not let unresolved lookup reviews starve later refresh batches',()=>{
