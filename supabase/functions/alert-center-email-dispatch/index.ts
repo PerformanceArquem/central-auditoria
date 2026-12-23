@@ -67,7 +67,7 @@ export function createAlertEmailHandler(fetcher:typeof fetch=fetch,getEnv=env,cl
  const staleIds=records.filter((row:Row)=>(!selectedSector||row.payload?.ownerTeam===selectedSector)&&(blocked.has(String(row.ticket_id))||!Number.isFinite(Date.parse(row.source_synced_at))||Date.parse(now)-Date.parse(row.source_synced_at)>86400000)).map((row:Row)=>String(row.ticket_id));
  let directReads=0,directUnavailable=false;
  // Read-only refresh: unchanged tickets may have old import timestamps even while still open.
- if(staleIds.length&&staleIds.length<=50&&getEnv('MOVIDESK_TOKEN')){
+ if(staleIds.length&&staleIds.length<=100&&getEnv('MOVIDESK_TOKEN')){
  try{
  const live=await readTriageHistories(staleIds,getEnv('MOVIDESK_TOKEN'),fetcher);
  const byId=new Map(live.tickets.map((ticket:Row)=>[String(ticket.id),ticket]));
