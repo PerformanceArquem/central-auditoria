@@ -160,7 +160,7 @@ export function composeTicketCharge(rows:TicketRow[],recipient:string,body?:stri
  '<div style="color:#627997;font-size:11px;text-transform:uppercase;letter-spacing:1px">Demandas para acompanhamento</div>'+
  '<div style="color:#153658;font-size:27px;font-weight:700;margin-top:4px">'+normalized.length+' <span style="font-size:13px;font-weight:400">chamado(s) em aberto</span></div>'+
  '</td></tr></table>'+
- '<div style="padding:18px 0 12px;font-size:13px;line-height:1.75;color:#34475d;white-space:pre-line">'+escBody(message)+'</div>'+
+ '<div style="padding:18px 0 12px;font-size:13px;line-height:1.75;color:#34475d;white-space:pre-line">'+escBody(message).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')+'</div>'+
  '<h2 style="font-size:15px;color:#173454;margin:15px 0 10px;border-left:4px solid #2388c8;padding-left:10px">Chamados selecionados</h2>'+
  '</div>'+
  '<div style="padding:0 18px 22px;overflow-x:auto">'+
