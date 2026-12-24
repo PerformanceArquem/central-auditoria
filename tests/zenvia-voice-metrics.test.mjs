@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const source=readFileSync('lib/zenvia-voice.js','utf8')
- .replace('export default async function handler(req,res){','async function handler(req,res){');
+ .replace('export default async function handler(req,res,runtimeEnv={}){','async function handler(req,res,runtimeEnv={}){');
 const outbound=[
  {id:1,data_criacao:'2026-11-10T10:00:00-03:00',ramal_id_origem:2000,
   destino:{status:'atendida',duracao_segundos:120,duracao_falada_segundos:115}},
