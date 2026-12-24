@@ -132,3 +132,62 @@ test('prévia oficial exibe o HTML executivo completo em iframe isolado',()=>{
  assert.match(source,/area\.replaceChildren\(frame\)/);
  assert.match(source,/Prévia completa do relatório executivo HTML/);
 });
+
+
+const guardian=readFileSync(new URL('../email-guardian-studio.js',import.meta.url),'utf8');
+
+test('Guardian do e-mail aparece no módulo administrativo e o script compila',()=>{
+ assert.match(html,/id="emailGuardianOpen"/);
+ assert.match(html,/id="emailGuardianPanel" class="card hide"/);
+ assert.match(html,/<script src="\/email-guardian-studio\.js"><\/script>/);
+ assert.doesNotThrow(()=>new Function(guardian));
+ assert.match(guardian,/panel\.classList\.remove\("hide"\)/);
+ assert.match(guardian,/client\.rpc\("audit_is_email_admin"\)/);
+});
+
+test('Guardian monitora os despachos e as execuções do gerador sem disparar mensagens',()=>{
+ for(const id of ['emailGuardianKpis','emailGuardianRunSummary','emailGuardianIssues','emailGuardianActions','emailGuardianRuns','emailGuardianDispatches','emailGuardianEmailRuns']){
+  assert.match(html,new RegExp('id="'+id+'"'));
+ }
+ assert.match(guardian,/invoke\("health"\)/);
+ assert.match(guardian,/h\.guardian && h\.guardian\.recentRuns/);
+ assert.match(guardian,/invoke\("layout_list"\)/);
+ assert.match(guardian,/email\.recentDispatches/);
+ assert.match(guardian,/email\.recentRuns/);
+ assert.match(guardian,/jobs\.job6\.successes24h/);
+ assert.match(guardian,/jobs\.job7\.failures24h/);
+ assert.match(guardian,/rec\.emailGate/);
+ assert.match(guardian,/failedEmailJobsLast24h/);
+ assert.match(guardian,/jobs\.emailDispatch/);
+ assert.match(guardian,/jobs\.emailPrepare/);
+ assert.match(guardian,/jobs\.emailManagement/);
+ assert.match(guardian,/jobs\.emailRetry/);
+ assert.doesNotMatch(guardian,/action:\s*["'](?:dispatch|send|prepare|retry)["']/i);
+ assert.doesNotMatch(guardian,/functions\.invoke\(["']audit-email-dispatch["']\s*,\s*\{\s*body:\s*\{\s*action:\s*["'](?:dispatch|send|prepare)/i);
+});
+
+test('Estúdio de layouts usa Gemini somente para o tema, com rascunhos e versionamento',()=>{
+ for(const id of ['emailGuardianPrompt','emailGuardianGenerate','emailGuardianPreview','emailGuardianSave','emailGuardianPublish','emailGuardianVersions','emailGuardianLayoutFrame','emailGuardianLayoutTests']){
+  assert.match(html,new RegExp('id="'+id+'"'));
+ }
+ assert.match(guardian,/layout_generate/);
+ assert.match(guardian,/layout_save/);
+ assert.match(guardian,/layout_test/);
+ assert.match(guardian,/layout_publish/);
+ assert.match(guardian,/layout_rollback/);
+ assert.match(html,/Gemini 2\.5 Flash/);
+ assert.match(guardian,/Nenhum e-mail enviado/);
+ assert.doesNotMatch(guardian,/GEMINI_API_KEY/);
+});
+
+test('prévia real do relatório usa apenas referência de período e exige confirmação sem envio',()=>{
+ for(const id of ['emailGuardianRecipient','emailGuardianReferenceDate','emailGuardianKind','emailGuardianRealPreview','emailGuardianRealFrame']){
+  assert.match(html,new RegExp('id="'+id+'"'));
+ }
+ assert.match(guardian,/action: "preview_audit"/);
+ assert.match(guardian,/referenceDate: referenceDate/);
+ assert.match(guardian,/\$\("emailGuardianReferenceDate"\)\.value = today/);
+ assert.match(guardian,/result\.data\.sent !== false/);
+ assert.match(guardian,/Prévia de .*data\.from/);
+ assert.match(html,/id="emailGuardianRealFrame"[^>]*sandbox=""/);
+});
