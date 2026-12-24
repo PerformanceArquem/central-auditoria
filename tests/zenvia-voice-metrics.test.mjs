@@ -110,7 +110,8 @@ test('reports inbound/outbound KPIs and never exposes personal information or cr
  assert.equal(r.body.queue.configured,false);
  assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),false);
  assert.equal(r.body.byDay.length,2);
- assert.equal(r.body.byExtension.length,2);\n assert.equal(r.body.byExtension.some(x=>x.extension==='9999'),false);
+ assert.equal(r.body.byExtension.length,2);
+ assert.equal(r.body.byExtension.some(x=>x.extension==='9999'),false);
  const serial=JSON.stringify(r.body);
  for(const prohibited of ['numero','gravacao','fixture-token','fixture-service','+551'])assert.equal(serial.includes(prohibited),false,prohibited);
  assert.ok(calls.some(x=>x.url.pathname==='/did/501/relatorio'));
