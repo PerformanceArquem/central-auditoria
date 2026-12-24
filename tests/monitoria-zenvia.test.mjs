@@ -155,3 +155,29 @@ test('gestor não pode trocar a referência da monitoria mantendo número da lig
  assert.equal(res.statusCode,403);
  assert.equal(seen.some(x=>x.url.hostname==='voice-api.zenvia.com'),false);
 });
+
+test('calls associate a collaborator through the explicitly configured Support queue when Movidesk login matching is unavailable',async()=>{
+ const seen=setup(u=>{
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/chamada/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:901,data_inicio:'2026-11-16T15:00:00Z',ramal_id_origem:17,destino:{status:'atendida',duracao_falada_segundos:35}}],total:1}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/did/relatorio')
+   return json({sucesso:true,dados:{relatorio:[],total:0}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/ramal/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:17,ramal:'4000',login:'unmatched@company.test'}]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/fila/432')
+   return json({sucesso:true,dados:{id:432,nome:'Suporte',ramais:[{id:17,ramal:'4000',login:'unmatched@company.test',nome:'Operador Teste'}]}});
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_extension_links')return json([]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_direct_appointments')return json([{collaborator_name:'Operador Teste'}]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_reviews')return json([]);
+  if(u.hostname==='api.movidesk.com'&&u.pathname==='/public/v1/persons')return json([]);
+  throw Error('Unexpected upstream '+u.hostname+u.pathname);
+ });
+ process.env.ZENVIA_VOICE_QUEUE_ID='432';
+ try{
+  const res=response();await handler(req('calls',{from:'2026-11-16',to:'2026-11-16',collaborator:'Operador Teste'}),res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.calls.length,1);
+  assert.equal(res.body.calls[0].id,'901');
+  assert.ok(seen.some(x=>x.url.pathname==='/fila/432'));
+ }finally{delete process.env.ZENVIA_VOICE_QUEUE_ID;}
+});
