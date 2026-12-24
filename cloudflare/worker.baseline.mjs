@@ -1256,7 +1256,7 @@ var worker_default = {
     if (url.pathname === "/monitoria-selection.js" && request.method === "GET") {
       const asset = await env.ASSETS.fetch(request);
       if (!asset.ok) return asset;
-      const source = await asset.text();
+      const source = await asset.clone().text();
       const outdatedHint = ". Abra Configurações de ramais para confirmar o vínculo.";
       if (!source.includes(outdatedHint)) return asset;
       const headers = new Headers(asset.headers);
