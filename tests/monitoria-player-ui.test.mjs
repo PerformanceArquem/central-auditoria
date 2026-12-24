@@ -42,7 +42,7 @@ test('collaborator list can be loaded, and manual name permits chat search when 
   const find=t=>walk(host).find(n=>n.textContent===t),input=t=>walk(host).find(n=>n.attrs['aria-label']===t);
   await click(find('Atualizar colaboradores'));assert.ok(input('Colaborador para monitoria').children.some(n=>n.value==='Ana'));
   input('Colaborador para monitoria').value='Ana';for(const h of input('Colaborador para monitoria').events.change)h();await find('Buscar chats por data').onclick();assert.equal(requests.at(-1).get('collaborator'),'Ana');await find('Abrir chat').onclick();assert.equal(opened.at(-1).name,'Ana');
-  fail=true;await click(find('Atualizar colaboradores'));const field=input('Ou digite o nome do colaborador');field.value='Bruno';for(const h of field.events.input)h();await find('Buscar chats por data').onclick();assert.equal(requests.at(-1).get('collaborator'),'Bruno');assert.ok(walk(host).some(n=>n.textContent.startsWith('Falha no cadastro:')));await find('Abrir chat').onclick();assert.equal(opened.at(-1).name,'Bruno');
+  fail=true;await click(find('Atualizar colaboradores'));const field=input('Ou digite o nome do colaborador');field.value='Bruno';for(const h of field.events.input)h();await find('Buscar chats por data').onclick();assert.equal(requests.at(-1).get('collaborator'),'Bruno');assert.ok(walk(host).some(n=>n.textContent.startsWith('Falha ao atualizar colaboradores:')));await find('Abrir chat').onclick();assert.equal(opened.at(-1).name,'Bruno');
  }finally{Object.assign(globalThis,saved);}
 });
 
