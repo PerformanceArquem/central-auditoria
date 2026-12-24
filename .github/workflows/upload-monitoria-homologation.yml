@@ -1,0 +1,46 @@
+name: Upload Monitoria version to Cloudflare homologation
+
+on:
+  push:
+    branches:
+      - "rebuild/zenvia-monitoria-flow"
+    paths:
+      - "wrangler.homologation.jsonc"
+      - ".github/workflows/upload-monitoria-homologation.yml"
+      - "cloudflare/**"
+      - "lib/monitoria-*.js"
+      - "scripts/build-cloudflare.mjs"
+      - "index.html"
+      - "monitoria-*.js"
+      - "ui/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload-version:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "6d5883bdf4f1ebace910a52327165980"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout homologation branch
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build and validate all public assets
+        run: node scripts/build-cloudflare.mjs
+      - name: Upload an un-deployed Worker version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing GitHub Actions secret CLOUDFLARE_API_TOKEN."
+            exit 1
+          fi
+          npx --yes wrangler@4.175.0 versions upload \
+            --config wrangler.homologation.jsonc \
+            --message "HML: reconstrução do fluxo Zenvia e recuperação dos assets da Monitoria (sem alterar tráfego)"
