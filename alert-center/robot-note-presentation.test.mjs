@@ -8,6 +8,7 @@ test('preview uses the same humanized copy and strips internal correlation marke
   '',
   'Na conferência deste chamado, identificamos os seguintes pontos:',
   '• Está na fila da Qualidade há 4 dias úteis, desde 18/12/2026.',
+  '• Está há 3 dias úteis sem registro de acompanhamento, com último registro em 19/12/2026.',
   '',
   'Poderia, por gentileza, atualizar o andamento do chamado e informar os próximos passos?',
   '',
