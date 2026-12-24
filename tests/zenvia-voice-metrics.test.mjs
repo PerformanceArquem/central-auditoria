@@ -113,7 +113,8 @@ test('reports inbound/outbound KPIs and never exposes personal information or cr
  assert.equal(r.body.byExtension.length,2);
  const serial=JSON.stringify(r.body);
  for(const prohibited of ['numero','gravacao','fixture-token','fixture-service','+551'])assert.equal(serial.includes(prohibited),false,prohibited);
- assert.ok(calls.some(x=>x.url.pathname==='/did/501/relatorio'));\n assert.equal(calls.some(x=>x.url.pathname==='/did/relatorio'),false);
+ assert.ok(calls.some(x=>x.url.pathname==='/did/501/relatorio'));
+ assert.equal(calls.some(x=>x.url.pathname==='/did/relatorio'),false);
  assert.ok(calls.some(x=>x.url.pathname==='/chamada/relatorio'));
 });
 test('fails closed on external provider failure without fabricated counts',async()=>{
