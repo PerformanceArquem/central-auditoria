@@ -146,11 +146,12 @@
     const latest = h.guardian && h.guardian.latest;
     const email = h.email || {};
     const g = h.gemini || {};
+    const latestEmail = latest && latest.summary && latest.summary.email || {};
     const layout = (h.layouts || []).find((x) => x.status === "published");
     $("emailGuardianKpis").innerHTML = [
       ["Situação do robô", latest ? badge(latest.severity) : "Sem execução registrada"],
       ["Última verificação", latest ? dateBR(latest.created_at) : "Aguardando primeira execução"],
-      ["Envios aceitos hoje", String((email.counts && email.counts.sent) || 0)],
+      ["Envios aceitos hoje", String(latestEmail.sentToday || 0)],
       ["Falhas no histórico exibido", String((email.counts && email.counts.failed) || 0)],
       ["Gemini", g.enabled && g.configured ? badge("ok") : badge("warning")],
       ["Layout publicado", layout ? "v" + layout.version : "Padrão institucional"]
@@ -192,6 +193,12 @@
       "</td><td>" + badge(row.status) + "</td><td>" + esc(dateBR(row.sent_at)) +
       "</td><td>" + esc(row.error_message || "—") + "</td></tr>"
     ).join("") : '<tr><td colspan="7">Nenhum registro recente de despacho.</td></tr>';
+    const emailRuns = email.recentRuns || [];
+    $("emailGuardianEmailRuns").innerHTML = emailRuns.length ? emailRuns.map((row) =>
+      "<tr><td>" + esc(dateBR(row.created_at)) + "</td><td>" + esc(row.action || "—") + "</td><td>" +
+      badge(row.ok ? "ok" : "failed") + "</td><td>" + esc(row.http_status || "—") + "</td><td>" +
+      esc(typeof row.summary === "string" ? row.summary : JSON.stringify(row.summary || {})) + "</td></tr>"
+    ).join("") : '<tr><td colspan="5">Nenhuma execução recente do gerador de relatórios.</td></tr>';
 
     $("emailGuardianGeminiStatus").textContent = g.enabled && g.configured
       ? "Gemini 2.5 Flash habilitado no servidor. A geração visual envia somente a descrição do estilo, não os dados do relatório."
@@ -228,7 +235,7 @@
       if (access.error || access.data !== true) throw new Error("Acesso reservado ao administrador ativo.");
       const [health, recipients, versions] = await Promise.all([
         invoke("health"),
-        client.from("audit_email_recipients").select("id,name,email").order("name"),
+        client.from("audit_email_recipients").select("id,name,email").eq("active", true).order("name"),
         invoke("layout_list")
       ]);
       if (recipients.error) throw recipients.error;
