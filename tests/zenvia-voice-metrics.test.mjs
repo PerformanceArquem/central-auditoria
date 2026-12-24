@@ -236,8 +236,10 @@ test('admin connection diagnostic tests Zenvia endpoints without exposing calls'
  for(const secret of ['fixture-token','fixture-service','numero_origem','url_gravacao','data_inicio'])
    assert.equal(serialized.includes(secret),false);
  const probes=calls.filter(x=>x.url.hostname==='voice-api.zenvia.com');
- assert.equal(probes.length,2);
- assert.ok(probes.every(x=>x.url.searchParams.get('limite')==='1'));
+ assert.equal(probes.length,3); // diretório DID + dois endpoints de relatório
+ const reportProbes=probes.filter(x=>x.url.pathname.endsWith('/relatorio'));
+ assert.equal(reportProbes.length,2);
+ assert.ok(reportProbes.every(x=>x.url.searchParams.get('limite')==='1'));
 });
 test('diagnostic rejects missing Zenvia authorization and returns a safe status',async()=>{
  broken=true;
@@ -386,12 +388,11 @@ test('candidate queue report can only be copied after a successful authenticated
  assert.ok(!html.includes('Access-Token:'));
 });
 
-test('support statistics stay unavailable until validated extension mapping is configured',async()=>{
- const r=await invoke();
- assert.equal(r.code,200);
- assert.equal(r.body.support.configured,false);
- assert.equal(r.body.support.metrics,null);
- assert.equal(r.body.summary.total,6);
+test('support metrics fail closed when approved extension mapping is absent',async()=>{
+ const saved=scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
+ delete scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
+ try{const r=await invoke();assert.equal(r.code,503);}
+ finally{scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=saved;}
 });
 test('validated support extensions only count their own calls without changing global numbers',async()=>{
  scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS='2000';
@@ -399,7 +400,7 @@ test('validated support extensions only count their own calls without changing g
   const r=await invoke();
   assert.equal(r.code,200);
   assert.equal(r.body.support.configured,true);
-  assert.equal(r.body.support.metrics.total,2);
+  assert.equal(r.body.support.metrics.total,5);
   assert.equal(r.body.support.metrics.answered,2);
   assert.equal(r.body.support.metrics.tmaSeconds,85);
   assert.equal(r.body.summary.total,6);
