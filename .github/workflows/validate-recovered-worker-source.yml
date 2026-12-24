@@ -54,6 +54,10 @@ jobs:
           CHANGED="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
           echo "$CHANGED"
           if printf '%s\n' "$CHANGED" | grep -Eq '^(monitoria-selection\.js|lib/monitoria-.*|lib/monitoria-.*\.js|server/audit-production-flow\.mjs|api/voice-reconciliation\.js|tests/monitoria-.*\.test\.mjs|tests/voice-reconciliation\.test\.mjs|cloudflare/(worker\.baseline|integration-settings)\.mjs)
+            node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs
+          else
+            echo "No Monitoria/voice implementation files changed; skip unrelated regressions."
+          fi
 ; then
             node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs
           else
