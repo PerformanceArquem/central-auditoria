@@ -141,8 +141,8 @@ test('Guardian do e-mail aparece no módulo administrativo e o script compila',(
  assert.match(html,/id="emailGuardianPanel" class="card hide"/);
  assert.match(html,/<script src="\/email-guardian-studio\.js"><\/script>/);
  assert.doesNotThrow(()=>new Function(guardian));
- assert.match(guardian,/panel\.classList\.remove\('hide'\)/);
- assert.match(guardian,/client\.rpc\('audit_is_email_admin'\)/);
+ assert.match(guardian,/panel\.classList\.remove\("hide"\)/);
+ assert.match(guardian,/client\.rpc\("audit_is_email_admin"\)/);
 });
 
 test('Guardian monitora os despachos e as execuções do gerador sem disparar mensagens',()=>{
@@ -150,7 +150,7 @@ test('Guardian monitora os despachos e as execuções do gerador sem disparar me
   assert.match(html,new RegExp('id="'+id+'"'));
  }
  assert.match(guardian,/invoke\("health"\)/);
- assert.match(guardian,/invoke\("runs"\)/);
+ assert.match(guardian,/h\.guardian && h\.guardian\.recentRuns/);
  assert.match(guardian,/invoke\("layout_list"\)/);
  assert.match(guardian,/email\.recentDispatches/);
  assert.match(guardian,/email\.recentRuns/);
@@ -171,7 +171,7 @@ test('Estúdio de layouts usa Gemini somente para o tema, com rascunhos e versio
  assert.match(guardian,/layout_test/);
  assert.match(guardian,/layout_publish/);
  assert.match(guardian,/layout_rollback/);
- assert.match(guardian,/gemini-2\.5-flash/);
+ assert.match(html,/Gemini 2\.5 Flash/);
  assert.match(guardian,/Nenhum e-mail enviado/);
  assert.doesNotMatch(guardian,/GEMINI_API_KEY/);
 });
