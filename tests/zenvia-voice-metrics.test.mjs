@@ -159,14 +159,11 @@ test('queue TME stays unavailable until the queue is independently homologated t
  try{
    const r=await invoke();
    assert.equal(r.code,200);
-   assert.equal(r.body.queue.configured,true);
-   assert.equal(r.body.queue.queueId,'430');
-   assert.equal(r.body.queue.calls,2);
-   assert.equal(r.body.queue.waitSampleCount,2);
-   assert.equal(r.body.queue.waitTotalSeconds,120);
-   assert.equal(r.body.queue.missingWaitSamples,0);
-   assert.equal(r.body.summary.tmeSeconds,60);
-   assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),true);
+   assert.equal(r.body.queue.configured,false);
+   assert.equal(r.body.queue.calls,null);
+   assert.equal(r.body.queue.tmeSeconds,null);
+   assert.equal(r.body.summary.tmeSeconds,null);
+   assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),false);
  }finally{delete scope.process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
 test('queue wait samples are not read before the Support queue is homologated',async()=>{
@@ -174,12 +171,12 @@ test('queue wait samples are not read before the Support queue is homologated',a
  try{
    const r=await invoke();
    assert.equal(r.code,200);
-   assert.equal(r.body.queue.calls,2);
-   assert.equal(r.body.queue.waitSampleCount,1);
-   assert.equal(r.body.queue.missingWaitSamples,1);
-   assert.equal(r.body.queue.tmeSeconds,40);
-   assert.equal(r.body.summary.tmeSeconds,40);
-   assert.equal(r.body.queue.waitCoverageComplete,false);
+   assert.equal(r.body.queue.configured,false);
+   assert.equal(r.body.queue.calls,null);
+   assert.equal(r.body.queue.waitSampleCount,0);
+   assert.equal(r.body.queue.tmeSeconds,null);
+   assert.equal(r.body.summary.tmeSeconds,null);
+   assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),false);
  }finally{waitMissing=false;delete scope.process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
 test('invalid queue ID is not sent to Zenvia external API',async()=>{
