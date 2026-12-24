@@ -159,7 +159,7 @@ function clearRobotNotePreview(message='Parâmetros alterados. Gere uma nova pr�
 robotNotePreviewId.addEventListener('input',()=>clearRobotNotePreview());
 robotNotePreviewButton.addEventListener('click',async()=>{
  const ticketId=robotNotePreviewId.value.trim();
- if(!/^\\d{1,12}$/.test(ticketId)){clearRobotNotePreview('Informe um número de chamado válido, com até 12 dígitos.');return;}
+ if(!/^\d{1,12}$/.test(ticketId)){clearRobotNotePreview('Informe um número de chamado válido, com até 12 dígitos.');return;}
  robotNotePreviewButton.disabled=true;clearRobotNotePreview('Consultando o Movidesk e preparando o texto em modo somente leitura...');
  try{
   const api=await channelClient();
@@ -172,9 +172,9 @@ robotNotePreviewButton.addEventListener('click',async()=>{
   const rendered=robotNotePresentation(plan.text);
   if(typeof rendered.visible!=='string'||!rendered.visible.trim())throw Error('O texto da prévia ficou vazio. Nenhuma gravação foi efetuada.');
   const policyIssues=[];
-  if(/\\b\\d+\\s*(?:h|horas?)\\b|\\b\\d{1,2}:\\d{2}\\b/i.test(rendered.visible))policyIssues.push('referência a horas ou horários');
-  if(/\\b(?:status|fila)\\b/i.test(rendered.visible))policyIssues.push('referência a status ou fila');
-  if(/\\bprevis[aã]o\\b|\\bvencid[oa]\\b/i.test(rendered.visible))policyIssues.push('referência a previsão ou vencimento');
+  if(/\b\d+\s*(?:h|horas?)\b|\b\d{1,2}:\d{2}\b/i.test(rendered.visible))policyIssues.push('referência a horas ou horários');
+  if(/\b(?:status|fila)\b/i.test(rendered.visible))policyIssues.push('referência a status ou fila');
+  if(/\bprevis[aã]o\b|\bvencid[oa]\b/i.test(rendered.visible))policyIssues.push('referência a previsão ou vencimento');
   robotNotePreviewText.value=rendered.visible;
   robotNotePreviewMeta.textContent='Chamado #'+ticketId+' · Canal: ação interna do Movidesk · Regras: '+(Array.isArray(plan.rules)?plan.rules.join(', '):'não informadas')+' · Perfil de autoria validado pelo servidor.';
   robotNotePreviewPolicy.textContent=policyIssues.length?'Revisão de conteúdo necessária antes de qualquer gravação: '+policyIssues.join('; ')+'. A prévia está visível, mas não deve ser considerada aprovada.':'Checagem básica de conteúdo concluída. A prévia não autoriza gravação.';
