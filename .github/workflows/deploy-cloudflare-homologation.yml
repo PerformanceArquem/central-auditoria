@@ -1,0 +1,54 @@
+name: Deploy Central de Auditoria — homologação
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_homologation:
+        description: "Confirme que esta publicação é somente para homologação"
+        required: true
+        type: choice
+        options:
+          - "SIM — SOMENTE HOMOLOGAÇÃO"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: central-auditoria-cloudflare-homologation
+  cancel-in-progress: false
+
+jobs:
+  deploy-homologation:
+    if: github.ref == 'refs/heads/homologacao/cloudflare-auth-runtime' && inputs.confirm_homologation == 'SIM — SOMENTE HOMOLOGAÇÃO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout homologation branch
+        uses: actions/checkout@v4
+        with:
+          ref: homologacao/cloudflare-auth-runtime
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          test -f wrangler.homologation.toml
+          test -f index.html
+          grep -q 'name = "central-auditoria-homologacao"' wrangler.homologation.toml
+          grep -q 'binding = "ASSETS"' wrangler.homologation.toml
+          grep -q 'directory = "."' wrangler.homologation.toml
+
+      - name: Deploy only homologation Worker and static assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "6d5883bdf4f1ebace910a52327165980"
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          wrangler deploy --config wrangler.homologation.toml
