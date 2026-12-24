@@ -420,6 +420,7 @@ test('invalid or duplicate extension configuration cannot mark support metrics a
  }finally{scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=saved;}
 });
 test('support missing call duration must not fabricate TMA',async()=>{
+ const saved=scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
  scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS='2000';
  const old=inbound[0].duracao_falada_segundos;
  delete inbound[0].duracao_falada_segundos;
