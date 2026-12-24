@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "fix/cloudflare-static-assets-monitoria"
+      - "fix/cloudflare-homologation-assets-binding-20261224"
   pull_request:
     paths:
       - "index.html"
@@ -13,6 +14,8 @@ on:
       - "ui/**"
       - "lib/**"
       - "alert-center/**"
+      - "wrangler.homologation.jsonc"
+      - "tests/cloudflare-homologation-assets-config.test.mjs"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +33,8 @@ jobs:
           node-version: "24"
       - name: Build Cloudflare assets
         run: node scripts/build-cloudflare.mjs
+      - name: Validate homologation Worker static-assets configuration
+        run: node --test tests/cloudflare-homologation-assets-config.test.mjs
       - name: Verify Monitoria modules
         shell: bash
         run: |
