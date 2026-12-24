@@ -1,0 +1,41 @@
+name: Deploy Cloudflare homologation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "fix/cloudflare-homologation-assets-binding-20261224"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: central-auditoria-cloudflare-homologation
+  cancel-in-progress: false
+
+jobs:
+  deploy-homologation:
+    runs-on: ubuntu-latest
+    environment: homologation
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build static assets
+        run: node scripts/build-cloudflare.mjs
+      - name: Validate assets and configuration
+        run: |
+          node --test tests/cloudflare-homologation-assets-config.test.mjs
+          for file in monitoria-ui.js monitoria-manual.js monitoria-selection.js monitoria-unified-layout.js monitoria-chat-view.js monitoria-chat-pdf.js monitoria-evidence-download.js lib/ticket-manager-insights.mjs; do
+            test -s "dist/$file"
+          done
+      - name: Deploy homologation Worker and static assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "6d5883bdf4f1ebace910a52327165980"
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN repository/environment secret"; exit 1; }
+          npx --yes wrangler@4.175.0 deploy --config wrangler.homologation.jsonc
