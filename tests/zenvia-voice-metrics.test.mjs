@@ -391,7 +391,8 @@ test('support metrics fail closed when approved extension mapping is absent',asy
  try{const r=await invoke();assert.equal(r.code,503);}
  finally{scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=saved;}
 });
-test('validated support extensions only count their own calls without changing global numbers',async()=>{
+test('validated support extensions are scoped to the approved Support DID and ramals',async()=>{
+ const saved=scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
  scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS='2000';
  try{
   const r=await invoke();
@@ -400,10 +401,13 @@ test('validated support extensions only count their own calls without changing g
   assert.equal(r.body.support.metrics.total,5);
   assert.equal(r.body.support.metrics.answered,2);
   assert.equal(r.body.support.metrics.tmaSeconds,85);
-  assert.equal(r.body.summary.total,6);
+  assert.equal(r.body.summary.total,5);
+  assert.equal(r.body.summary.outbound,1);
   assert.equal(r.body.summary.tmaSeconds,85);
+  assert.equal(r.body.byExtension.length,1);
+  assert.equal(r.body.byExtension[0].extension,'2000');
   assert.equal(JSON.stringify(r.body).includes('ZENVIA_SUPPORT_EXTENSION_IDS'),false);
- }finally{delete scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;}
+ }finally{scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=saved;}
 });
 test('invalid or duplicate extension configuration cannot mark support metrics as ready',async()=>{
  const saved=scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
