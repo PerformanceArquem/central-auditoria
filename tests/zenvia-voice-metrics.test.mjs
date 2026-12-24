@@ -71,10 +71,10 @@ const scope=vm.createContext({
  process:{env:{SUPABASE_URL:'https://fake.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',ZENVIA_VOICE_ACCESS_TOKEN:'fixture-token',ZENVIA_URA_DID_NUMBERS:'4130135878',ZENVIA_SUPPORT_EXTENSION_IDS:'2000,2001'}}
 });
 vm.runInContext(source+'\nthis.handler=handler;',scope);
-async function invoke(query={start:'2026-11-10',end:'2026-11-11'},authorization='Bearer fixture-user'){
+async function invoke(query={start:'2026-11-10',end:'2026-11-11'},authorization='Bearer fixture-user',runtimeEnv=undefined){
  calls=[];
  const res={code:200,status(code){this.code=code;return this},setHeader(){},json(body){this.body=body;return this}};
- await scope.handler({method:'GET',headers:{authorization},query},res);
+ await scope.handler({method:'GET',headers:{authorization},query},res,runtimeEnv);
  return res;
 }
 test('requires session and admin role before requesting voice data',async()=>{
@@ -136,6 +136,19 @@ test('ZENVIA_ACCESS_TOKEN is accepted as the server binding fallback',async()=>{
  scope.process.env.ZENVIA_ACCESS_TOKEN='fixture-token';
  try{const r=await invoke();assert.equal(r.code,200);}
  finally{scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='fixture-token';delete scope.process.env.ZENVIA_ACCESS_TOKEN;}
+});
+test('Cloudflare runtime bindings are read by the Node compatibility handler',async()=>{
+ const runtimeEnv={
+  SUPABASE_URL:'https://fake.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY:'fixture-service',
+  ZENVIA_VOICE_ACCESS_TOKEN:'',
+  ZENVIA_ACCESS_TOKEN:'fixture-token',
+  ZENVIA_URA_DID_NUMBERS:'4130135878',
+  ZENVIA_SUPPORT_EXTENSION_IDS:'2000,2001'
+ };
+ const r=await invoke(undefined,'Bearer fixture-user',runtimeEnv);
+ assert.equal(r.code,200,r.body.error);
+ assert.equal(r.body.support.configured,true);
 });
 test('missing Zenvia token reports configuration pending and does not call external API',async()=>{
  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
