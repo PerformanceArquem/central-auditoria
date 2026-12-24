@@ -178,7 +178,7 @@ test('calls refuse automatic association when the configured queue has homonymou
  try{
   const res=response();await handler(req('calls',{from:'2026-11-16',to:'2026-11-16',collaborator:'Operador Teste'}),res);
   assert.notEqual(res.statusCode,200,'ambiguous operator identity must not return a call list');
-  assert.equal(res.body?.calls?.some(call=>call.id==='902'),false);
+  assert.equal(res.body?.calls,undefined,'ambiguous identity must not expose any call results');
   assert.ok(seen.some(x=>x.url.pathname==='/fila/432'));
  }finally{delete process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
