@@ -94,7 +94,7 @@ test('rejects date errors before any Zenvia request',async()=>{
 });
 test('reports inbound/outbound KPIs and never exposes personal information or credentials',async()=>{
  const r=await invoke();
- assert.equal(r.code,200);
+ assert.equal(r.code,200,r.body.error);
  assert.equal(r.body.summary.total,6);
  assert.equal(r.body.summary.inbound,4);
  assert.equal(r.body.summary.outbound,2);
