@@ -232,6 +232,10 @@
       if (recipients.error) throw recipients.error;
       state.health = health;
       state.recipients = recipients.data || [];
+      const recipientSelect = $("emailGuardianRecipient");
+      const previousRecipient = recipientSelect.value;
+      recipientSelect.innerHTML = '<option value="">Selecione o destinatário</option>' + state.recipients.filter((r) => r.email).map((r) => '<option value="' + esc(r.id) + '">' + esc((r.name || r.email) + ' · ' + r.email) + '</option>').join('');
+      if (previousRecipient && state.recipients.some((r) => String(r.id) === previousRecipient)) recipientSelect.value = previousRecipient;
       state.layouts = versions.layouts || [];
       renderGuardian();
       renderVersions();
