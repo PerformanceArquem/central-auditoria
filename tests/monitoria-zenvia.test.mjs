@@ -156,6 +156,33 @@ test('gestor não pode trocar a referência da monitoria mantendo número da lig
  assert.equal(seen.some(x=>x.url.hostname==='voice-api.zenvia.com'),false);
 });
 
+test('calls refuse automatic association when the configured queue has homonymous operators',async()=>{
+ const seen=setup(u=>{
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/chamada/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:902,data_inicio:'2026-11-16T15:00:00Z',ramal_id_origem:17,destino:{status:'atendida',duracao_falada_segundos:35}}],total:1}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/did/relatorio')
+   return json({sucesso:true,dados:{relatorio:[],total:0}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/ramal/relatorio')
+   return json({sucesso:true,dados:{relatorio:[{id:17,ramal:'4000',login:'one@company.test'}]}});
+  if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/fila/432')
+   return json({sucesso:true,dados:{id:432,nome:'Suporte',ramais:[
+    {id:17,ramal:'4000',login:'one@company.test',nome:'Operador Teste'},
+    {id:18,ramal:'4001',login:'two@company.test',nome:'Operador Teste'}
+   ]}});
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_extension_links')return json([]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_direct_appointments')return json([{collaborator_name:'Operador Teste'}]);
+  if(u.hostname==='test.supabase.co'&&u.pathname==='/rest/v1/audit_monitoria_reviews')return json([]);
+  throw Error('Unexpected upstream '+u.hostname+u.pathname);
+ });
+ process.env.ZENVIA_VOICE_QUEUE_ID='432';
+ try{
+  const res=response();await handler(req('calls',{from:'2026-11-16',to:'2026-11-16',collaborator:'Operador Teste'}),res);
+  assert.notEqual(res.statusCode,200,'ambiguous operator identity must not return a call list');
+  assert.equal(res.body?.calls?.some(call=>call.id==='902'),false);
+  assert.ok(seen.some(x=>x.url.pathname==='/fila/432'));
+ }finally{delete process.env.ZENVIA_VOICE_QUEUE_ID;}
+});
+
 test('calls associate a collaborator through the configured Support queue even when the Movidesk agent directory is unavailable',async()=>{
  const seen=setup(u=>{
   if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/chamada/relatorio')
