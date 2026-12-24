@@ -223,8 +223,7 @@
   };
   const load = async () => {
     if (state.busy) return;
-    if (!$("emailGuardianFrom").value) $("emailGuardianFrom").value = yesterday;
-    if (!$("emailGuardianTo").value) $("emailGuardianTo").value = yesterday;
+    if (!$("emailGuardianReferenceDate").value) $("emailGuardianReferenceDate").value = yesterday;
     setBusy(true);
     say("Consultando o robô, registros de e-mail e configurações...");
     try {
@@ -291,16 +290,15 @@
   };
   const loadRealPreview = async () => {
     const recipientId = $("emailGuardianRecipient").value;
-    const from = $("emailGuardianFrom").value;
-    const to = $("emailGuardianTo").value;
+    const referenceDate = $("emailGuardianReferenceDate").value;
     const kind = $("emailGuardianKind").value;
-    if (!recipientId || !from || !to || from > to) throw new Error("Selecione destinatário e período válido.");
+    if (!recipientId || !referenceDate) throw new Error("Selecione destinatário e data de referência.");
     say("Montando prévia real com os dados do relatório. Nenhum e-mail será enviado.");
-    const data = await invokeEmailPreview({ action: "preview_audit", recipientId: recipientId, from: from, to: to, kind: kind });
+    const data = await invokeEmailPreview({ action: "preview_audit", recipientId: recipientId, referenceDate: referenceDate, kind: kind });
     state.realPreview = data;
     $("emailGuardianRealFrame").srcdoc = data.html;
     $("emailGuardianRealFrame").style.display = "block";
-    $("emailGuardianRealStatus").textContent = "Prévia com dados atuais do relatório. Confirmação de envio: não enviado.";
+    $("emailGuardianRealStatus").textContent = "Prévia de " + data.from + " a " + data.to + ". Confirmação de envio: não enviado.";
     $("emailGuardianRealMetrics").textContent = JSON.stringify(data.metrics || {}, null, 2);
   };
 
