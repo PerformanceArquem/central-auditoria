@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'supabase/functions/movidesk-incremental-sync/index.ts'
+      - 'supabase/functions/movidesk-recent-appointments/index.ts'
+      - 'ops/sql/homologacao_audit_incremental_finish_window.sql'
       - 'api/audit-report-source.js'
       - 'supabase/functions/audit-ai-reports/index.ts'
       - 'tests/pointed-hours-source.test.mjs'
