@@ -17,13 +17,20 @@ export async function collectVoiceReport(from:string,to:string,serviceKey:string
   const response=await http(url,{method:'GET',headers:{Authorization:'Bearer '+serviceKey,Accept:'application/json'},signal:AbortSignal.timeout(50000),redirect:'error'});
   if(!response.ok){const reason=await response.json().catch(()=>({}));throw Error('Métricas de voz indisponíveis (HTTP '+response.status+': '+String(reason.error||'conexão recusada').slice(0,120)+'); relatório completo não liberado');}
   const body=await response.json();if(body.ok!==true||body.from!==start||body.to!==end)throw Error('Período de voz divergente');
-  for(const [target,source]of [[sum,body.summary],[support,body.support?.metrics]]){
-   if(!source){if(target===support){supportReady=false;continue;}throw Error('Resumo de voz ausente');}
-   for(const key of ['total','inbound','outbound','answered','unanswered','inProgress','unclassified','tmaSamples','tmaMissingSamples']){
-    const n=Number(source[key]);if(!Number.isInteger(n)||n<0)throw Error('Indicador de voz inválido');target[key]+=n;
-   }
-   if(source.talkSeconds!=null)target.talkSeconds+=Number(source.talkSeconds);
+  const source=body.support?.metrics;
+  const accountSummary=body.summary;
+  if(!source){supportReady=false;throw Error('Métricas exclusivas do Suporte indisponíveis');}
+  if(!accountSummary)throw Error('Resumo de voz ausente');
+  for(const key of ['total','inbound','outbound','answered','unanswered','inProgress','unclassified','tmaSamples','tmaMissingSamples']){
+   const n=Number(source[key]);
+   if(!Number.isInteger(n)||n<0)throw Error('Indicador de voz do Suporte inválido');
+   if(Number(accountSummary[key])!==n)throw Error('Resumo contém chamadas fora do escopo do Suporte');
+   sum[key]+=n;support[key]+=n;
   }
+  const talk=Number(source.talkSeconds||0);
+  if(!Number.isFinite(talk)||talk<0||Number(accountSummary.talkSeconds||0)!==talk)
+   throw Error('Duração de voz fora do escopo do Suporte');
+  sum.talkSeconds+=talk;support.talkSeconds+=talk;
   if(!body.queue?.configured||body.queue.calls==null)queueReady=false;
   queueCalls+=Number(body.queue?.calls||0);waitSamples+=Number(body.queue?.waitSampleCount||0);
   weightedWait+=Number(body.queue?.waitTotalSeconds||0);
@@ -80,11 +87,11 @@ export function composeVoiceChat(voice:Row,chat:Row,approvedSupport:string[]=[])
  const supportPeople=supportVoicePeople(Array.isArray(voice.byExtension)?voice.byExtension:[],approvedSupport);
  const packet={...voice,byExtension:supportPeople,personScope:'Somente colaboradores do Suporte, excluindo Kassio',
   chatSummary:chat.metrics,chatMetrics:{tickets:Number(chat.metrics?.tickets||0),...chat.measuredChat},quality:ratings};
- const rows=[['Ligações recebidas · conta Zenvia',voice.inbound,'—'],['Ligações efetuadas · conta Zenvia',voice.outbound,'—'],['Atendimentos',voice.total,packet.chatMetrics.tickets],['Atendidas',voice.answered,'—'],['Não atendidas',voice.unanswered,'—'],['TMA'+(voice.tmaMissingSamples?' (parcial: '+voice.tmaSamples+'/'+voice.answered+' chamadas)':''),duration(voice.tmaSeconds),duration(chat.measuredChat?.tmaSeconds)],['TME da fila'+(voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?' (parcial: '+voice.queueWaitSamples+'/'+voice.queueCalls+' chamadas)':''),duration(voice.tmeSeconds),duration(chat.measuredChat?.tmeSeconds)],...['voz','chat'].map(channel=>{const q=ratings[channel];return ['CSAT · '+channel,q.total?(q.positive/q.total*100).toFixed(2)+'%':'Sem avaliações',q.total+' avaliações válidas']})];
- const note='Voz: toda a conta Zenvia. Chat: Suporte no mesmo período. A distribuição usa a identificação atual do cadastro Zenvia. '+
+ const rows=[['Ligações recebidas · URA Suporte',voice.inbound,'—'],['Ligações efetuadas · ramais Suporte',voice.outbound,'—'],['Atendimentos',voice.total,packet.chatMetrics.tickets],['Atendidas',voice.answered,'—'],['Não atendidas',voice.unanswered,'—'],['TMA'+(voice.tmaMissingSamples?' (parcial: '+voice.tmaSamples+'/'+voice.answered+' chamadas)':''),duration(voice.tmaSeconds),duration(chat.measuredChat?.tmaSeconds)],['TME da fila'+(voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?' (parcial: '+voice.queueWaitSamples+'/'+voice.queueCalls+' chamadas)':''),duration(voice.tmeSeconds),duration(chat.measuredChat?.tmeSeconds)],...['voz','chat'].map(channel=>{const q=ratings[channel];return ['CSAT · '+channel,q.total?(q.positive/q.total*100).toFixed(2)+'%':'Sem avaliações',q.total+' avaliações válidas']})];
+ const note='Voz: somente DID(s) autorizados da URA e ramais homologados do Suporte. Chat: Suporte no mesmo período. A distribuição usa a identificação atual do cadastro Zenvia. '+
   (voice.tmaMissingSamples?'TMA voz é PARCIAL: '+voice.tmaSamples+' chamadas com duração entre '+voice.answered+' atendidas; tempo falado identificado é subtotal, não o total do período. ':'')+
   (voice.tmeSeconds!=null&&!voice.queueWaitCoverageComplete?'TME da fila é PARCIAL: '+voice.queueWaitSamples+' tempos de espera válidos entre '+voice.queueCalls+' chamadas da fila. ':'')+
-  'A distribuição por pessoa mostra apenas a equipe autorizada do Suporte, sem Kassio; os totais acima continuam da conta inteira da Zenvia. Sem medição significa indisponível, nunca zero.';
+  'Os totais de voz, a evolução diária e a distribuição por pessoa estão restritos ao Suporte; nenhum total global da conta Zenvia é utilizado. Sem medição significa indisponível, nunca zero.';
  const heading='Voz × Chat';
  const text='\n\n'+heading+'\n'+rows.map(r=>r.join(' | ')).join('\n')+'\n'+note;
  const html='<section data-voice-chat-report="v1"><h2>'+heading+'</h2><table width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="background:#173b65;color:white"><th>Indicador</th><th>Voz / resultado</th><th>Chat / referência</th></tr>'+rows.map(r=>'<tr>'+r.map(c=>'<td style="border:1px solid #d8e1ec">'+escape(c)+'</td>').join('')+'</tr>').join('')+'</table><p>'+escape(note)+'</p><h3>Distribuição por colaboradores do Suporte (sem Kassio)</h3><table cellpadding="5"><tr><th>Nome</th><th>Ligações</th><th>Atendidas</th><th>Não atendidas</th></tr>'+supportPeople.map((p:Row)=>'<tr><td>'+escape(p.name)+'</td><td>'+p.total+'</td><td>'+p.answered+'</td><td>'+p.unanswered+'</td></tr>').join('')+'</table></section>';
