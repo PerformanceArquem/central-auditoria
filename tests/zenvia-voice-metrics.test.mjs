@@ -301,16 +301,17 @@ test('real zero-duration answered call remains a valid measured sample',async()=
  }finally{outbound[0].destino.duracao_falada_segundos=saved;}
 });
 
-test('queue readiness is separate from voice channel connection readiness',async()=>{
+test('voice readiness does not imply queue readiness before Support queue homologation',async()=>{
  scope.process.env.ZENVIA_VOICE_QUEUE_ID='430';
  try{
   const response=await invoke({start:'2026-11-10',end:'2026-11-11',check:'1'});
   assert.equal(response.code,200);
   assert.equal(response.body.voiceReady,true);
-  assert.equal(response.body.queueReady,true);
-  assert.equal(response.body.ready,true);
-  assert.equal(response.body.checks.length,3);
+  assert.equal(response.body.queueReady,false);
+  assert.equal(response.body.ready,false);
+  assert.equal(response.body.checks.length,2);
   assert.equal(response.body.summary,undefined);
+  assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),false);
  }finally{delete scope.process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
 
