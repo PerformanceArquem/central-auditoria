@@ -121,6 +121,19 @@ test('fails closed on external provider failure without fabricated counts',async
  assert.equal(r.body.summary,undefined);}
  finally{broken=false;}
 });
+test('accepts the deployed ZENVIA_ACCESS_TOKEN binding alias',async()=>{
+ scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
+ scope.process.env.ZENVIA_ACCESS_TOKEN='fixture-token';
+ try{
+  const r=await invoke();
+  assert.equal(r.code,200);
+  assert.ok(calls.some(x=>x.url.hostname==='voice-api.zenvia.com'));
+ }finally{
+  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='fixture-token';
+  delete scope.process.env.ZENVIA_ACCESS_TOKEN;
+ }
+});
+
 test('missing Zenvia token reports configuration pending and does not call external API',async()=>{
  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
  try{const r=await invoke();assert.equal(r.code,503);assert.equal(calls.some(x=>x.url.hostname==='voice-api.zenvia.com'),false);}
