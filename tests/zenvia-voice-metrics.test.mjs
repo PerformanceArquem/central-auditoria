@@ -146,7 +146,9 @@ test('ZENVIA_ACCESS_TOKEN is accepted as the server binding fallback',async()=>{
  try{const r=await invoke();assert.equal(r.code,200);}
  finally{scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='fixture-token';delete scope.process.env.ZENVIA_ACCESS_TOKEN;}
 });
-test('Cloudflare runtime bindings are read by the Node compatibility handler',async()=>{
+test('Cloudflare runtime bindings override empty process environment in the metrics route',async()=>{
+ const saved={...scope.process.env};
+ for(const key of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','ZENVIA_VOICE_ACCESS_TOKEN','ZENVIA_ACCESS_TOKEN','ZENVIA_URA_DID_NUMBERS','ZENVIA_SUPPORT_EXTENSION_IDS'])delete scope.process.env[key];
  const runtimeEnv={
   SUPABASE_URL:'https://fake.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY:'fixture-service',
@@ -155,9 +157,13 @@ test('Cloudflare runtime bindings are read by the Node compatibility handler',as
   ZENVIA_URA_DID_NUMBERS:'4130135878',
   ZENVIA_SUPPORT_EXTENSION_IDS:'2000,2001'
  };
- const r=await invoke(undefined,'Bearer fixture-user',runtimeEnv);
- assert.equal(r.code,200,r.body.error);
- assert.equal(r.body.support.configured,true);
+ try{
+  const r=await invoke(undefined,'Bearer fixture-user',runtimeEnv);
+  assert.equal(r.code,200,r.body.error);
+  assert.equal(r.body.support.configured,true);
+ }finally{
+  scope.process.env=saved;
+ }
 });
 test('missing Zenvia token reports configuration pending and does not call external API',async()=>{
  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
