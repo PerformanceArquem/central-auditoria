@@ -227,7 +227,7 @@
   };
   const load = async () => {
     if (state.busy) return;
-    if (!$("emailGuardianReferenceDate").value) $("emailGuardianReferenceDate").value = yesterday;
+    if (!$("emailGuardianReferenceDate").value) $("emailGuardianReferenceDate").value = today;
     setBusy(true);
     say("Consultando o robô, registros de e-mail e configurações...");
     try {
