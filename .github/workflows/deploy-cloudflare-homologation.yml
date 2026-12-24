@@ -2,6 +2,9 @@ name: Deploy Cloudflare homologation
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "fix/cloudflare-homologation-assets-binding-20261224"
 
 permissions:
   contents: read
