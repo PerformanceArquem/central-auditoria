@@ -1256,16 +1256,20 @@ var worker_default = {
     if (url.pathname === "/monitoria-selection.js" && request.method === "GET") {
       const asset = await env.ASSETS.fetch(request);
       if (!asset.ok) return asset;
+      // Rebuild the response after reading its body: returning the consumed
+      // Response throws "Body is unusable" and turns this static route into 500.
       const source = await asset.text();
       const outdatedHint = ". Abra Configurações de ramais para confirmar o vínculo.";
-      if (!source.includes(outdatedHint)) return asset;
+      const normalizedSource = source.includes(outdatedHint)
+        ? source.replaceAll(outdatedHint, ".")
+        : source;
       const headers = new Headers(asset.headers);
       headers.delete("content-length");
       headers.delete("content-encoding");
       headers.delete("etag");
       headers.set("Cache-Control", "no-store");
       headers.set("Content-Type", "application/javascript; charset=utf-8");
-      return new Response(source.replaceAll(outdatedHint, "."), {
+      return new Response(normalizedSource, {
         status: asset.status,
         statusText: asset.statusText,
         headers
