@@ -1696,7 +1696,7 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
             <div id="t-email-admin" class="hide">
                 <div class="mh"><div><div class="eyebrow">RELATÓRIOS · ADMINISTRAÇÃO</div><h2>Central de e-mails e destinatários</h2><p>Gerencie relatórios automáticos, testes individuais e histórico de envio sem misturar com as configurações técnicas.</p></div></div>
                 <div class="card" id="emailAdminCard" style="border-left:4px solid var(--blue)">
-  <div class="row" style="align-items:center;justify-content:space-between"><div><h3>✉ Relatórios automáticos por e-mail</h3><p class="subtle">Primeira tentativa às 9h de Brasília. Diário do dia útil anterior, semanal da semana fechada, mensal no dia 1º e anual da Direção em janeiro. Fechamentos aguardam a conciliação dos dados.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="b" id="emailMatrixOpen">Permissões por colaborador</button><button type="button" class="b" id="emailReportReleaseOpen">Liberar relatórios</button><button type="button" class="b" id="emailMonitoringOpen">Monitorar e-mails</button><button type="button" class="b" id="aiReportOpen">✦ Chat IA · Relatórios</button><button type="button" class="s" id="emailAdminOpen">Gerenciar destinatários</button></div></div>
+  <div class="row" style="align-items:center;justify-content:space-between"><div><h3>✉ Relatórios automáticos por e-mail</h3><p class="subtle">Primeira tentativa às 9h de Brasília. Diário do dia útil anterior, semanal da semana fechada, mensal no dia 1º e anual da Direção em janeiro. Fechamentos aguardam a conciliação dos dados.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="b" id="emailMatrixOpen">Permissões por colaborador</button><button type="button" class="b" id="emailReportReleaseOpen">Liberar relatórios</button><button type="button" class="b" id="emailMonitoringOpen">Monitorar e-mails</button><button type="button" class="b" id="emailGuardianOpen">✦ Guardian · Robô e layouts</button><button type="button" class="b" id="aiReportOpen">✦ Chat IA · Relatórios</button><button type="button" class="s" id="emailAdminOpen">Gerenciar destinatários</button></div></div>
   <section class="email-delivery-control" aria-labelledby="emailDeliveryTitle">
     <div><h3 id="emailDeliveryTitle">Envio de e-mails</h3><div id="emailDeliveryStatus" role="status" aria-live="polite">Consultando situação dos e-mails…</div><p id="emailDeliveryHint" class="subtle">Chave geral para relatórios, Triagem e envios manuais.</p></div>
     <div class="email-delivery-actions"><label class="email-delivery-switch"><input id="emailDeliveryToggle" type="checkbox" role="switch" aria-label="Envio de e-mails" aria-describedby="emailDeliveryHint" aria-checked="false" disabled><span>Ligar / desligar</span></label><button type="button" class="s" id="emailDeliveryRefresh" aria-label="Atualizar situação dos e-mails">↻ Atualizar</button></div>
@@ -1848,6 +1848,92 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
     <p class="subtle" style="margin-top:12px">Os indicadores são calculados a partir dos apontamentos sincronizados; sem registros não significa ausência de trabalho. Horas de feriados e finais de semana são identificadas separadamente. O Gemini não acessa o banco diretamente.</p>
   </section>
 </div>
+
+  <section id="emailGuardianPanel" class="card" aria-labelledby="emailGuardianTitle" style="margin:18px 0;border:1px solid #cbd9ea;border-left:4px solid #2457d6;border-radius:14px;scroll-margin-top:80px">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div><div class="eyebrow">AUTOMAÇÃO · GOVERNANÇA</div><h2 id="emailGuardianTitle" style="margin:4px 0">✦ Guardian · Operação e Estúdio de E-mails</h2><p class="subtle" style="margin:4px 0">Acompanha a Central, registra correções e permite criar versões visuais dos relatórios sem disparar mensagens.</p></div>
+      <button type="button" class="s" id="emailGuardianRefresh" data-eg-action>↻ Atualizar painel</button>
+    </div>
+    <p id="emailGuardianStatus" role="status" class="subtle" style="margin:10px 0">Abra o módulo para consultar as verificações e o histórico de e-mails.</p>
+    <div id="emailGuardianKpis" class="kpis" style="margin:12px 0"></div>
+    <style>
+      #emailGuardianPanel .email-guardian-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px}
+      #emailGuardianPanel .email-guardian-grid>div{border:1px solid #dce5f0;border-radius:10px;padding:12px;background:#fff}
+      #emailGuardianPanel .email-guardian-grid p{margin:6px 0 3px;font-weight:650}
+      #emailGuardianPanel .email-guardian-grid small{color:#64748b}
+      #emailGuardianPanel .email-guardian-badge{display:inline-block;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;background:#eef2f7;color:#475569}
+      #emailGuardianPanel .email-guardian-badge.good{background:#e9f7ee;color:#17643a}
+      #emailGuardianPanel .email-guardian-badge.warn{background:#fff5df;color:#8a5b00}
+      #emailGuardianPanel .email-guardian-badge.bad{background:#fdecec;color:#a11b1b}
+      #emailGuardianPanel .email-guardian-test{display:inline-block;border-radius:8px;padding:5px 8px;margin:3px;background:#e9f7ee;color:#17643a;font-size:11px}
+      #emailGuardianPanel .email-guardian-test.fail{background:#fdecec;color:#a11b1b}
+      #emailGuardianPanel .email-guardian-list{padding-left:20px;line-height:1.6}
+      #emailGuardianPanel .email-guardian-color{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid #dce5f0;border-radius:8px}
+      #emailGuardianPanel .email-guardian-color input{width:42px;height:30px;border:0;background:transparent;padding:0}
+      #emailGuardianPanel .email-guardian-color code{font-size:11px;color:#64748b}
+      #emailGuardianPanel .email-guardian-control{display:flex;flex-direction:column;gap:5px;min-width:150px;flex:1}
+      #emailGuardianPanel .email-guardian-control input,#emailGuardianPanel .email-guardian-control select,#emailGuardianPanel textarea{min-height:38px}
+      #emailGuardianPanel iframe{width:100%;height:560px;border:1px solid #dce5f0;border-radius:10px;background:#fff}
+      #emailGuardianPanel .email-guardian-table{width:100%;min-width:720px;border-collapse:collapse}
+      #emailGuardianPanel .email-guardian-table th,#emailGuardianPanel .email-guardian-table td{padding:9px 10px;text-align:left;border-bottom:1px solid #e5ebf3;font-size:12px;vertical-align:top}
+      #emailGuardianPanel .email-guardian-table th{background:#f4f7fb;position:sticky;top:0;z-index:1}
+      #emailGuardianPanel .email-guardian-section{margin-top:18px;padding:16px;border:1px solid #dce5f0;border-radius:12px;background:#fff}
+      @media(max-width:700px){#emailGuardianPanel iframe{height:430px}}
+    </style>
+    <div class="email-guardian-section">
+      <h3 style="margin:0 0 10px">Estado operacional do robô</h3>
+      <div id="emailGuardianRunSummary"></div>
+      <div class="row" style="gap:16px;align-items:flex-start;flex-wrap:wrap;margin-top:12px">
+        <div style="flex:1;min-width:240px"><b>Alertas encontrados</b><div id="emailGuardianIssues" class="subtle">Aguardando consulta.</div></div>
+        <div style="flex:1;min-width:240px"><b>Correções executadas</b><div id="emailGuardianActions" class="subtle">Aguardando consulta.</div></div>
+      </div>
+      <h4 style="margin:18px 0 8px">Execuções recentes do Guardian</h4>
+      <div class="tw" style="max-height:260px;overflow:auto"><table class="email-guardian-table"><thead><tr><th>Verificado em</th><th>Severidade</th><th>Alertas</th><th>Ações</th><th>Offset</th></tr></thead><tbody id="emailGuardianRuns"><tr><td colspan="5">Abra o painel para consultar.</td></tr></tbody></table></div>
+    </div>
+    <div class="email-guardian-section">
+      <h3 style="margin:0 0 6px">Monitoramento dos e-mails</h3>
+      <p class="subtle" style="margin:0 0 10px">“Aceito pelo provedor” confirma apenas o aceite do envio; não comprova entrega ou leitura. O Guardian não repete envios automaticamente.</p>
+      <div class="tw" style="max-height:370px;overflow:auto"><table class="email-guardian-table"><thead><tr><th>Registro</th><th>Destinatário</th><th>Tipo</th><th>Período</th><th>Status</th><th>Enviado</th><th>Erro registrado</th></tr></thead><tbody id="emailGuardianDispatches"><tr><td colspan="7">Abra o painel para consultar.</td></tr></tbody></table></div>
+    </div>
+    <div class="email-guardian-section">
+      <div class="row" style="align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3 style="margin:0">Estúdio de layouts com IA</h3><p id="emailGuardianGeminiStatus" class="subtle" style="margin:5px 0">Consultando disponibilidade do Gemini…</p></div><span class="subtle">Gemini 2.5 Flash · apenas design</span></div>
+      <label for="emailGuardianPrompt" style="display:block;margin-top:12px;font-weight:600">Descreva o visual desejado</label>
+      <textarea id="emailGuardianPrompt" rows="3" maxlength="1200" style="width:100%;padding:10px;border:1px solid #d2deed;border-radius:8px" placeholder="Ex.: visual executivo moderno, mais limpo, com indicadores em destaque, tons de azul e leitura fácil no celular."></textarea>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="b" id="emailGuardianGenerate" data-eg-action>✦ Gerar proposta com Gemini</button><button type="button" class="s" id="emailGuardianPreview" data-eg-action>Pré-visualizar</button><button type="button" class="s" id="emailGuardianSave" data-eg-action>Salvar rascunho</button><button type="button" class="b" id="emailGuardianPublish" data-eg-action>Testar e publicar layout</button></div>
+      <div class="row" style="gap:14px;align-items:flex-start;flex-wrap:wrap">
+        <div style="flex:1;min-width:260px"><h4 style="margin:10px 0">Personalizar cores</h4><div id="emailGuardianColorControls" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px"></div></div>
+        <div style="flex:1;min-width:230px"><h4 style="margin:10px 0">Estrutura</h4>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <label class="email-guardian-control">Cabeçalho<select id="emailGuardianHeader"><option value="solid">Institucional sólido</option><option value="minimal">Minimalista</option></select></label>
+            <label class="email-guardian-control">Cartões KPI<select id="emailGuardianKpi"><option value="soft">Suave</option><option value="outline">Contorno</option><option value="compact">Compacto</option></select></label>
+            <label class="email-guardian-control">Densidade<select id="emailGuardianDensity"><option value="comfortable">Confortável</option><option value="compact">Compacta</option></select></label>
+            <label class="email-guardian-control">Arredondamento<select id="emailGuardianRadius"><option>8</option><option>10</option><option>12</option><option selected>14</option><option>16</option></select></label>
+            <label class="email-guardian-control">Fonte<select id="emailGuardianFont"><option>Arial</option><option>Verdana</option><option>Tahoma</option><option>Georgia</option></select></label>
+          </div>
+        </div>
+      </div>
+      <div id="emailGuardianLayoutTests" style="margin:8px 0" aria-live="polite"></div>
+      <h4 style="margin:12px 0 8px">Prévia do tema</h4>
+      <iframe id="emailGuardianLayoutFrame" title="Prévia visual do layout de e-mail" sandbox=""></iframe>
+      <p class="subtle">A prévia do tema usa dados demonstrativos. A publicação altera somente o tema visual que será aplicado ao HTML oficial; conteúdo, cálculos, setores, destinatários e agendas permanecem como estão.</p>
+      <h4 style="margin:16px 0 8px">Versões e restauração</h4>
+      <div class="tw" style="max-height:280px;overflow:auto"><table class="email-guardian-table"><thead><tr><th>Versão</th><th>Nome</th><th>Status</th><th>Criada em</th><th>Ação</th></tr></thead><tbody id="emailGuardianVersions"><tr><td colspan="5">Carregando versões…</td></tr></tbody></table></div>
+    </div>
+    <div class="email-guardian-section">
+      <h3 style="margin:0 0 6px">Prévia do relatório real</h3>
+      <p class="subtle" style="margin:0 0 10px">Gera o HTML com os dados do período e destinatário selecionados, sem reservar despacho e sem enviar mensagem.</p>
+      <div class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
+        <label class="email-guardian-control">Destinatário<select id="emailGuardianRecipient"><option value="">Carregando destinatários…</option></select></label>
+        <label class="email-guardian-control">De<input id="emailGuardianFrom" type="date"></label>
+        <label class="email-guardian-control">Até<input id="emailGuardianTo" type="date"></label>
+        <label class="email-guardian-control">Relatório<select id="emailGuardianKind"><option value="daily">Diário</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
+        <button type="button" class="b" id="emailGuardianRealPreview" data-eg-action>Gerar prévia real</button>
+      </div>
+      <p id="emailGuardianRealStatus" role="status" class="subtle" style="margin:10px 0">Nenhuma prévia real solicitada.</p>
+      <iframe id="emailGuardianRealFrame" title="Prévia real do relatório de e-mail" sandbox="" style="display:none"></iframe>
+      <details style="margin-top:10px"><summary>Indicadores retornados pela prévia</summary><pre id="emailGuardianRealMetrics" style="white-space:pre-wrap;overflow:auto"></pre></details>
+    </div>
+  </section>
             </div>
             <div id="t-cfg" class="hide">
                 <div class="card" style="border-left:4px solid var(--blue)">
@@ -7386,5 +7472,6 @@ function showReconciliation(){
 <script src="/production-flow.js"></script>
 <script src="/email-delivery-control.js"></script>
 <script src="/email-report-catalog.js"></script>
+<script src="/email-guardian-studio.js"></script>
 </body>
 </html>
