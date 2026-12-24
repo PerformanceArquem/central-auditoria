@@ -305,6 +305,7 @@
   };
 
   $("emailGuardianOpen")?.addEventListener("click", () => {
+    panel.classList.remove("hide");
     panel.scrollIntoView({ behavior: "smooth", block: "start" });
     load();
   });
