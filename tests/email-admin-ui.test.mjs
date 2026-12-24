@@ -154,6 +154,10 @@ test('Guardian monitora os despachos e as execuções do gerador sem disparar me
  assert.match(guardian,/invoke\("layout_list"\)/);
  assert.match(guardian,/email\.recentDispatches/);
  assert.match(guardian,/email\.recentRuns/);
+ assert.match(guardian,/jobs\.job6\.successes24h/);
+ assert.match(guardian,/jobs\.job7\.failures24h/);
+ assert.match(guardian,/rec\.emailGate/);
+ assert.match(guardian,/failedEmailJobsLast24h/);
  assert.doesNotMatch(guardian,/action:\s*["'](?:dispatch|send|prepare|retry)["']/i);
  assert.doesNotMatch(guardian,/functions\.invoke\(["']audit-email-dispatch["']\s*,\s*\{\s*body:\s*\{\s*action:\s*["'](?:dispatch|send|prepare)/i);
 });
