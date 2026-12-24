@@ -70,6 +70,6 @@ const escape=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':
 export function robotNotePresentation(text,{polish=true}={}){
  if(polish)text=polishRobotCopy(text);
  const markers=String(text).match(/CENTRAL-ROBOT-(?:NOTE:\d+:\d{4}-\d{2}-\d{2}|ESCALATION-48H)/g)||[];
- const visible=String(text).replace(/Mensagem automática autorizada/g,'').replace(/CENTRAL-ROBOT-(?:NOTE:\d+:\d{2}-\d{2}-\d{4}|ESCALATION-48H)/g,'').replace(/\n{3,}/g,'\n\n').trim();
+ const visible=String(text).replace(/Mensagem automática autorizada/g,'').replace(/CENTRAL-ROBOT-(?:NOTE:\d+:\d{4}-\d{2}-\d{2}|ESCALATION-48H)/g,'').replace(/\n{3,}/g,'\n\n').trim();
  return {visible,html:visible.split(/\n\s*\n/).map(p=>'<p>'+escape(p).replace(/\n/g,'<br>').replace(/^Alan — Qualidade \| Ticket Manager$/,'<strong>Alan</strong> — Qualidade | Ticket Manager')+'</p>').join('')+markers.map(m=>'<!--'+m+'-->').join('')};
 }
