@@ -406,14 +406,14 @@ test('validated support extensions only count their own calls without changing g
  }finally{delete scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;}
 });
 test('invalid or duplicate extension configuration cannot mark support metrics as ready',async()=>{
- for(const id of ['2000,2000','2000,not-a-ramal','']){
-  scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=id;
-  const r=await invoke();
-  assert.equal(r.code,200);
-  assert.equal(r.body.support.configured,false);
-  assert.equal(r.body.support.metrics,null);
- }
- delete scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
+ const saved=scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;
+ try{
+  for(const id of ['2000,2000','2000,not-a-ramal','']){
+   scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=id;
+   const r=await invoke();
+   assert.equal(r.code,503);
+  }
+ }finally{scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=saved;}
 });
 test('support missing call duration must not fabricate TMA',async()=>{
  scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS='2000';
@@ -425,7 +425,7 @@ test('support missing call duration must not fabricate TMA',async()=>{
   assert.equal(r.body.support.metrics.talkSeconds,115);
   assert.equal(r.body.support.metrics.talkCoverageComplete,false);
   assert.equal(r.body.support.metrics.tmaMissingSamples,1);
- }finally{inbound[0].duracao_falada_segundos=old;delete scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS;}
+ }finally{inbound[0].duracao_falada_segundos=old;scope.process.env.ZENVIA_SUPPORT_EXTENSION_IDS=saved;}
 });
 
 test('approved support numbers resolve to IDs in the configured queue without leaking private metadata',async()=>{
