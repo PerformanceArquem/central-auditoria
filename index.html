@@ -1926,9 +1926,8 @@ main button:focus-visible,main select:focus-visible,main input:focus-visible{out
       <p class="subtle" style="margin:0 0 10px">Gera o HTML com os dados do período e destinatário selecionados, sem reservar despacho e sem enviar mensagem.</p>
       <div class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
         <label class="email-guardian-control">Destinatário<select id="emailGuardianRecipient"><option value="">Carregando destinatários…</option></select></label>
-        <label class="email-guardian-control">De<input id="emailGuardianFrom" type="date"></label>
-        <label class="email-guardian-control">Até<input id="emailGuardianTo" type="date"></label>
-        <label class="email-guardian-control">Relatório<select id="emailGuardianKind"><option value="daily">Diário</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
+        <label class="email-guardian-control">Data de referência<input id="emailGuardianReferenceDate" type="date"></label>
+        <label class="email-guardian-control">Relatório<select id="emailGuardianKind"><option value="daily">Diário anterior</option><option value="weekly">Semana anterior fechada</option></select></label>
         <button type="button" class="b" id="emailGuardianRealPreview" data-eg-action>Gerar prévia real</button>
       </div>
       <p id="emailGuardianRealStatus" role="status" class="subtle" style="margin:10px 0">Nenhuma prévia real solicitada.</p>
