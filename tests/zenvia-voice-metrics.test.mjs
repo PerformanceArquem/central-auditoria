@@ -17,6 +17,7 @@ const inbound=[
  {id:7,data_inicio:'2026-11-11T12:15:00-03:00',ramal_id:2001,status:'chamando',ativa:true,duracao_segundos:0},
  {id:8,data_inicio:'2026-11-11T13:00:00-03:00',ramal_id:2001,status:'estado_novo',ativa:false,duracao_segundos:0}
 ];
+let didRows=[{id:501,numero:'+554130135878'}];
 let calls=[];
 let internalServiceAccepted=true;
 const json=(data,status=200)=>({ok:status>=200&&status<300,status,json:async()=>data});
@@ -36,7 +37,7 @@ const fetch=async(input,opts={})=>{
  if(url.hostname==='voice-api.zenvia.com'){
   assert.equal(opts.method,'GET');
   assert.equal(opts.headers['Access-Token'],'fixture-token');
-  if(url.pathname==='/did')return json({sucesso:true,dados:{dids:[{id:501,numero:'+554130135878'}]}});
+  if(url.pathname==='/did')return json({sucesso:true,dados:{dids:didRows}});
   if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[{id:2000,login:'bruno@example.invalid',webphone_key:'never-return-key',bina:'+55111111111'},{id:2001,nome:'Cesar',login:'private@example.invalid'}]}});
   if(/^\/fila\/\d+$/.test(url.pathname)){
     const id=url.pathname.split('/').pop();
@@ -130,6 +131,14 @@ test('unknown DID fails closed and does not fetch inbound call records',async()=
   const r=await invoke();assert.equal(r.code,503);
   assert.equal(calls.some(x=>x.url.pathname.startsWith('/did/')&&x.url.pathname.endsWith('/relatorio')),false);
  }finally{scope.process.env.ZENVIA_URA_DID_NUMBERS='4130135878';}
+});
+test('duplicate DID directory matches fail closed before fetching inbound calls',async()=>{
+ const saved=didRows;
+ didRows=[{id:501,numero:'+554130135878'},{id:502,numero:'4130135878'}];
+ try{
+  const r=await invoke();assert.equal(r.code,503);
+  assert.equal(calls.some(x=>x.url.pathname.startsWith('/did/')&&x.url.pathname.endsWith('/relatorio')),false);
+ }finally{didRows=saved;}
 });
 test('ZENVIA_ACCESS_TOKEN is accepted as the server binding fallback',async()=>{
  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
