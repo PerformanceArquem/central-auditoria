@@ -1,0 +1,29 @@
+name: Validate Zenvia Support scope
+on:
+  push:
+    branches:
+      - "fix/zenvia-support-did-scope"
+  pull_request:
+    paths:
+      - "api/audit-production-metrics.js"
+      - "lib/zenvia-voice.js"
+      - "cloudflare/worker.baseline.mjs"
+      - "tests/zenvia-voice-metrics.test.mjs"
+      - ".github/workflows/validate-zenvia-support-scope.yml"
+permissions:
+  contents: read
+jobs:
+  zenvia-support-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate Worker and API syntax
+        run: |
+          node --check cloudflare/worker.baseline.mjs
+          node --check api/audit-production-metrics.js
+          node --check lib/zenvia-voice.js
+      - name: Run Zenvia scope regression tests
+        run: node --test tests/zenvia-voice-metrics.test.mjs
