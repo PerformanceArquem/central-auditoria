@@ -2,18 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
-const script=html.slice(html.indexOf('async function emailAttachmentCheck(){'),html.indexOf('async function alarmEmailAiAvailability(){'));
-test('painel exibe verificação sem envio no módulo de e-mails',()=>{
- assert.match(html,/id="emailAttachmentReadinessCard"/);
- assert.match(html,/id="emailAttachmentCheckStatus"/);
- assert.match(html,/onclick="emailAttachmentCheck\(\)"/);
- assert.match(html,/Nenhum e-mail será enviado/);
+
+test('admin UI communicates email-only report delivery',()=>{
+  assert.match(html,/Relatórios oficiais são entregues no corpo do e-mail em HTML\/texto, sem anexos PDF ou XLSX/);
+  assert.doesNotMatch(html,/emailAttachmentReadinessCard|emailAttachmentCheckButton|imAttachmentsCheck|imAttachmentsStatus/);
+  assert.doesNotMatch(html,/Verificar PDF e Excel \(sem envio\)|Para ativar os anexos/);
 });
-test('consulta action attachment_health autenticada e nunca efetua disparo',()=>{
- assert.match(script,/window\.tmEmailAdminClient/);
- assert.match(script,/action:'attachment_health'/);
- assert.doesNotMatch(script,/ticket_charge_send|GmailApp\.sendEmail|action:'dispatch'/);
- assert.match(script,/data\.ready===true/);
- assert.match(script,/data\.enabled===true/);
- assert.match(script,/button\.disabled=false/);
+
+test('admin UI has no attachment health controls or endpoint call',()=>{
+  assert.doesNotMatch(html,/action:'attachment_health'/);
+  assert.doesNotMatch(html,/async function emailAttachmentCheck\(/);
+  assert.doesNotMatch(html,/async function checkAttachments\(/);
+  assert.match(html,/async function monitorDispatch\(/);
+  assert.match(html,/action:'dispatch_health'/);
 });

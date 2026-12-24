@@ -1,65 +1,53 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
-const file=await readFile(new URL('../apps-script/central-auditoria-emails-completo.gs',import.meta.url),'utf8');
-const TEMPLATE='1T7dKL5aJA6dPoAUmfmtV4_ywDNwgaAE9nGy62o59gLA';
-function harness(){
- const props=new Map([['MAIL_SECRET','unit-only-secret'],['ARQUEM_PAPEL_TIMBRADO_DOC_ID',TEMPLATE]]);
- let deliveries=0, exportRuns=0;
- const document={getBody:()=>({})},fileObj={getMimeType:()=> 'application/vnd.google-apps.document',getLastUpdated:()=>new Date('2026-11-09T00:00:00Z')};
- const context={
-   PropertiesService:{getScriptProperties:()=>({
-      getProperty:k=>props.get(k)||null,setProperties:o=>{for(const [k,v] of Object.entries(o))props.set(k,v)}
-   })},
-   DriveApp:{getFileById:id=>{if(id!==TEMPLATE)throw Error('not found');return fileObj}},
-   DocumentApp:{openById:id=>{if(id!==TEMPLATE)throw Error('not found');return document}},
-   MimeType:{GOOGLE_DOCS:'application/vnd.google-apps.document'},
-   ContentService:{MimeType:{JSON:'application/json'},createTextOutput:value=>({setMimeType(){return this},getContent(){return value}})},
-   MailApp:{getRemainingDailyQuota:()=>500,sendEmail(){deliveries++}},
-   console,Date,JSON
- };
- vm.createContext(context);vm.runInContext(file,context);
- // Override artifact generation; this verifies the integrated dispatch and lifecycle.
- context.arquemTesteAnexosSemEnvio=()=>{exportRuns++;return {ok:true,sent:false,files:[{name:'sample.pdf'},{name:'sample.xlsx'}]}};
- context.arquemCreateReportAttachments_=()=>[{name:'sample.pdf'},{name:'sample.xlsx'}];
- const post=data=>JSON.parse(context.doPost({postData:{contents:JSON.stringify({token:'unit-only-secret',...data})}}).getContent());
- return {context,post,props,get deliveries(){return deliveries},get exportRuns(){return exportRuns}};
-}
-test('one doPost and one PDF/XLSX generator',()=>{
- assert.equal((file.match(/function doPost\s*\(/g)||[]).length,1);
- assert.equal((file.match(/function arquemCreateReportAttachments_\s*\(/g)||[]).length,1);
+
+const backend=readFileSync('supabase/functions/audit-email-dispatch/index.ts','utf8');
+const send=backend.slice(backend.indexOf('async function sendMail('),backend.indexOf('async function isAdmin('));
+const appsscript=readFileSync('apps-script/central-auditoria-emails-completo.gs','utf8');
+
+test('email transport receives only the rendered text and HTML report bodies',()=>{
+  assert.ok(send.includes('texto: cleanText, html: cleanHtml'));
+  assert.ok(!send.includes('reportData:cleanReportData'));
+  assert.ok(!send.includes('attachments:'));
+  assert.ok(!send.includes('result.anexos'));
 });
-test('capabilities cannot announce ready before actual dry run',()=>{
- const h=harness();
- assert.equal(h.post({action:'capabilities'}).paperTemplateConfigured,false);
- assert.equal(h.deliveries,0);
+
+test('obsolete attachment capabilities and probe endpoints are absent from backend',()=>{
+  assert.ok(!backend.includes('attachment_health'));
+  assert.ok(!backend.includes('attachment_probe'));
+  assert.ok(!backend.includes('attachmentIntegration'));
 });
-test('unauthenticated health does not disclose readiness',()=>{
- const h=harness();
- const response=JSON.parse(h.context.doPost({postData:{contents:JSON.stringify({token:'wrong',action:'capabilities'})}}).getContent());
- assert.equal(response.sucesso,false);
- assert.equal(h.deliveries,0);
-});
-test('dry run validates template and capabilities without sending email',()=>{
- const h=harness();
- h.context.arquemValidarPublicacaoSemEnvio();
- const report=h.post({action:'capabilities'});
- assert.equal(report.paperTemplateConfigured,true);
- assert.deepEqual([...report.formats],['pdf','xlsx']);
- assert.equal(h.exportRuns,1);
- assert.equal(h.deliveries,0);
-});
-test('attachment sending remains gated until validated',()=>{
- const h=harness();
- const p={email:'destinatario@arquem.com.br',assunto:'Teste',texto:'Corpo',
-  reportData:{schema:'arquem-mail-v1'}};
- assert.equal(h.post(p).sucesso,false);
- assert.equal(h.deliveries,0);
-});
-test('changing template invalidates previous approval',()=>{
- const h=harness();h.context.arquemValidarPublicacaoSemEnvio();
- h.props.set('ARQUEM_PAPEL_TIMBRADO_DOC_ID','other-id');
- assert.equal(h.post({action:'capabilities'}).paperTemplateConfigured,false);
- assert.equal(h.deliveries,0);
+
+test('Apps Script doPost transports HTML/text without creating or attaching files',()=>{
+  const start=appsscript.indexOf('function doPost(e)');
+  const end=appsscript.indexOf('// Gerador PDF/XLSX');
+  assert.ok(start>=0 && end>start,'Expected Apps Script transport entrypoint');
+  const transport=appsscript.slice(start,end);
+  const sent=[];
+  const context={
+    PropertiesService:{getScriptProperties:()=>({getProperty:key=>key==='MAIL_SECRET'?'unit-test-secret':null})},
+    MailApp:{getRemainingDailyQuota:()=>10,sendEmail:message=>sent.push(message)},
+    ContentService:{
+      MimeType:{JSON:'application/json'},
+      createTextOutput:value=>({setMimeType(){return this;},getContent(){return value;}})
+    },
+    console:{error(){}},JSON,String,RegExp
+  };
+  vm.runInNewContext(transport,context);
+  const response=JSON.parse(context.doPost({postData:{contents:JSON.stringify({
+    token:'unit-test-secret',
+    email:'qa@example.test',
+    assunto:'Relatório de homologação',
+    texto:'Resumo de teste sem envio real.',
+    html:'<p>Resumo de teste sem envio real.</p>'
+  })}}).getContent());
+  assert.deepEqual(response,{sucesso:true,anexos:0});
+  assert.equal(sent.length,1,'Only the mocked MailApp transport should be called');
+  assert.equal(sent[0].to,'qa@example.test');
+  assert.equal(sent[0].subject,'Relatório de homologação');
+  assert.equal(sent[0].body,'Resumo de teste sem envio real.');
+  assert.equal(sent[0].htmlBody,'<p>Resumo de teste sem envio real.</p>');
+  assert.equal(Object.hasOwn(sent[0],'attachments'),false,'No PDF/XLSX attachment may be passed');
 });

@@ -1,9 +1,8 @@
-name: Validate corporate email and attachment branding
+name: Validate corporate email content and HTML layout
 on:
   pull_request:
     paths:
       - 'supabase/functions/audit-email-dispatch/**'
-      - 'apps-script/arquem-relatorios-anexos.gs'
       - 'tests/corporate-email-policy.test.ts'
       - '.github/workflows/validate-corporate-email.yml'
   workflow_dispatch:
@@ -19,6 +18,3 @@ jobs:
         run: deno check supabase/functions/audit-email-dispatch/index.ts
       - name: Validate content policy and HTML layout
         run: deno test tests/corporate-email-policy.test.ts
-      - name: Validate Apps Script JavaScript syntax
-        run: node --check < apps-script/arquem-relatorios-anexos.gs
-        shell: bash
