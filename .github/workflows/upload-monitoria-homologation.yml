@@ -1,18 +1,6 @@
 name: Upload Monitoria version to Cloudflare homologation
 
 on:
-  push:
-    branches:
-      - "rebuild/zenvia-monitoria-flow"
-    paths:
-      - "wrangler.homologation.jsonc"
-      - ".github/workflows/upload-monitoria-homologation.yml"
-      - "cloudflare/**"
-      - "lib/monitoria-*.js"
-      - "scripts/build-cloudflare.mjs"
-      - "index.html"
-      - "monitoria-*.js"
-      - "ui/**"
   workflow_dispatch:
 
 permissions:
