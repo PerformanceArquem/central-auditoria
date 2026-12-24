@@ -156,7 +156,7 @@ test('gestor não pode trocar a referência da monitoria mantendo número da lig
  assert.equal(seen.some(x=>x.url.hostname==='voice-api.zenvia.com'),false);
 });
 
-test('calls associate a collaborator through the explicitly configured Support queue when Movidesk login matching is unavailable',async()=>{
+test('calls associate a collaborator through the configured Support queue even when the Movidesk agent directory is unavailable',async()=>{
  const seen=setup(u=>{
   if(u.hostname==='voice-api.zenvia.com'&&u.pathname==='/chamada/relatorio')
    return json({sucesso:true,dados:{relatorio:[{id:901,data_inicio:'2026-11-16T15:00:00Z',ramal_id_origem:17,destino:{status:'atendida',duracao_falada_segundos:35}}],total:1}});
