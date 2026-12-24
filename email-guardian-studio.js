@@ -216,6 +216,8 @@
   };
   const load = async () => {
     if (state.busy) return;
+    if (!$("emailGuardianFrom").value) $("emailGuardianFrom").value = yesterday;
+    if (!$("emailGuardianTo").value) $("emailGuardianTo").value = yesterday;
     setBusy(true);
     say("Consultando o robô, registros de e-mail e configurações...");
     try {
@@ -245,6 +247,16 @@
       say("Não foi possível carregar o módulo: " + error.message, true);
     } finally {
       setBusy(false);
+    }
+  };
+  const refreshHealth = async () => {
+    if (state.busy || !state.client) return;
+    try {
+      const health = await invoke("health");
+      state.health = health;
+      renderGuardian();
+    } catch (error) {
+      say("Falha ao atualizar o monitor: " + error.message, true);
     }
   };
   const updateConfigFromControls = () => {
@@ -280,6 +292,7 @@
     const data = await invokeEmailPreview({ action: "preview_audit", recipientId: recipientId, from: from, to: to, kind: kind });
     state.realPreview = data;
     $("emailGuardianRealFrame").srcdoc = data.html;
+    $("emailGuardianRealFrame").style.display = "block";
     $("emailGuardianRealStatus").textContent = "Prévia com dados atuais do relatório. Confirmação de envio: não enviado.";
     $("emailGuardianRealMetrics").textContent = JSON.stringify(data.metrics || {}, null, 2);
   };
@@ -364,17 +377,10 @@
     finally { setBusy(false); }
   });
 
-  // Refreshes dashboard data while the panel is visible; email previews are always user-triggered.
-  const openObserver = new MutationObserver(() => {
-    const visible = panel.offsetParent !== null;
-    if (visible && !panel.dataset.loaded) {
-      panel.dataset.loaded = "true";
-      load();
-    }
-  });
-  openObserver.observe(panel, { attributes: true, attributeFilter: ["class", "style"] });
+  // The autonomous backend monitor runs every five minutes. The visible dashboard refreshes
+  // only operational status; it never overwrites an in-progress layout edit.
   if (panel.offsetParent !== null) load();
   setInterval(() => {
-    if (panel.offsetParent !== null && !state.busy && document.visibilityState === "visible") load();
+    if (panel.offsetParent !== null && state.health && document.visibilityState === "visible") refreshHealth();
   }, 60000);
 })();
