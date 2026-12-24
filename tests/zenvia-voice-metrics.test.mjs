@@ -110,7 +110,7 @@ test('reports inbound/outbound KPIs and never exposes personal information or cr
  assert.equal(r.body.queue.configured,false);
  assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),false);
  assert.equal(r.body.byDay.length,2);
- assert.equal(r.body.byExtension.length,2);
+ assert.equal(r.body.byExtension.length,2);\n assert.equal(r.body.byExtension.some(x=>x.extension==='9999'),false);
  const serial=JSON.stringify(r.body);
  for(const prohibited of ['numero','gravacao','fixture-token','fixture-service','+551'])assert.equal(serial.includes(prohibited),false,prohibited);
  assert.ok(calls.some(x=>x.url.pathname==='/did/501/relatorio'));
@@ -122,6 +122,19 @@ test('fails closed on external provider failure without fabricated counts',async
  try{const r=await invoke();assert.equal(r.code,502);assert.equal(r.body.ok,false);
  assert.equal(r.body.summary,undefined);}
  finally{broken=false;}
+});
+test('unknown DID fails closed and does not fetch inbound call records',async()=>{
+ scope.process.env.ZENVIA_URA_DID_NUMBERS='41999999999';
+ try{
+  const r=await invoke();assert.equal(r.code,503);
+  assert.equal(calls.some(x=>x.url.pathname.startsWith('/did/')&&x.url.pathname.endsWith('/relatorio')),false);
+ }finally{scope.process.env.ZENVIA_URA_DID_NUMBERS='4130135878';}
+});
+test('ZENVIA_ACCESS_TOKEN is accepted as the server binding fallback',async()=>{
+ scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
+ scope.process.env.ZENVIA_ACCESS_TOKEN='fixture-token';
+ try{const r=await invoke();assert.equal(r.code,200);}
+ finally{scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='fixture-token';delete scope.process.env.ZENVIA_ACCESS_TOKEN;}
 });
 test('missing Zenvia token reports configuration pending and does not call external API',async()=>{
  scope.process.env.ZENVIA_VOICE_ACCESS_TOKEN='';
