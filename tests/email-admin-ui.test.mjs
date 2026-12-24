@@ -186,6 +186,7 @@ test('prévia real do relatório usa apenas referência de período e exige conf
  }
  assert.match(guardian,/action: "preview_audit"/);
  assert.match(guardian,/referenceDate: referenceDate/);
+ assert.match(guardian,/emailGuardianReferenceDate\)\.value = today/);
  assert.match(guardian,/result\.data\.sent !== false/);
  assert.match(guardian,/Prévia de .*data\.from/);
  assert.match(html,/id="emailGuardianRealFrame"[^>]*sandbox=""/);
