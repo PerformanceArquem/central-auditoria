@@ -36,7 +36,7 @@ const fetch=async(input,opts={})=>{
  if(url.hostname==='voice-api.zenvia.com'){
   assert.equal(opts.method,'GET');
   assert.equal(opts.headers['Access-Token'],'fixture-token');
-  if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[{id:2000,login:'bruno@example.invalid',webphone_key:'never-return-key',bina:'+55111111111'},{id:2001,nome:'Cesar',login:'private@example.invalid'}]}});
+  if(url.pathname==='/did')return json({sucesso:true,dados:[{id:501,numero:'4130135878'}]});\n  if(url.pathname==='/ramal/relatorio')return json({sucesso:true,dados:{relatorio:[{id:2000,login:'bruno@example.invalid',webphone_key:'never-return-key',bina:'+55111111111'},{id:2001,nome:'Cesar',login:'private@example.invalid'}]}});
   if(/^\/fila\/\d+$/.test(url.pathname)){
     const id=url.pathname.split('/').pop();
     return json({sucesso:true,dados:{id:Number(id),nome:id==='430'?'Suporte':'Comercial',
@@ -67,7 +67,7 @@ const fetch=async(input,opts={})=>{
 };
 const scope=vm.createContext({
  fetch,URL,AbortController,setTimeout,clearTimeout,Date,Number,String,Array,Math,Error,Buffer,
- process:{env:{SUPABASE_URL:'https://fake.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',ZENVIA_VOICE_ACCESS_TOKEN:'fixture-token'}}
+ process:{env:{SUPABASE_URL:'https://fake.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',ZENVIA_VOICE_ACCESS_TOKEN:'fixture-token',ZENVIA_URA_DID_NUMBERS:'4130135878',ZENVIA_SUPPORT_EXTENSION_IDS:'2000,2001'}}
 });
 vm.runInContext(source+'\nthis.handler=handler;',scope);
 async function invoke(query={start:'2026-11-10',end:'2026-11-11'},authorization='Bearer fixture-user'){
@@ -112,7 +112,7 @@ test('reports inbound/outbound KPIs and never exposes personal information or cr
  assert.equal(r.body.byExtension.length,2);
  const serial=JSON.stringify(r.body);
  for(const prohibited of ['numero','gravacao','fixture-token','fixture-service','+551'])assert.equal(serial.includes(prohibited),false,prohibited);
- assert.ok(calls.some(x=>x.url.pathname==='/did/relatorio'));
+ assert.ok(calls.some(x=>x.url.pathname==='/did/501/relatorio'));\n assert.equal(calls.some(x=>x.url.pathname==='/did/relatorio'),false);
  assert.ok(calls.some(x=>x.url.pathname==='/chamada/relatorio'));
 });
 test('fails closed on external provider failure without fabricated counts',async()=>{
@@ -138,7 +138,7 @@ test('voice UI shows TME unavailable, uses authenticated request, and has no sec
  assert.ok(!html.includes('ZENVIA_VOICE_ACCESS_TOKEN'));
 });
 
-test('configured support queue supplies real TME from all queue wait samples',async()=>{
+test('queue TME stays unavailable until the queue is independently homologated to the Support URA',async()=>{
  scope.process.env.ZENVIA_VOICE_QUEUE_ID='430';
  try{
    const r=await invoke();
@@ -153,7 +153,7 @@ test('configured support queue supplies real TME from all queue wait samples',as
    assert.equal(calls.some(x=>x.url.pathname==='/fila/430/relatorio'),true);
  }finally{delete scope.process.env.ZENVIA_VOICE_QUEUE_ID;}
 });
-test('queue wait missing or null gives explicitly partial TME, never imputed as zero',async()=>{
+test('queue wait samples are not read before the Support queue is homologated',async()=>{
  scope.process.env.ZENVIA_VOICE_QUEUE_ID='430';waitMissing=true;
  try{
    const r=await invoke();
