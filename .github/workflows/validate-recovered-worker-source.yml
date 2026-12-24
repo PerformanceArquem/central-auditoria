@@ -38,7 +38,7 @@ jobs:
           node --check lib/monitoria-review-validation.js
           node --check server/audit-production-flow.mjs
           node --check api/voice-reconciliation.js
-      - name: Run Monitoria regression tests when related sources change
+      - name: Run Monitoria regression tests only for related changes
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -53,12 +53,7 @@ jobs:
           fi
           CHANGED="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
           echo "$CHANGED"
-          if printf '%s\n' "$CHANGED" | grep -Eq '^(monitoria-selection\.js|lib/monitoria-.*|lib/monitoria-.*\.js|server/audit-production-flow\.mjs|api/voice-reconciliation\.js|tests/monitoria-.*\.test\.mjs|tests/voice-reconciliation\.test\.mjs|cloudflare/(worker\.baseline|integration-settings)\.mjs)
-            node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs
-          else
-            echo "No Monitoria/voice implementation files changed; skip unrelated regressions."
-          fi
-; then
+          if printf '%s\n' "$CHANGED" | grep -Eq '^(monitoria-selection\.js|lib/monitoria-.*|server/audit-production-flow\.mjs|api/voice-reconciliation\.js|tests/monitoria-.*\.test\.mjs|tests/voice-reconciliation\.test\.mjs|cloudflare/worker\.baseline\.mjs|cloudflare/integration-settings\.mjs)$'; then
             node --test tests/monitoria-*.test.mjs tests/voice-reconciliation.test.mjs
           else
             echo "No Monitoria/voice implementation files changed; skip unrelated regressions."
