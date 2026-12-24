@@ -8,9 +8,13 @@ export function internalChargeNote(requestId:string,detail:{id:string;client:str
  const lines=[
   'Auditoria de chamado · Central de Auditoria',
   '',
-  'Na revisão do chamado #'+detail.id+' — '+clean(detail.subject,220)+', do cliente '+clean(detail.client)+', enviamos um e-mail de acompanhamento para entender como está o atendimento e como podemos ajudar a dar andamento.',
+  'Olá! Tudo bem?',
   '',
-  'Quando possível, pedimos que atualize o chamado com o próximo passo. Se houver alguma dúvida, impedimento ou necessidade de apoio, pode sinalizar por aqui. Estamos à disposição para ajudar.',
+  'A Central de Auditoria está acompanhando o andamento do chamado #'+detail.id+' — '+clean(detail.subject,220)+', do cliente '+clean(detail.client)+', para manter as informações alinhadas e apoiar a continuidade da demanda.',
+  '',
+  'Quando possível, pedimos que registre o próximo passo e as informações necessárias para dar continuidade ao atendimento. Se houver alguma dúvida, impedimento ou necessidade de apoio, pode sinalizar por aqui. Estamos à disposição para ajudar.',
+  '',
+  'Agradecemos pela atenção e pela parceria.',
   '',
   reference
  ];

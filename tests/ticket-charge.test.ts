@@ -1,4 +1,5 @@
 import {composeTicketCharge} from '../supabase/functions/audit-email-dispatch/ticket-charge.ts';
+import {internalChargeNote} from '../supabase/functions/audit-email-dispatch/ticket-charge-internal.ts';
 const assert=(c:unknown,msg:string)=>{if(!c)throw Error(msg)};
 const base=[{ticket_id:'77533',payload:{subject:'Tarefa A',status:'Fila',ownerTeam:'Inteligência',
  owner:{businessName:'Equipe A'},clients:[{organization:{businessName:'Cliente A'}}],lastUpdate:'2026-11-09T17:02:00'}},
@@ -77,4 +78,22 @@ Deno.test('custom subject and main message appear in the corporate preview',()=>
  assert(draft.html.includes('&lt;prioridade&gt;'),'custom HTML was not escaped');
  assert(draft.html.includes('77533'),'ticket table missing');
  assert(composeTicketCharge(base,'direcao@arquem.com.br','Observação').text.includes('Contexto complementar'),'default mode changed');
+});
+
+Deno.test('internal note preview creates private-action text with a deduplication marker',()=>{
+ const requestId='123e4567-e89b-42d3-a456-426614174000';
+ const note=internalChargeNote(requestId,{id:'77533',client:'Cliente A',subject:'Tarefa A'});
+ assert(note.text.includes('Auditoria de chamado · Central de Auditoria'),'internal note heading missing');
+ assert(note.text.includes('Olá! Tudo bem?'),'humanized greeting missing');
+ assert(note.text.includes('A Central de Auditoria está acompanhando o andamento do chamado #77533'),'internal note wording missing');
+ assert(note.text.includes('Agradecemos pela atenção e pela parceria.'),'collaborative closing missing');
+ assert(!/\b(status|previsão|horas)\b/i.test(note.text),'internal note must not include status, forecast or hours');
+ assert(note.text.includes('CENTRAL-AUDITORIA-COBRANCA:'+requestId+':77533'),'deduplication marker missing');
+ assert(!note.text.includes('http://')&&!note.text.includes('https://'),'note should not contain a public link');
+});
+Deno.test('internal note preview rejects invalid references and ticket identifiers',()=>{
+ let invalidRequest=false,invalidTicket=false;
+ try{internalChargeNote('invalid',{id:'77533',client:'Cliente A',subject:'Tarefa A'})}catch{invalidRequest=true}
+ try{internalChargeNote('123e4567-e89b-42d3-a456-426614174000',{id:'abc',client:'Cliente A',subject:'Tarefa A'})}catch{invalidTicket=true}
+ assert(invalidRequest&&invalidTicket,'invalid note reference was accepted');
 });

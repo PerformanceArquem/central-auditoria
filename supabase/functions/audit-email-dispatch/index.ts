@@ -2313,6 +2313,21 @@ async function ticketChargeAction(payload:R,req:Request):Promise<Response>{
  if(ids.length<1||ids.length>20||ids.some(x=>!/^\d{1,12}$/.test(x))||
     new Set(ids).size!==ids.length)
   return json({ok:false,error:'Selecione entre 1 e 20 chamados distintos.'},400);
+ if(action==='ticket_charge_note_preview'){
+  const requestId=String(payload.requestId||'');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
+   return json({ok:false,error:'Referência da prévia inválida. Gere novamente.'},400);
+  const found=await chargeTicketLookup(ids,db,chargeProjectOptions(payload));
+  if(found.missingIds.length)return json({ok:false,error:'Não foi possível localizar os chamados: '+found.missingIds.map(id=>'#'+id).join(', ')+'. Atualize a sincronização antes de gerar a prévia.',missingIds:found.missingIds},409);
+  // Reutiliza a normalização e as mesmas validações de chamados abertos,
+  // sem destinatário real, envio, validação de e-mail ou escrita no Movidesk.
+  const normalized=composeTicketCharge(found.records,'qualidade@arquem.com.br');
+  const notes=normalized.tickets.map(ticket=>{
+   const note=internalChargeNote(requestId,{id:String(ticket.id),client:String(ticket.client||''),subject:String(ticket.subject||'')});
+   return {ticketId:String(ticket.id),client:String(ticket.client||''),subject:String(ticket.subject||''),text:note.text};
+  });
+  return json({ok:true,preview:true,sideEffect:false,mailSent:false,movideskWritten:false,notes});
+ }
  const recipient=String(payload.recipient||'').trim().toLowerCase();
  if(!/^[^@\s]+@arquem\.com\.br$/.test(recipient))
   return json({ok:false,error:'Destinatário deve ser um e-mail corporativo @arquem.com.br.'},400);
@@ -2694,13 +2709,13 @@ async function handleRequest(req: Request): Promise<Response> {
       try{return json(await emailDeliveryAdmin(payload,req,db,E,validUrl()));}
       catch(ex){return json({ok:false,error:err(ex)},409);}
     }
-    if (action === 'voice_chat_preview' || action === 'ticket_charge_capabilities' || action === 'ticket_charge_cc_health' || action === 'ticket_charge_ai_draft' || action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_validate' || action === 'ticket_charge_send' || action === 'dashboard_report' || action === 'sector_entries_report' || action === 'director_preview' || action === 'status' || action === 'test' || action === 'directory' || action === 'manual_official' || action === 'preview_audit' || action === 'dispatch_health' || action === 'attachment_health' || action === 'support_quality_metrics') {
+    if (action === 'voice_chat_preview' || action === 'ticket_charge_capabilities' || action === 'ticket_charge_cc_health' || action === 'ticket_charge_ai_draft' || action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_note_preview' || action === 'ticket_charge_validate' || action === 'ticket_charge_send' || action === 'dashboard_report' || action === 'sector_entries_report' || action === 'director_preview' || action === 'status' || action === 'test' || action === 'directory' || action === 'manual_official' || action === 'preview_audit' || action === 'dispatch_health' || action === 'attachment_health' || action === 'support_quality_metrics') {
       if (!await isAdmin(req)) return json({ error: 'Acesso reservado ao administrador autenticado' }, 403);
       return action === 'voice_chat_preview' ? await voiceChatPreview(payload)
         : action === 'ticket_charge_capabilities' ? json({ok:true,aiAvailable:E('GEMINI_AI_DRAFT_ENABLED')==='true'&&!!E('GEMINI_API_KEY'),rulesAvailable:true,guidanceAvailable:true})
         : action === 'ticket_charge_cc_health' ? json({ok:true,cc:await ccProviderDiagnostic(),mailSent:false})
         : action === 'ticket_charge_ai_draft' ? await ticketChargeAiDraft(payload)
-        : (action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_validate' || action === 'ticket_charge_send') ? await ticketChargeAction(payload,req)
+        : (action === 'ticket_charge_history' || action === 'ticket_followup_review' || action === 'ticket_charge_preview' || action === 'ticket_charge_note_preview' || action === 'ticket_charge_validate' || action === 'ticket_charge_send') ? await ticketChargeAction(payload,req)
         : action === 'dashboard_report' ? await dashboardReportAction(payload)
         : action === 'sector_entries_report' ? await sectorEntriesAction(payload)
         : action === 'director_preview' ? await directorPreview(payload)
