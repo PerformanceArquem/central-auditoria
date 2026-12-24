@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "central-auditoria-homologacao",
+  "main": "./cloudflare/worker.baseline.mjs",
+  "account_id": "6d5883bdf4f1ebace910a52327165980",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "workers_dev": true,
+  "vars": {
+    "SUPABASE_URL": "https://dvaaicqajlppuigeyejr.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_s--uKJIUHet04wnKAvDpeA_yvMVoFoW",
+    "ZENVIA_URA_DID_NUMBERS": "4130135878",
+    "ZENVIA_URA_SCOPE_CONFIRMED": "true"
+  },
+  "secrets": {
+    "required": [
+      "MOVIDESK_TOKEN",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "ZENVIA_ACCESS_TOKEN",
+      "ZENVIA_SUPPORT_EXTENSION_IDS",
+      "ZENVIA_SUPPORT_EXTENSION_NUMBERS",
+      "ZENVIA_VOICE_QUEUE_ID"
+    ]
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/",
+      "/index.html",
+      "/api/*",
+      "/monitoria-selection.js"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
