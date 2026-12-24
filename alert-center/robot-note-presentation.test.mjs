@@ -34,7 +34,6 @@ test('preview escapes HTML supplied by ticket text',()=>{
 });
 
 import {readFile} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
 
 test('Alert Center exposes only a read-only robot note preview action',async()=>{
  const html=await readFile(new URL('./preview.html',import.meta.url),'utf8');
