@@ -161,12 +161,16 @@
     const jobs = summary.jobs || {};
     const rec = summary.reconciliation || {};
     const em = summary.email || {};
+    const scheduleLabel = (job, expectedActive) => job
+      ? ((job.active === expectedActive) ? "OK" : "Atenção") + " · " + (job.active ? "ativo" : "inativo") + " · " + (job.schedule || "sem agenda")
+      : "Sem leitura";
     $("emailGuardianRunSummary").innerHTML =
       '<div class="email-guardian-grid">' +
       '<div><b>Movidesk · Job 6</b><p>' + esc(jobs.job6 ? (jobs.job6.active ? "Ativo" : "Inativo") + " · " + jobs.job6.schedule : "Sem leitura") + '</p><small>Última execução: ' + esc(dateBR(jobs.job6 && jobs.job6.lastRun)) + " · " + esc(jobs.job6 && jobs.job6.successes24h || 0) + " OK / " + esc(jobs.job6 && jobs.job6.failures24h || 0) + " falhas em 24h · status: " + esc(jobs.job6 && jobs.job6.lastStatus || "—") + "</small></div>" +
       '<div><b>Movidesk · Job 7</b><p>' + esc(jobs.job7 ? (jobs.job7.active ? "Ativo" : "Inativo") + " · " + jobs.job7.schedule : "Sem leitura") + '</p><small>Última execução: ' + esc(dateBR(jobs.job7 && jobs.job7.lastRun)) + " · " + esc(jobs.job7 && jobs.job7.successes24h || 0) + " OK / " + esc(jobs.job7 && jobs.job7.failures24h || 0) + " falhas em 24h · status: " + esc(jobs.job7 && jobs.job7.lastStatus || "—") + "</small></div>" +
       '<div><b>Conciliação recente</b><p>' + esc(rec.completed ? "Concluída" : "Em andamento") + ' · ' + esc(rec.nextOffset == null ? "—" : rec.nextOffset) + '</p><small>Último sucesso: ' + esc(dateBR(rec.lastSuccessAt)) + " · gate: " + esc(rec.emailGate || "—") + "</small></div>" +
       '<div><b>Relatórios</b><p>' + esc(em.preparedToday || 0) + " preparados hoje · " + esc(em.sentToday || 0) + ' aceitos hoje</p><small>' + esc(em.failedLast7d || 0) + " falha(s) de despacho/7d · " + esc(em.failedEmailJobsLast24h || 0) + " falha(s) do gerador/24h · " + esc(em.staleProcessingRecent || 0) + " processamento(s) recente(s) parado(s)</small></div>" +
+      '<div><b>Agendamentos de e-mail</b><p>Disparo diário: ' + esc(scheduleLabel(jobs.emailDispatch, true)) + '</p><small>Preparação: ' + esc(scheduleLabel(jobs.emailPrepare, true)) + ' · Gerencial: ' + esc(scheduleLabel(jobs.emailManagement, true)) + ' · Nova tentativa: ' + esc(scheduleLabel(jobs.emailRetry, false)) + '</small></div>' +
       "</div>";
 
     const issues = latest && latest.issues || [];
