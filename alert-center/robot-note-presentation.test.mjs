@@ -32,3 +32,19 @@ test('preview escapes HTML supplied by ticket text',()=>{
  assert.doesNotMatch(result.html,/<script>/);
  assert.match(result.html,/&lt;script&gt;/);
 });
+
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+
+test('Alert Center exposes only a read-only robot note preview action',async()=>{
+ const html=await readFile(new URL('./preview.html',import.meta.url),'utf8');
+ const start=html.indexOf("robotNotePreviewButton.addEventListener('click'");
+ const end=html.indexOf('async function channelRequest(body)',start);
+ assert.ok(start>=0&&end>start,'robot preview handler exists');
+ const handler=html.slice(start,end);
+ assert.match(handler,/functions\.invoke\('alert-center-robot-executor',\{body:\{mode:'read-only',ticketId\}\}\)/);
+ assert.match(handler,/data\.deliveryEnabled!==false/);
+ assert.match(handler,/plan\.channel!=='movidesk-internal'/);
+ assert.doesNotMatch(handler,/mode:'execute'|ticket_charge_send|alert-center-email-dispatch/);
+ assert.match(html,/<section id="robot-note-preview">/);
+});
