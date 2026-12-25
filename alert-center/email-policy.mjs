@@ -8,7 +8,7 @@ export const EMAIL_SECTORS=Object.freeze([
  {sector:'Implantação',recipientId:'ae9ed56e-5a77-4cd2-985b-05a0ddff4e8c'}
 ]);
 const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-const closed=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)','encerrado','finalizado']);
+const closed=new Set(['fechado','resolvido','cancelado','concluido','concluido (sem confirmacao)','encerrado','finalizado','closed','resolved','canceled']);
 export const RULE_LABELS=Object.freeze({overdue:'Prazo vencido',preventive:'Vencimento em até 24 horas',escalation:'Atraso de pelo menos 48 horas',idle:'Sem apontamento há 3 dias úteis'});
 export function localClock(now){
  const date=new Date(now);if(!Number.isFinite(+date))throw Error('Horário inválido.');
@@ -35,7 +35,12 @@ export function sectorRecipient(sector,recipients){
  const rec=matches[0],email=String(rec.email||'').trim().toLowerCase();
  const sectors=Array.isArray(rec.sectors)&&rec.sectors.length?rec.sectors:[rec.sector];
  if(!sectors.includes(sector)||!email.match(/^[^@\s]+@arquem\.com\.br$/)||rec.daily_enabled!==true)throw Error('Cadastro de envio diário incompatível com '+sector+'.');
+ // Keep each new alert scoped to one approved sector even for multi-sector recipients.
  return {...rec,email,sector,sectors:[sector]};
+}
+export function dispatchFreshness(action,directUnavailable){
+ if(action==='dispatch'&&directUnavailable)return {ok:false,status:503,error:'Consulta direta ao Movidesk indisponível. Envio bloqueado para evitar relatório com dados desatualizados.'};
+ return {ok:true,status:200,error:null};
 }
 export function evaluateEmailAlerts(records,{now,holidays=[],appointmentCoverage=false}){
  const clock=localClock(now),seen=new Set(),review=[],alerts=[];
@@ -45,7 +50,7 @@ export function evaluateEmailAlerts(records,{now,holidays=[],appointmentCoverage
  const id=String(row.ticket_id||''),p=row.payload||{};
  if(!/^\d{1,12}$/.test(id)||seen.has(id))throw Error('Chamado inválido ou duplicado.');seen.add(id);
  if(!sectors.has(p.ownerTeam))continue;
- if(row.excluded===true||normalize(p.subject)==='tm-homolog-001'||row.closed_at_source||p.closedIn||p.canceledIn||String(p.isDeleted)==='true'||closed.has(normalize(p.status)))continue;
+ if(row.excluded===true||normalize(p.subject)==='tm-homolog-001'||row.closed_at_source||p.closedIn||p.canceledIn||String(p.isDeleted)==='true'||closed.has(normalize(p.status))||closed.has(normalize(p.baseStatus)))continue;
  const synced=Date.parse(row.source_synced_at);
  if(!Number.isFinite(synced)||synced>Date.parse(now)||Date.parse(now)-synced>86400000){review.push({ticketId:id,sector:p.ownerTeam,reason:'stale-history'});continue;}
  const rules=[];
@@ -57,6 +62,7 @@ export function evaluateEmailAlerts(records,{now,holidays=[],appointmentCoverage
  if(hours<0){rules.push('overdue');if(hours<=-48)rules.push('escalation');}
  else if(hours<=24)rules.push('preventive');
  }
+ // Missing appointments never become evidence unless reconciliation covers the interval.
  if(appointmentCoverage){
  const since=String(row.last_real_appointment?.date||'');
  const created=String(p.createdDate||'');
@@ -81,4 +87,5 @@ export function alertBody(rows,sector,now){
  return 'ARQUEM SISTEMAS · Central de Auditoria\n**Ticket Manager · Acompanhamento de chamados**\nSetor: '+sector+'\nReferência: '+date+' às '+clock.time+' (Brasília)\n\n'+intro+queue+rows.map(row=>'**Chamado #'+row.ticket_id+'** · '+row.rules.map(rule=>RULE_LABELS[rule]).join(' · ')).join('\n')+'\n\n'+close+'\n\nA ausência de apontamentos não comprova ausência de trabalho. Este acompanhamento não altera chamados nem registra horas.';
 }
 export function formatEmailDates(content){return String(content).replace(/\b(20\d{2})-(\d{2})-(\d{2})\b/g,'$3/$2/$1');}
+
 export function formatAlertHtml(content){return formatEmailDates(content).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/min-width:\d+px/g,'min-width:0').replace(/white-space:nowrap/g,'white-space:normal;overflow-wrap:anywhere').replace(/vertical-align:top;/g,'vertical-align:top;overflow-wrap:anywhere;word-break:break-word;').replace('border-collapse:collapse;min-width:0','border-collapse:collapse;min-width:0;table-layout:fixed');}

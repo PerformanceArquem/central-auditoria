@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EMAIL_SECTORS,localClock,idleCoverageStart,inEmailWindow,sectorRecipient,evaluateEmailAlerts,alertBody,formatEmailDates} from './email-policy.mjs';
+import {EMAIL_SECTORS,localClock,idleCoverageStart,inEmailWindow,sectorRecipient,evaluateEmailAlerts,dispatchFreshness,alertBody,formatEmailDates} from './email-policy.mjs';
 const now='2026-11-26T11:30:00Z';
 const ticket=(id='1',extra={})=>({ticket_id:id,source_synced_at:now,payload:{subject:'Fixture',ownerTeam:'Inteligência',status:'Em Análise',createdDate:'2026-11-01T12:00:00Z',slaSolutionDate:'2026-11-24T11:30:00Z',slaSolutionDateIsPaused:false,...extra}});
 test('only the six explicitly approved sectors are eligible',()=>{
@@ -13,6 +13,10 @@ test('SLA 24h prevention and 48h escalation use elapsed time',()=>{
 });
 test('closed deleted homologation and paused tickets do not issue SLA alerts',()=>{
  const rows=[ticket('1',{status:'Concluído'}),ticket('2',{closedIn:now}),ticket('3',{canceledIn:now}),ticket('4',{isDeleted:true}),ticket('5',{subject:' tm-homolog-001 '}),ticket('6',{slaSolutionDateIsPaused:true}),ticket('7',{slaSolutionDateIsPaused:null})];
+ assert.equal(evaluateEmailAlerts(rows,{now}).alerts.length,0);
+});
+test('base Movidesk statuses Closed, Resolved and Canceled never issue alerts',()=>{
+ const rows=[ticket('1',{baseStatus:'Closed',status:'Em Análise'}),ticket('2',{baseStatus:'Resolved',status:'Em Análise'}),ticket('3',{baseStatus:'Canceled',status:'Em Análise'})];
  assert.equal(evaluateEmailAlerts(rows,{now}).alerts.length,0);
 });
 test('stale and future snapshots stay for review',()=>{
@@ -61,4 +65,14 @@ test('owner objects without a name never reach the email renderer as objects',()
 test('email presentation uses Brazilian dates and preserves ticket links',()=>{
  const text=formatEmailDates('Último apontamento: 2026-11-18 · https://arquem.movidesk.com/Ticket/Edit/101360');
  assert.equal(text,'Último apontamento: 18/11/2026 · https://arquem.movidesk.com/Ticket/Edit/101360');
+});
+
+test('dispatch fails closed when Movidesk direct refresh is unavailable',()=>{
+ assert.deepEqual(dispatchFreshness('dispatch',true),{ok:false,status:503,error:'Consulta direta ao Movidesk indisponível. Envio bloqueado para evitar relatório com dados desatualizados.'});
+});
+test('preview remains available and informative when Movidesk direct refresh is unavailable',()=>{
+ assert.deepEqual(dispatchFreshness('preview',true),{ok:true,status:200,error:null});
+});
+test('dispatch remains eligible when direct refresh is not required or succeeded',()=>{
+ assert.deepEqual(dispatchFreshness('dispatch',false),{ok:true,status:200,error:null});
 });

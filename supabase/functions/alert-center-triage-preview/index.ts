@@ -1,4 +1,5 @@
 import {readTriageHistories} from '../../../alert-center/triage-live-reader.mjs';
+import {acquireMovideskRateLimit} from '../_shared/movidesk-rate-limit.ts';
 import {evaluateImportedTriage} from '../../../alert-center/triage-adapter.mjs';
 const env=(key:string)=>Deno.env.get(key)?.trim()||'';
 Deno.serve(async(req:Request)=>{
@@ -69,7 +70,7 @@ Deno.serve(async(req:Request)=>{
  }).map(r=>String(r.ticket_id));
  if(candidates.length>50)return reply({error:'Mais de 50 históricos pendentes. Reduza o lote antes da consulta direta.'},409);
  let live;
- try{live=await readTriageHistories(candidates,env('MOVIDESK_TOKEN'));}
+ try{live=await readTriageHistories(candidates,env('MOVIDESK_TOKEN'),fetch,()=>acquireMovideskRateLimit(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY')));}
  catch(error){return reply({error:(error as {code?:string}).code==='rate-limit'?'Movidesk limitou as consultas. Aguarde antes de tentar novamente.':'Consulta direta do Movidesk indisponível. Nenhum histórico foi substituído.'},(error as {code?:string}).code==='rate-limit'?429:502);}
  directRequests=live.requests;directMissing=live.missingReasons||{};now=new Date().toISOString();
  // Only authenticated administrative refreshes can record lookup observations.

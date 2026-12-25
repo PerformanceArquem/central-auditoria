@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readTriageHistories} from './triage-live-reader.mjs';
+import {readTriageHistories,directTicketUpserts,splitDirectRefreshIds,isDirectRefreshDue} from './triage-live-reader.mjs';
 test('uses only GET and checks the older-ticket endpoint for missing IDs',async()=>{
  const paths=[];
  const result=await readTriageHistories(['1','2'],'fixture-token',async(url,options)=>{
- assert.equal(options.method,'GET');assert.equal(options.redirect,'error');paths.push(url.pathname);
+ assert.equal(options.method,'GET');
+  assert.match(url.searchParams.get('$select'),/createdDate,lastUpdate,slaSolutionDate,slaSolutionDateIsPaused,closedIn,canceledIn,isDeleted,clients/);assert.match(url.searchParams.get('$expand'),/owner,clients,ownerHistories,statusHistories/);assert.equal(options.redirect,'error');paths.push(url.pathname);
  return Response.json(paths.length===1?[{id:1}]:[{id:2}]);
  });
  assert.deepEqual(paths,['/public/v1/tickets','/public/v1/tickets/past']);
@@ -27,20 +28,70 @@ test('rejects invalid selection before issuing requests',async()=>{
  assert.equal(calls,0);
 });
 
-test('individual GET recovers a ticket absent from both lists',async()=>{
- let calls=0;
- const result=await readTriageHistories(['1'],'fixture-token',async(url,options)=>{
- assert.equal(options.method,'GET');calls++;
- if(calls<3)return Response.json([]);
- assert.equal(url.searchParams.get('id'),'1');assert.equal(url.searchParams.has('$filter'),false);
- return Response.json({id:1,status:'Em Análise'});
+test('reads 100 IDs with no more than two list requests',async()=>{
+ const ids=Array.from({length:100},(_,i)=>String(i+1));let calls=0;const requested=[];
+ const result=await readTriageHistories(ids,'fixture-token',async(url,options)=>{
+  calls++;requested.push(url.pathname);assert.equal(options.method,'GET');
+  const filter=url.searchParams.get('$filter')||'';
+  const batchIds=[...filter.matchAll(/id eq (\d+)/g)].map(m=>Number(m[1]));
+  if(url.pathname.endsWith('/tickets/past'))return Response.json(batchIds.map(id=>({id})));
+  return Response.json(batchIds.slice(0,Math.max(0,batchIds.length-1)).map(id=>({id})));
  });
- assert.equal(result.tickets.length,1);assert.equal(result.requests,3);assert.deepEqual(result.missingIds,[]);
+ assert.equal(result.tickets.length,100);assert.equal(result.requests,2);assert.equal(calls,2);
+ assert.deepEqual(requested,['/public/v1/tickets','/public/v1/tickets/past']);
 });
-test('first individual 404 stops subsequent calls and preserves review reasons',async()=>{
+test('rejects more than 100 IDs before calling Movidesk',async()=>{
  let calls=0;
- const result=await readTriageHistories(['1','2'],'fixture-token',async()=>{
- calls++;return calls<=2?Response.json([]):new Response('',{status:404});
- });
- assert.equal(calls,3);assert.equal(result.missingReasons['1'],'not-found-by-api');assert.equal(result.missingReasons['2'],'not-returned-by-api');
+ await assert.rejects(readTriageHistories(Array.from({length:101},(_,i)=>String(i+1)),'fixture-token',async()=>{calls++;return Response.json([]);}),/Invalid ticket selection/);
+ assert.equal(calls,0);
+});
+test('caps individual recovery at three GETs across the whole selection',async()=>{
+ let calls=0,gateCalls=0;
+ const result=await readTriageHistories(['1','2','3','4','5'],'fixture-token',async(url)=>{
+  calls++;
+  if(!url.searchParams.has('id'))return Response.json([]);
+  return Response.json({id:Number(url.searchParams.get('id'))});
+ },async()=>{gateCalls++;});
+ assert.equal(result.requests,5);assert.equal(calls,5);assert.equal(gateCalls,5);
+ assert.equal(result.tickets.length,3);
+ assert.deepEqual(result.missingIds,['4','5']);
+});
+test('builds idempotent direct-ticket upserts with source timestamps',()=>{
+ const syncedAt='2026-12-23T12:00:00.000Z';
+ const rows=directTicketUpserts([{id:123,createdDate:'2026-01-01T00:00:00Z',lastUpdate:'2026-12-23T11:00:00Z',closedIn:null,status:'Em análise'}],syncedAt);
+ assert.deepEqual(rows,[{ticket_id:'123',payload:{id:123,createdDate:'2026-01-01T00:00:00Z',lastUpdate:'2026-12-23T11:00:00Z',closedIn:null,status:'Em análise'},created_at_source:'2026-01-01T00:00:00Z',last_update_source:'2026-12-23T11:00:00Z',closed_at_source:null,source_synced_at:syncedAt}]);
+});
+test('rejects invalid or duplicate IDs before persistence',()=>{
+ assert.throws(()=>directTicketUpserts([{id:'1'},{id:'1'}],'2026-12-23T12:00:00Z'),/duplicate/);
+ assert.throws(()=>directTicketUpserts([{id:'1 or id gt 0'}],'2026-12-23T12:00:00Z'),/ID/);
+});
+
+test('splits large stale selections into a resumable 100-ID first batch',()=>{
+ const ids=Array.from({length:237},(_,i)=>String(i+1));
+ const result=splitDirectRefreshIds(ids);
+ assert.equal(result.batch.length,100);assert.equal(result.remaining.length,137);
+ assert.equal(result.batch[0],'1');assert.equal(result.batch[99],'100');assert.equal(result.remaining[0],'101');
+});
+test('rejects duplicate IDs and batch limits above the request budget',()=>{
+ assert.throws(()=>splitDirectRefreshIds(['1','1']),/selection/);
+ assert.throws(()=>splitDirectRefreshIds(['1'],101),/limit/);
+});
+
+test('does not let unresolved lookup reviews starve later refresh batches',()=>{
+ const now='2026-12-23T12:00:00.000Z';
+ assert.equal(isDirectRefreshDue('2026-12-01T00:00:00Z',now,true,now),false);
+ assert.equal(isDirectRefreshDue('2026-12-01T00:00:00Z','2026-12-22T11:59:59Z',true,now),true);
+ assert.equal(isDirectRefreshDue('2026-12-22T11:59:59Z',null,false,now),true);
+ assert.equal(isDirectRefreshDue(now,null,false,now),false);
+});
+
+test('acquires the shared global quota before each Movidesk request',async()=>{
+ let gateCalls=0,fetchCalls=0;
+ const result=await readTriageHistories(['1','2'],'fixture-token',async()=>{fetchCalls++;return Response.json([{id:1},{id:2}]);},async()=>{gateCalls++;});
+ assert.equal(result.requests,1);assert.equal(gateCalls,1);assert.equal(fetchCalls,1);
+});
+test('does not call Movidesk when the shared quota is exhausted',async()=>{
+ let fetchCalls=0;
+ await assert.rejects(readTriageHistories(['1'],'fixture-token',async()=>{fetchCalls++;return Response.json([{id:1}]);},async()=>{throw Object.assign(new Error('budget exhausted'),{code:'rate-limit'});}),/budget exhausted/);
+ assert.equal(fetchCalls,0);
 });
