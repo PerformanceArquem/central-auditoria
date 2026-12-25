@@ -1,0 +1,30 @@
+name: Monitoria excluded-ticket guard tests
+on:
+  pull_request:
+    branches: ['homologacao/movidesk-sync-window-fix']
+    paths:
+      - 'lib/monitoria-reviews-handler.js'
+      - 'supabase/functions/audit-ai-reports/**'
+      - 'supabase/functions/movidesk-incremental-sync/**'
+      - 'supabase/functions/movidesk-recent-appointments/**'
+      - 'supabase/migrations/**'
+      - 'tests/monitoria-excluded-ticket-guard.test.mjs'
+permissions:
+  contents: read
+jobs:
+  guard-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate monitoria exclusion safeguards
+        run: node --test tests/monitoria-excluded-ticket-guard.test.mjs tests/monitoria-reviews.test.mjs tests/monitoria-approved-revision.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check affected Edge Functions
+        run: deno check supabase/functions/audit-ai-reports/index.ts supabase/functions/movidesk-incremental-sync/index.ts supabase/functions/movidesk-recent-appointments/index.ts
