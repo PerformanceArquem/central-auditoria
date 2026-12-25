@@ -1,3 +1,8 @@
+import { withReportTemplateTokens } from "./report-template-packet.ts";
+import { resolveReportTemplateContext } from "./report-template-gate.ts";
+import { loadReportTemplateContext } from "./report-template-provider.ts";
+import { createAuthenticatedTemplateFetcher } from "./report-template-storage-fetcher.ts";
+import { wrapReportEmailDocument } from "./report-template-email.ts";
 import {sectorEntries,validEntriesPeriod} from "./sector-entries.ts";
 import {assertFailedRetry,RETRY_POLICY} from "./failed-delivery-policy.ts";
 import {buildComparisons,renderComparisons,comparisonWindow,COMPARISON_POLICY} from "./report-comparisons.ts";
@@ -1090,7 +1095,9 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   await assertEmailDeliveryEnabled(db);
   if (!isEmail(email)) throw new Error('Endereco de e-mail invalido');
   if (!E('GMAIL_MAIL_SECRET')) throw new Error('GMAIL_MAIL_SECRET nao configurado');
-  if(reportData){
+  // Keila's Production flow is strictly aggregate: do not append the generic
+  // sector/month/week comparisons to its two-metric email or attachment packet.
+  if(reportData && !reportData.productionFlow){
     const current=(await recipientList()).find(r=>String(r.id)===String(reportData!.recipientId||''));
     if(!current)throw Error('Destinatário atual indisponível para os comparativos.');
     const comparisonRecipient=reportData.productionFlow&&Array.isArray(current.production_flow_collaborators)&&current.production_flow_collaborators.length
@@ -1125,8 +1132,57 @@ async function sendMail(email: string, subject: string, text: string, html?: str
   // Regra obrigatoria no ultimo ponto de envio, inclusive para relatorios previamente preparados.
   const cleanSubject=corporateCopy(subject);
   let cleanText=corporateCopy(text);
-  let cleanHtml=corporateCopy(html||corporateFallbackHtml(cleanSubject,cleanText));
-  const cleanReportData=reportData?corporatePacket(reportData):undefined;
+  const templateEnabled = E('REPORT_TEMPLATE_V2_ENABLED') === 'true';
+  // O gate é server-side; desligado, mantém o HTML e packet legados.
+  // Quando ligado, manifesto e shell privados são validados antes de qualquer envio.
+  let resolvedRequest: { enabled: boolean; context?: import("./report-template-provider.ts").ReportTemplateContext } | undefined;
+  if (templateEnabled && reportData) {
+    const storageBaseUrl = E('SUPABASE_URL').replace(/\/$/, '');
+    const storageKey = E('SUPABASE_SERVICE_ROLE_KEY');
+    if (!storageBaseUrl || !storageKey) {
+      throw new Error('Templates V2 bloqueados: configuração server-side do Storage incompleta.');
+    }
+    const context = await loadReportTemplateContext({
+      storageBaseUrl,
+      expectedVersion: E('REPORT_TEMPLATE_V2_VERSION') || 'v2',
+      fetcher: createAuthenticatedTemplateFetcher(storageKey),
+    });
+    resolvedRequest = { enabled: true, context };
+  }
+  const templateContext = resolveReportTemplateContext({
+    environmentEnabled: templateEnabled,
+    hasReportData: !!reportData,
+    request: resolvedRequest,
+  });
+  const reportWithTemplate = reportData && templateContext
+    ? withReportTemplateTokens(reportData, templateContext, true) as R
+    : reportData;
+  let outgoingHtml = html || corporateFallbackHtml(cleanSubject, cleanText);
+  if (templateContext) {
+    const actionPlanValue = reportData?.actionPlan;
+    const actionPlanText = typeof actionPlanValue === 'string'
+      ? actionPlanValue
+      : Array.isArray(actionPlanValue)
+        ? actionPlanValue.filter((item): item is string => typeof item === 'string').join('\n')
+        : '';
+    const periodFrom = String(reportData?.from || '');
+    const periodTo = String(reportData?.to || '');
+    const reportPeriod = periodFrom && periodTo
+      ? periodFrom + ' a ' + periodTo
+      : periodFrom || periodTo;
+    outgoingHtml = wrapReportEmailDocument(
+      outgoingHtml,
+      templateContext.renderers.email,
+      templateContext.emailShell,
+      {
+        title: String(reportData?.title || cleanSubject),
+        period: reportPeriod,
+        actionPlan: actionPlanText,
+      },
+    );
+  }
+  let cleanHtml=corporateCopy(outgoingHtml);
+  const cleanReportData=reportWithTemplate?corporatePacket(reportWithTemplate):undefined;
   assertCorporateCopy({cleanSubject,cleanText,cleanHtml,cleanReportData});
   // Política HTML-only: nenhum relatório oficial gera ou anexa PDF/XLSX.
   // O pacote continua sendo usado internamente para enriquecer o HTML, mas não é enviado ao Apps Script.
@@ -1188,7 +1244,7 @@ async function adminAction(payload: R) {
       const ready=capabilities?.sucesso===true &&
         formats.includes('pdf') && formats.includes('xlsx') &&
         capabilities.paperTemplateConfigured===true;
-      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-8-keila-movements'&&capabilities?.keilaProductionReady===true;
+      const keilaGeneratorReady=ready&&capabilities?.attachmentsVersion==='arquem-6-keila-flow-only'&&capabilities?.keilaProductionReady===true;
       const csatGeneratorReady=ready&&capabilities?.csatNotesReady===true;
       return json({ok:true,enabled:flag,ready,keilaGeneratorReady,csatGeneratorReady,
         postCloseAdjustmentsSupported:capabilities?.postCloseAdjustmentsSupported===true,
@@ -1656,7 +1712,7 @@ async function requireKeilaGeneratorReady() {
  const capability=await res.json().catch(()=>null) as R|null;
  const formats=Array.isArray(capability?.formats)?capability.formats:[];
  if(capability?.sucesso!==true || capability?.paperTemplateConfigured!==true ||
-    capability?.attachmentsVersion!=='arquem-8-keila-movements' ||
+    capability?.attachmentsVersion!=='arquem-6-keila-flow-only' ||
     capability?.keilaProductionReady!==true ||
     !formats.includes('pdf') || !formats.includes('xlsx'))
   throw new Error('Envio Keila bloqueado: versão PDF/Excel com Qualidade ainda não homologada');

@@ -37,18 +37,20 @@ function doPost(e) {
           !arquemCapacidadesAnexos_().paperTemplateConfigured) {
         throw new Error('Anexos não homologados: execute a validação sem envio e confirme o modelo.');
       }
-      if (typeof arquemCreateReportAttachments_ !== 'function' ||
+      if (typeof arquemInternalCreateReportAttachments_ === 'undefined' ||
           !dados.reportData || dados.reportData.schema !== 'arquem-mail-v1') {
         throw new Error('Dados ou gerador de anexos inválidos');
       }
-      anexos = arquemCreateReportAttachments_(dados.reportData);
+      anexos = arquemInternalCreateReportAttachments_(dados.reportData);
       if (!Array.isArray(anexos) || anexos.length !== 2) {
         throw new Error('É necessário gerar PDF e Excel');
       }
     }
+    const htmlFinal = arquemPrepararHtmlEmail_(dados);
+    if (htmlFinal.length > 200000) throw new Error('Relatório muito extenso');
     MailApp.sendEmail({
       to: email, ...(cc.length?{cc:cc.join(', ')}:{}), subject: assunto, body: texto, name:'Central de Auditoria',
-      ...(html ? {htmlBody: html} : {}),
+      ...(htmlFinal ? {htmlBody: htmlFinal} : {}),
       ...(anexos.length ? {attachments: anexos} : {})
     });
     return resposta({sucesso:true,anexos:anexos.length});
@@ -57,6 +59,42 @@ function doPost(e) {
     return resposta({sucesso:false,erro:'Não foi possível processar a solicitação.'});
   }
 }
+/**
+ * Resolve o HTML do e-mail sem alterar destinatário, assunto ou texto.
+ * Mantém HTML explícito do backend; gera o resumo executivo apenas quando
+ * o pacote estruturado de relatório está presente.
+ */
+function arquemPrepararHtmlEmail_(dados) {
+  const informado=String(dados && dados.html || '');
+  if(informado) return informado;
+  if(!dados || dados.reportData === undefined) return '';
+  if(typeof arquemEmailHtmlExecutivo_ !== 'function')
+    throw new Error('Modelo HTML executivo indisponível; envio interrompido.');
+  return String(arquemEmailHtmlExecutivo_(dados.reportData,dados.reportLinks||{}));
+}
+
+/** Teste unitário da integração HTML, sem MailApp e sem envio. */
+function arquemTesteIntegracaoHtmlEmailSemEnvio() {
+  const reportData={
+    schema:'arquem-mail-v1',title:'Homologação HTML',from:'2026-12-01',to:'2026-12-04',
+    metrics:{minutes:60,appointments:2,tickets:1}
+  };
+  const explicit=arquemPrepararHtmlEmail_({html:'<p>HTML existente</p>',reportData:reportData});
+  const generated=arquemPrepararHtmlEmail_({reportData:reportData});
+  const empty=arquemPrepararHtmlEmail_({texto:'mensagem simples'});
+  const checks={
+    preservesExistingHtml:explicit==='<p>HTML existente</p>',
+    generatesExecutiveHtml:generated.indexOf('ARQUEM SISTEMAS')>=0 &&
+      generated.indexOf('Homologação HTML')>=0,
+    keepsLegacyWithoutReportData:empty===''
+  };
+  const failed=Object.keys(checks).filter(k=>!checks[k]);
+  const result={ok:failed.length===0,sent:false,checks:checks,failed:failed};
+  console.log(JSON.stringify(result));
+  if(failed.length)throw new Error('Falha na integração HTML: '+failed.join(', '));
+  return result;
+}
+
 function resposta(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
@@ -88,7 +126,7 @@ function testarCapacidadesSemEnvio() {
  *
  * 2) Na mesma rotina, depois de autenticar e antes de enviar:
  *    const anexos = dados.reportData
- *      ? arquemCreateReportAttachments_(dados.reportData) : [];
+ *      ? arquemInternalCreateReportAttachments_(dados.reportData) : [];
  *
  * 3) Passe attachments: anexos em GmailApp.sendEmail(..., {htmlBody: ...,attachments: anexos}).
  *    NÃO misturar com outras listas de anexos sem combinar explicitamente.
@@ -128,7 +166,28 @@ function testarCapacidadesSemEnvio() {
  * Valida o modelo timbrado, gera PDF/Excel de exemplo e NAO envia e-mails.
  * O registro de aprovacao perde validade se o modelo for editado depois.
  */
+/**
+ * Bloqueio de segurança para rotinas de homologação que criam arquivos no Drive
+ * ou gravam Script Properties. Exige confirmação explícita vinculada ao ID
+ * do projeto Apps Script em execução; não é uma autorização de envio.
+ */
+function arquemExigirProjetoHomologacaoIsolado_() {
+  const props=PropertiesService.getScriptProperties();
+  const runtimeProjectId=String(ScriptApp.getScriptId()||'').trim();
+  const configuredProjectId=String(props.getProperty('ARQUEM_HOMOLOGATION_ISOLATED_PROJECT_ID')||'').trim();
+  const mode=String(props.getProperty('ARQUEM_HOMOLOGATION_MODE')||'').trim();
+  const confirmation=String(props.getProperty('ARQUEM_HOMOLOGATION_CONFIRMATION')||'').trim();
+  const productionMode=String(props.getProperty('ARQUEM_PRODUCTION_MODE')||'').trim().toLowerCase();
+  if(productionMode==='true' || productionMode==='1' || productionMode==='enabled' ||
+     !runtimeProjectId || configuredProjectId!==runtimeProjectId ||
+     mode!=='isolated' || confirmation!=='ARQUEM-ISOLATED-HOMOLOGATION-ONLY') {
+    throw new Error('Homologação bloqueada: configure a confirmação de projeto Apps Script isolado antes de gerar arquivos ou gravar propriedades.');
+  }
+  return {isolated:true,projectId:runtimeProjectId};
+}
+
 function arquemValidarPublicacaoSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   if(!id)throw new Error('Configure ARQUEM_PAPEL_TIMBRADO_DOC_ID antes de validar o papel timbrado.');
@@ -153,27 +212,25 @@ function arquemValidarPublicacaoSemEnvio() {
  * Não chama qualquer serviço de envio de e-mail.
  * Só grava confirmação após PDF e XLSX reais terem sido gerados.
  */
-function arquemHomologarKeilaSemEnvio() {
-  const props=PropertiesService.getScriptProperties();
-  const base=arquemValidarPublicacaoSemEnvio();
-  if(base.ok!==true || base.sent!==false)throw new Error('Validação corporativa não confirmada');
-  const keila=arquemTesteKeilaSemEnvio();
-  if(keila.ok!==true || keila.sent!==false || !Array.isArray(keila.files) ||
-     keila.files.length!==2 || keila.hasProductionFlow!==true ||
-     keila.hasProductionQuality!==true)
-    throw new Error('Relatório da Keila não passou na homologação PDF/XLSX');
-  props.setProperties({
-    ARQUEM_KEILA_QUALITY_VALIDATED_AT:new Date().toISOString(),
-    ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID:props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID') || '',
-    ARQUEM_KEILA_QUALITY_VALIDATED_VERSION:'arquem-3-keila-quality'
-  },false);
-  return {ok:true,sent:false,qualityReady:true,files:keila.files};
-}
+
 /**
- * Retornado pelo doPost apos a validacao do segredo existente.
- * Nao anuncia anexos como prontos so porque o ID do modelo existe.
+ * Compatibilidade: delega a homologação da Keila ao módulo executivo
+ * canônico, que valida o pacote agregado e grava a versão v6 esperada
+ * pelo Supabase. Não cria uma validação paralela/legada.
  */
+function arquemHomologarKeilaSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
+  if(typeof arquemExecHomologarKeilaSemEnvio!=='function')
+    throw new Error('Módulo executivo de anexos não instalado; homologação Keila bloqueada.');
+  return arquemExecHomologarKeilaSemEnvio();
+}
 function arquemCapacidadesAnexos_() {
+  // Compatibilidade: o endpoint legado mantém seu nome público, mas delega
+  // a resposta ao módulo executivo V2 quando ele está instalado no mesmo projeto.
+  // Sem o módulo, preserva o comportamento legado abaixo.
+  if (typeof arquemExecCapacidadesAnexos_ === 'function') {
+    return arquemExecCapacidadesAnexos_();
+  }
   const props=PropertiesService.getScriptProperties();
   const id=String(props.getProperty('ARQUEM_PAPEL_TIMBRADO_DOC_ID')||'').trim();
   const checkedId=props.getProperty('ARQUEM_ATTACHMENTS_VALIDATED_TEMPLATE_ID');
@@ -186,8 +243,21 @@ function arquemCapacidadesAnexos_() {
         checkedAt>=file.getLastUpdated().getTime();
     }catch(_){ready=false;}
   }
-  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',formats:['pdf','xlsx'],
-    paperTemplateConfigured:ready,
+  let corporateReportsReady=false;
+  let corporateAreas=[];
+  const corporateAt=Date.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_AT')||'');
+  if(ready && props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_VERSION')==='arquem-corporate-matrix-v1' &&
+     props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_TEMPLATE_ID')===id && Number.isFinite(corporateAt)){
+    try{
+      corporateAreas=JSON.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_AREAS')||'[]');
+      const approvedPeriods=JSON.parse(props.getProperty('ARQUEM_CORPORATE_REPORTS_VALIDATED_PERIODS')||'[]');
+      corporateReportsReady=Array.isArray(corporateAreas) && corporateAreas.length>0 &&
+        ['diario','semanal','mensal','anual'].every(x=>approvedPeriods.includes(x)) &&
+        corporateAt>=DriveApp.getFileById(id).getLastUpdated().getTime();
+    }catch(_){corporateReportsReady=false;corporateAreas=[];}
+  }
+  return {sucesso:true,attachmentsVersion:'arquem-3-keila-quality',corporateReportsVersion:'arquem-corporate-matrix-v1',formats:['pdf','xlsx'],
+    paperTemplateConfigured:ready,corporateReportsReady,corporateAreas,executiveEmailBodySupported:corporateReportsReady,
     keilaQualityReady:ready &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_VERSION')==='arquem-3-keila-quality' &&
       props.getProperty('ARQUEM_KEILA_QUALITY_VALIDATED_TEMPLATE_ID')===id &&
@@ -200,40 +270,19 @@ function arquemCapacidadesAnexos_() {
  * Usa dados fictícios e nunca chama doPost, MailApp ou GmailApp.
  * Gera PDF e XLSX temporários, confere os arquivos e os descarta.
  */
-function arquemTesteKeilaSemEnvio() {
-  const packet={
-    schema:'arquem-mail-v1',
-    title:'Homologação — Entradas e Saídas da Produção — Keila',
-    from:'2026-11-02',to:'2026-11-08',
-    partial:false,historicalIncomplete:false,
-    metrics:{tickets:2,appointments:0,minutes:0},
-    productionFlow:{entered:2,exited:1,entryMovements:3,exitMovements:1},
-    productionQuality:[
-      {name:'Colaborador de teste A',hoursMinutes:3964,appointments:20,ratings:5,excellent:4,average:8.8},
-      {name:'Colaborador de teste B',hoursMinutes:480,appointments:5,ratings:0,excellent:0,average:null}
-    ],
-    collaborators:[],daily:[],customers:[],activities:[],forecastVariances:[],
-    tickets:[
-      {id:'100769',client:'Empresa demonstrativa',owner:'Responsável demonstrativo',
-        status:'Entrada · Suporte → Produção',ageDays:0,url:'https://arquem.movidesk.com/Ticket/Edit/100769'},
-      {id:'100769',client:'Empresa demonstrativa',owner:'Responsável demonstrativo',
-        status:'Saída · Produção → Suporte',ageDays:0,url:'https://arquem.movidesk.com/Ticket/Edit/100769'}
-    ]
-  };
-  const attachments=arquemCreateReportAttachments_(packet);
-  if(!Array.isArray(attachments)||attachments.length!==2)throw new Error('O teste Keila deve criar PDF e XLSX.');
-  const pdf=attachments.find(b=>b.getContentType()==='application/pdf');
-  const xlsx=attachments.find(b=>b.getName().endsWith('.xlsx'));
-  if(!pdf||!xlsx||pdf.getBytes().length<2000||xlsx.getBytes().length<1500)
-    throw new Error('Homologação Keila: PDF ou Excel ausente/vazio.');
-  const outcome={ok:true,sent:false,report:'Keila - qualidade e movimentações',
-    hasProductionFlow:true,hasProductionQuality:true,
-    files:attachments.map(b=>({name:b.getName(),type:b.getContentType(),bytes:b.getBytes().length}))};
-  console.log(JSON.stringify(outcome));
-  return outcome;
-}
 
+/**
+ * Compatibilidade: usa exclusivamente o teste sem envio do módulo executivo.
+ * Impede que a implementação legada seja confundida com a validação v6.
+ */
+function arquemTesteKeilaSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
+  if(typeof arquemExecTesteKeilaSemEnvio!=='function')
+    throw new Error('Módulo executivo de anexos não instalado; teste Keila bloqueado.');
+  return arquemExecTesteKeilaSemEnvio();
+}
 function arquemTesteAnexosSemEnvio() {
+  arquemExigirProjetoHomologacaoIsolado_();
   const packet={
     schema:'arquem-mail-v1',title:'Relatório de validação — Produção',
     from:'2026-11-02',to:'2026-11-08',partial:true,historicalIncomplete:true,
@@ -252,7 +301,7 @@ function arquemTesteAnexosSemEnvio() {
   if(arquemH_(3964)!=='66:04:00' ||
      Math.abs(arquemExcelHora_(3964)*1440-3964)>0.000001)
     throw new Error('Formato de horas incorreto');
-  const files=arquemCreateReportAttachments_(packet);
+  const files=arquemInternalCreateReportAttachments_(packet);
   if(files.length!==2)throw new Error('Esperados 2 anexos');
   const pdf=files.find(b=>b.getContentType()==='application/pdf');
   const xlsx=files.find(b=>b.getName().endsWith('.xlsx'));
@@ -300,36 +349,6 @@ function arquemSanearPacote_(value) {
   }
   return value;
 }
-function arquemCreateReportAttachments_(packet) {
-  if (!packet || packet.schema !== 'arquem-mail-v1') throw new Error('Pacote de relatório inválido');
-  packet=arquemSanearPacote_(packet);
-  const title = String(packet.title || 'Relatório gerencial').slice(0,120);
-  const from = String(packet.from || ''), to = String(packet.to || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('Datas inválidas');
-  const rows = [
-    packet.collaborators || [], packet.daily || [], packet.tickets || [],
-    packet.customers || [], packet.activities || []
-  ];
-  if (rows.some(arr => !Array.isArray(arr) || arr.length > 500))
-    throw new Error('Limite de dados excedido para anexos');
-  if (rows.reduce((sum,arr)=>sum+arr.length,0)>950)
-    throw new Error('Quantidade total de linhas excede o limite seguro dos anexos');
-  const keep = [];
-  try {
-    const pdf = arquemPdf_(packet, keep);
-    const xlsx = arquemXlsx_(packet, keep);
-    const base = 'ARQUEM_' + arquemFilename_(title) + '_' + from + '_a_' + to;
-    pdf.setName(base + '.pdf');
-    xlsx.setName(base + '.xlsx');
-    const bytes=pdf.getBytes().length+xlsx.getBytes().length;
-    if(bytes>18*1024*1024)throw new Error('Arquivos maiores que 18 MB: reduzir período do relatório');
-    return [pdf, xlsx];
-  } finally {
-    keep.forEach(id => { try { DriveApp.getFileById(id).setTrashed(true); } catch (_) {} });
-  }
-}
-
 function arquemFilename_(str) {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,55);

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 const moduleUrl=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
 const receiptsUrl=moduleUrl(stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/_shared/read-receipts.ts',import.meta.url),'utf8')));
-const {receiptToken,hashReceiptToken,prepareReadReceipt,openSignalToken,openSignalContent}=await import(receiptsUrl);
+const {receiptToken,hashReceiptToken,prepareReadReceipt}=await import(receiptsUrl);
 const handler=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/audit-read-receipt/handler.ts',import.meta.url),'utf8')).replace("'../_shared/read-receipts.ts'",JSON.stringify(receiptsUrl));
 const {handleReadReceipt}=await import(moduleUrl(handler));
 const now=new Date('2026-11-18T15:00:00Z');
@@ -48,7 +48,7 @@ test('forbidden origins, malformed tokens and database failure are rejected with
   const unavailable=await handleReadReceipt(f.req('inspect'),async()=>{throw Error('service-role-secret');},now);
   assert.equal(unavailable.status,503);assert.ok(!(await unavailable.text()).includes('service-role-secret'));
 });
-test('new emails disclose opening detection without including a reading confirmation',async()=>{
+test('new emails keep delivery metadata but do not add automatic open tracking or a reading confirmation',async()=>{
   const first=await receiptToken('test-secret','dispatch:1'),second=await receiptToken('test-secret','dispatch:2');
   assert.match(first,/^[a-f0-9]{64}$/);assert.notEqual(first,second);assert.notEqual(first,await hashReceiptToken(first));
   let row;let calls=0;
@@ -56,13 +56,12 @@ test('new emails disclose opening detection without including a reading confirma
   const ctx={dispatchKey:'dispatch:1',recipientName:'Destinatário'};
   const a=await prepareReadReceipt(db,'test-secret',ctx,'sample@example.invalid','Relatório');
   const b=await prepareReadReceipt(db,'test-secret',ctx,'sample@example.invalid','Relatório');
-  assert.equal(a.html,b.html);assert.equal(calls,2);assert.ok(!JSON.stringify(row).includes(first));assert.equal(row.token_hash,await hashReceiptToken(first));
-  const open=await openSignalToken('test-secret',ctx.dispatchKey);
-  assert.equal(row.open_token_hash,await hashReceiptToken(open));
-  assert.match(a.html,/audit-open-signal\?t=/);
-  assert.match(a.text,/abertura detectada/);
+  assert.deepEqual(a,{dispatchKey:ctx.dispatchKey,text:'',html:''});
+  assert.deepEqual(b,a);assert.equal(calls,2);assert.ok(!JSON.stringify(row).includes(first));
+  assert.equal(row.token_hash,await hashReceiptToken(first));
+  assert.ok(!Object.hasOwn(row,'open_token_hash'));
   for(const content of [a.html,a.text]){
-    assert.doesNotMatch(content,/confirmação de leitura|confirmar .*leitura|confirmar-leitura\.html|data-arquem-read-receipt/i);
+    assert.doesNotMatch(content,/audit-open-signal|abertura detectada|confirmação de leitura|confirmar .*leitura|confirmar-leitura\.html|data-arquem-read-receipt/i);
     assert.ok(!content.includes(first));
   }
 });
@@ -87,31 +86,8 @@ test('triage keeps its dispatch record without adding a confirmation or tracking
   assert.ok(!Object.hasOwn(row,'open_token_hash'));
 });
 
-test('image-load token is independent of explicit confirmation and the message discloses tracking',async()=>{
-  const secret='demo-key', key='test:dispatch-1';
-  const confirm=await receiptToken(secret,key), open=await openSignalToken(secret,key);
-  assert.match(open,/^[a-f0-9]{64}$/);
-  assert.notEqual(open,confirm);
-  assert.notEqual(open,await openSignalToken(secret,'test:dispatch-2'));
-  const html=openSignalContent(open);
-  assert.match(html,/audit-open-signal\?t=/);
-  assert.match(html,/não comprova leitura/);
-  assert.match(html,/imagem/);
-});
-test('open signal has no IP, location, user-agent or device fingerprint storage and does not confirm reading',()=>{
-  const edge=readFileSync(new URL('../supabase/functions/audit-open-signal/index.ts',import.meta.url),'utf8');
-  const migration=readFileSync(new URL('../ops/install-email-open-signal.sql',import.meta.url),'utf8');
-  const source=readFileSync(new URL('../supabase/functions/_shared/read-receipts.ts',import.meta.url),'utf8');
-  assert.match(edge,/first_opened_at=is.null/);
-  assert.match(edge,/delivered_at=not.is.null/);
-  assert.match(edge,/method:'PATCH'/);
-  assert.doesNotMatch(edge,/confirmed_at/);
-  assert.doesNotMatch(edge,/headers\.get\(['"]user-agent|x-forwarded-for/i);
-  assert.match(migration,/first_opened_at timestamptz/);
-  assert.match(source,/open_token_hash:openTokenHash/);
-});
 
-test('integration test emails also create unique automatic opening-tracking receipts without sending in preview',()=>{
+test('integration test emails retain delivery records without automatic opening tracking',()=>{
  const source=readFileSync(new URL('../supabase/functions/audit-email-dispatch/index.ts',import.meta.url),'utf8');
  const shared=readFileSync(new URL('../supabase/functions/_shared/read-receipts.ts',import.meta.url),'utf8');
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -122,6 +98,7 @@ test('integration test emails also create unique automatic opening-tracking rece
  assert.match(source,/manual-test:\$\{id\}/);
  assert.match(source,/false,receiptContext\(key,rec,from,to\)/);
  assert.match(shared,/\| 'ticket_charge' \| 'test'/);
+ assert.doesNotMatch(shared,/openSignalToken|openSignalContent|open_token_hash|audit-open-signal/);
  assert.match(html,/<th>Origem<\/th>/);
  assert.match(html,/source==='test'\?'Teste manual'/);
  assert.match(html,/source==='ticket_charge'\?'Cobrança manual'/);
