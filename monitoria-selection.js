@@ -141,7 +141,8 @@ export function mountSelection(anchor,openSample,previewChat){
   const row=el('div');row.className='mon-selection-result';row.style.cssText='padding:10px;margin:6px 0;border:1px solid #d4dfed;border-radius:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center';
   row.append(el('strong',label));
   if(!sample){row.append(el('span','Nenhum atendimento elegível.'));results.append(row);return;}
-  const detail=el('span',channel==='voice'?'#'+sample.id+' · '+sample.direction+' · '+sample.durationSeconds+' s · '+sample.started:'#'+sample.ticketId+' · '+sample.date);detail.style.flex='1 1 220px';row.append(detail);
+  const operator=channel==='voice'&&sample.operatorName?' · Operador: '+sample.operatorName:'';
+  const detail=el('span',channel==='voice'?'#'+sample.id+' · '+sample.direction+' · '+sample.durationSeconds+' s · '+sample.started+operator:'#'+sample.ticketId+' · '+sample.date);detail.style.flex='1 1 220px';row.append(detail);
   const open=el('button',channel==='voice'?'▶ Play / Ouvir ligação':'Abrir chat');open.type='button';open.className='s';
   const feedback=el('span');feedback.setAttribute('role','status');
   open.onclick=async()=>{open.disabled=true;try{if(channel==='voice'){if(current?.sample?.id===sample.id&&current?.sample?.kind===sample.kind){await startPlayback();}else await chooseVoice(sample,name,row,feedback);}else{activePlayback?.();activePlayback=null;await openSample({channel,name,sample});feedback.textContent='Chat carregado.';}}catch(e){feedback.textContent=e.message||'Falha ao carregar atendimento.';}finally{open.disabled=false;}};
@@ -178,7 +179,7 @@ export function mountSelection(anchor,openSample,previewChat){
      peopleStatus.textContent=(d.people.length||0)+' colaboradores encontrados nos últimos 90 dias.'+(d.partial?' Cadastro parcial.':'')+(!peopleLoaded?' Nenhum colaborador retornado. Confira a sincronização de apontamentos do Suporte.':' Lista atualizada. Escolha na lista ou digite o nome completo.');
     }catch(e){
      peopleLoaded=false;
-     peopleStatus.textContent='Falha ao atualizar colaboradores: '+(e.message||'consulta indisponível')+'. Clique novamente para tentar.';
+     peopleStatus.textContent='Falha no cadastro: '+(e.message||'consulta indisponível')+'. Clique novamente para tentar.';
     }
    }while(peopleRefreshQueued);
   }finally{peopleBusy=false;}
@@ -186,8 +187,8 @@ export function mountSelection(anchor,openSample,previewChat){
  const refreshPeopleButton=button('Atualizar colaboradores',()=>{});
  refreshPeopleButton.id='mon-refresh-people';
  refreshPeopleButton.setAttribute('aria-label','Atualizar lista de colaboradores do Suporte');
- refreshPeopleButton.addEventListener('click',async event=>{
-  event.preventDefault();
+ refreshPeopleButton.onclick=async event=>{
+  event?.preventDefault?.();
   if(refreshPeopleButton.disabled)return;
   refreshPeopleButton.disabled=true;
   refreshPeopleButton.textContent='Atualizando colaboradores…';
@@ -195,7 +196,7 @@ export function mountSelection(anchor,openSample,previewChat){
   try{await loadPeople(true);}
   catch(error){peopleStatus.textContent='Não foi possível atualizar colaboradores: '+(error?.message||'erro inesperado')+'. Tente novamente.';}
   finally{refreshPeopleButton.disabled=false;refreshPeopleButton.textContent='Atualizar colaboradores';}
- });
+ };
  person.addEventListener('focus',()=>{if(!peopleLoaded)loadPeople();});
  document.addEventListener?.('audit:tabchange',e=>{if(e.detail?.tab==='monitoria'&&!peopleLoaded)loadPeople();});
  const monitoriaTab=document.getElementById('t-monitoria');if(monitoriaTab&&!monitoriaTab.classList?.contains('hide')&&!monitoriaTab.hidden)loadPeople();

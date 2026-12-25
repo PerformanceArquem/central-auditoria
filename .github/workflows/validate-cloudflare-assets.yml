@@ -42,7 +42,17 @@ jobs:
             monitoria-chat-view.js \
             monitoria-chat-pdf.js \
             monitoria-evidence-download.js \
+            monitoria-packages.js \
+            monitoria-official-export.js \
+            ui/ura-recording.js \
             lib/ticket-manager-insights.mjs; do
             test -s "dist/$file"
           done
           echo "Monitoria and reports dependencies are present in dist/."
+      - name: Package Cloudflare static assets for homologation
+        uses: actions/upload-artifact@v4
+        with:
+          name: central-auditoria-monitoria-assets
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1

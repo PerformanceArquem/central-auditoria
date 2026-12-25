@@ -201,32 +201,90 @@
    }catch(e){supportPeople=[];list.replaceChildren();list.textContent='Consulta não concluída.';summary.textContent='Consulta: '+String(e.message||e);}
    finally{button.disabled=false;}
  }
- async function listCalls(){
-   const start=$('monFrom').value,end=$('monTo').value;
-   status('Consultando chamadas na Zenvia…');
+ let callSearchPage=0,callSearchKey='',callSearchLoaded=0,callSearchBusy=false;
+ async function listCalls({append=false}={}){
+   const startDate=$('monFrom').value,endDate=$('monTo').value;
+   const collaborator=$('monCollaborator').value.trim();
+   const key=JSON.stringify([startDate,endDate,collaborator]);
+   const list=$('monCalls'),searchButton=$('monSearchCalls');
+   if(!list||callSearchBusy)return;
+   if(!append||key!==callSearchKey){
+     callSearchPage=0;callSearchLoaded=0;callSearchKey=key;
+     list.replaceChildren();
+   }
+   if(callSearchPage>=20){
+     status('Limite de 20 páginas atingido. Reduza o período para consultar mais ligações.');
+     return;
+   }
+   callSearchPage++;
+   callSearchBusy=true;
+   if(searchButton)searchButton.disabled=true;
+   list.querySelector('[data-call-pagination]')?.remove();
+   const loading=document.createElement('p');
+   loading.setAttribute('role','status');
+   loading.textContent='Consultando a Zenvia…';
+   list.appendChild(loading);
+   status('Consultando ligações na Zenvia'+(collaborator?' para '+collaborator:'')+'…');
    try{
-     const data=await api({action:'calls',from:start,to:end,limit:40});
-     const list=$('monCalls');list.replaceChildren();
-     if(!data.calls.length){list.textContent='Nenhuma chamada localizada para este período.';return}
-     for(const call of data.calls){
-       const row=document.createElement('div');
-       row.style.cssText='border:1px solid #dae2ee;border-radius:8px;padding:10px;margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap';
-       const description=document.createElement('span');
-       description.textContent='#'+call.id+' · '+call.direction+' · '+call.started+' · '+call.status+' · '+call.durationSeconds+'s';
-       const button=document.createElement('button');button.type='button';button.className='s';
-       button.textContent='Ouvir / baixar';
-       button.title=call.recordingAvailable?'Carregar gravação da chamada':'Consultar se existe gravação para esta chamada';
-       button.addEventListener('click',async()=>{
-         button.disabled=true;status('Baixando gravação autenticada da Zenvia…');
-         try{
-           await openProtectedRecording({id:call.id,kind:call.kind});
-         }catch(e){status('Falha ao carregar gravação: '+String(e.message||e));}
-         finally{button.disabled=false;}
-       });
-       row.append(description,button);list.appendChild(row);
+     const params={action:'calls',from:startDate,to:endDate,limit:100,page:callSearchPage};
+     if(collaborator)params.collaborator=collaborator;
+     const data=await api(params);
+     loading.remove();
+     const calls=Array.isArray(data.calls)?data.calls:[];
+     if(!calls.length){
+       const empty=document.createElement('p');
+       empty.setAttribute('role','status');
+       empty.textContent=data.reason||
+         (callSearchLoaded?'Não há mais ligações neste período.':'Nenhuma chamada localizada para este colaborador e período.');
+       list.appendChild(empty);
+     }else{
+       for(const call of calls){
+         const row=document.createElement('div');
+         row.style.cssText='border:1px solid #dae2ee;border-radius:8px;padding:10px;margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap';
+         const description=document.createElement('span');
+         const operator=call.operatorName?' · Operador: '+call.operatorName:(collaborator?' · Colaborador: '+collaborator:'');
+         description.textContent='#'+call.id+' · '+call.direction+' · '+call.started+' · '+call.status+' · '+call.durationSeconds+'s'+operator;
+         const button=document.createElement('button');
+         button.type='button';button.className='s';
+         button.textContent='Ouvir / vincular ao formulário';
+         button.title=call.recordingAvailable?'Abrir a gravação e preencher os dados da monitoria':'Consultar a gravação e preencher os dados da monitoria';
+         button.addEventListener('click',async()=>{
+           button.disabled=true;status('Recuperando gravação autenticada da Zenvia…');
+           try{
+             await openProtectedRecording({id:call.id,kind:call.kind});
+             button.textContent='Ligação vinculada ao formulário';
+             status('Ligação #'+call.id+' carregada. O ID, o canal de voz e o tipo da chamada foram preenchidos no formulário. Confira o colaborador antes de registrar.');
+           }catch(e){status('Falha ao carregar gravação: '+String(e.message||e));}
+           finally{button.disabled=false;}
+         });
+         row.append(description,button);list.appendChild(row);
+       }
+       callSearchLoaded+=calls.length;
      }
-     status(data.calls.length+' chamadas consultadas.');
-   }catch(e){status('Consulta de ligações: '+String(e.message||e));}
+     if(data.partial&&callSearchPage<20){
+       const more=document.createElement('button');
+       more.type='button';more.className='s';
+       more.dataset.callPagination='true';
+       more.textContent='Carregar próximas ligações';
+       more.addEventListener('click',()=>listCalls({append:true}));
+       list.appendChild(more);
+     }else if(data.partial){
+       const limit=document.createElement('p');
+       limit.textContent='Limite de consulta atingido. Reduza o período para continuar.';
+       list.appendChild(limit);
+     }
+     status(callSearchLoaded+' ligações consultadas'+(collaborator?' para '+collaborator:'')+'.');
+   }catch(e){
+     loading.remove();
+     const message=document.createElement('p');
+     message.setAttribute('role','alert');
+     message.textContent='Não foi possível consultar as ligações: '+String(e.message||e);
+     list.appendChild(message);
+     status(message.textContent);
+   }finally{
+     callSearchBusy=false;
+     if(searchButton)searchButton.disabled=false;
+   }
  }
  let chatPresentationVersion=0;
  async function refreshChatPresentation(){
