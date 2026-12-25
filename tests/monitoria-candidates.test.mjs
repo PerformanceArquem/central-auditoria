@@ -12,7 +12,7 @@ test.afterEach(restore);
 const respond=()=>({statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;return this},
  status(code){this.statusCode=code;return this},json(body){this.body=body;return this}});
 const json=body=>({ok:true,json:async()=>body});
-function setup(role='admin'){
+function setup(role='admin',excluded=[],exclusionOk=true){
  process.env.SUPABASE_URL='https://test.supabase.co';
  process.env.SUPABASE_SERVICE_ROLE_KEY='fake-server-key';
  const calls=[];
@@ -23,6 +23,7 @@ function setup(role='admin'){
    if(u.pathname.endsWith('/audit_direct_appointments'))return json([
     {collaborator_name:'Pessoa Exemplo',ticket_id:'102205',appointment_date:'2026-11-17'}
    ]);
+   if(u.pathname.endsWith('/audit_reporting_excluded_ticket_ids'))return {ok:exclusionOk,json:async()=>excluded};
    if(u.pathname.endsWith('/audit_direct_tickets'))return json([
     {ticket_id:'102205',payload:{actions:[{description:'Bom dia'},{description:'Pode ajudar?'}]}}
    ]);
@@ -51,4 +52,17 @@ test('consulta gera apenas candidatos e não grava nem envia dados',async()=>{
  assert.ok(calls.every(c=>c.method==='GET'));
  assert.ok(calls.every(c=>c.url.hostname==='test.supabase.co'));
  assert.ok(!JSON.stringify(res.body).includes('Bom dia'));
+});
+
+test('chamado presente na lista central de exclusões não vira candidato',async()=>{
+ const calls=setup('admin',[{ticket_id:'102205'}]);const res=respond();await handler(request(),res);
+ assert.equal(res.statusCode,200);
+ assert.equal(res.body.people[0].eligibleChats,0);
+ assert.equal(res.body.people[0].chatCandidate,null);
+ assert.ok(calls.some(c=>c.url.pathname.endsWith('/audit_reporting_excluded_ticket_ids')));
+});
+test('falha ao consultar lista de exclusões suspende seleção de monitoria',async()=>{
+ setup('admin',[],false);const res=respond();await handler(request(),res);
+ assert.equal(res.statusCode,503);
+ assert.match(res.body.error,/lista de exclusões/i);
 });

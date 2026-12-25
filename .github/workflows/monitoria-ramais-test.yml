@@ -12,6 +12,7 @@ on:
       - 'api/voice-reconciliation.js'
       - 'tests/voice-reconciliation.test.mjs'
       - 'tests/monitoria-selection.test.mjs'
+      - 'tests/monitoria-candidates.test.mjs'
       - 'tests/monitoria-chat-pdf.test.mjs'
       - 'tests/monitoria-direct-play.test.mjs'
       - 'monitoria-unified-layout.js'
@@ -33,6 +34,7 @@ jobs:
       - run: node --test tests/monitoria-approved-revision.test.mjs tests/monitoria-chat-window.test.mjs tests/monitoria-split-workspace.test.mjs tests/monitoria-form-visible.test.mjs
       - run: node --check lib/monitoria-zenvia-handler.js
       - run: node --check monitoria-selection.js
+      - run: node --test tests/monitoria-candidates.test.mjs
       - run: node --check api/voice-reconciliation.js
       - run: node --test tests/monitoria-selection.test.mjs tests/voice-reconciliation.test.mjs tests/monitoria-chat-pdf.test.mjs tests/monitoria-direct-play.test.mjs
       - run: node --test tests/monitoria-chat-pdf-layout.test.mjs tests/monitoria-evidence-download.test.mjs tests/monitoria-packages.test.mjs tests/monitoria-report.test.mjs tests/monitoria-release-version.test.mjs
