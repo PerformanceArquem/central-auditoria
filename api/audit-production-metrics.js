@@ -13,8 +13,8 @@ const addDays=(s,n)=>new Date(Date.parse(s+'T12:00:00Z')+n*86400000).toISOString
 const workingDays=(a,b)=>{let n=0;for(let d=a;d<=b;d=addDays(d,1)){const w=new Date(d+'T12:00:00Z').getUTCDay();if(w>0&&w<6)n++;}return n;};
 const currentDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const fail=(res,status,message)=>res.status(status).json({ok:false,error:message});
-export default async function handler(req,res){
- if(req.query?.mode==='zenvia')return zenviaVoiceHandler(req,res);
+export default async function handler(req,res,runtimeEnv={}){
+ if(req.query?.mode==='zenvia')return zenviaVoiceHandler(req,res,runtimeEnv);
  res.setHeader('Cache-Control','private, no-store');
  if(req.method!=='GET')return fail(res,405,'Método não permitido');
  const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');

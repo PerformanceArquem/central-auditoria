@@ -1175,7 +1175,7 @@ async function routeApi(request, env, pathname) {
   if (pathname === "/api/email-delivery-control") return emailDeliveryControlProxy(request, env);
   if (pathname === "/api/audit-direct-comparisons") return auditDirectComparisons(request, env);
   if (pathname === "/api/audit-forecast-variances") return auditForecastVariances(request, env);
-  if (pathname === "/api/audit-production-metrics") return invokeNodeHandler(auditProductionMetricsHandler, request);
+  if (pathname === "/api/audit-production-metrics") return invokeNodeHandler(auditProductionMetricsHandler, request, {}, env);
   if (pathname === "/api/movidesk") return movideskReadProxy(request, env);
   if (pathname === "/api/voice-reconciliation") {
     const voiceAccess = await verifyAccess(request, env);
