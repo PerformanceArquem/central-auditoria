@@ -7,7 +7,7 @@ class Node {
  before(n){const p=this.parent;if(n.parent)n.parent.children=n.parent.children.filter(x=>x!==n);n.parent=p;p.children.splice(p.children.indexOf(this),0,n);}
  replaceChildren(...ns){this.children.forEach(n=>n.parent=null);this.children=[];this.append(...ns);}
  setAttribute(k,v){this.attrs[k]=v;} getAttribute(k){return k==='src'?this.src:this.attrs[k];} removeAttribute(k){if(k==='src')delete this.src;else delete this.attrs[k];}
- addEventListener(k,v){(this.events[k]??=[]).push(v);if(k==='click'){const prior=this.onclick;this.onclick=async event=>{if(prior)await prior(event);await v(event);};}} load(){} pause(){this.paused=true;}
+ addEventListener(k,v){(this.events[k]??=[]).push(v);if(k==='click'){const prior=this.onclick;this.onclick=async event=>{event=event||{preventDefault(){}};if(prior)await prior(event);await v(event);};}} load(){} pause(){this.paused=true;}
  async play(){this.playCalls++;this.paused=false;} scrollIntoView(){}
 }
 const walk=n=>[n,...n.children.flatMap(walk)];
